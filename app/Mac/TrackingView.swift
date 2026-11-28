@@ -416,15 +416,10 @@ private struct TrackingStatus: View {
 }
 
 extension TrackingStatus {
-    /// Status des Senders fuer die Zeile «Bühne». Der Sender meldet «N verbunden» mit N = Zuschauer der Bühne;
-    /// alle anderen Texte (verbinde, Fehler) bleiben, wie sie sind.
+    /// Status des Senders fuer die Zeile «Bühne». Der Sender nennt Zuschauer, Platz und ausgelassene Bilder
+    /// schon selbst («verbunden · N Zuschauer · …»), hier wird nur der leere Anfangszustand ersetzt.
     static func stageText(_ status: String) -> String {
-        guard !status.isEmpty else { return "verbinde …" }
-        let parts = status.components(separatedBy: " · ")
-        let words = parts[0].split(separator: " ")
-        guard words.count == 2, words[1] == "verbunden", let n = Int(words[0]) else { return status }
-        let head = "verbunden, \(n) Zuschauer"
-        return ([head] + parts.dropFirst()).joined(separator: " · ")
+        status.isEmpty ? "verbinde …" : status
     }
 }
 

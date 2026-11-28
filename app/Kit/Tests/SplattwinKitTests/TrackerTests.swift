@@ -307,7 +307,7 @@ final class TrackerTests: XCTestCase {
         var t = 1000.0
         for _ in 0..<10 {
             tracker.stepB(scene.input(.b, t: t, stamp: t - 20), settings: s)
-            tracker.stepA(scene.input(.a, t: t, stamp: t - 20), settings: s)
+            _ = tracker.stepA(scene.input(.a, t: t, stamp: t - 20), settings: s)
             t += 33
         }
         XCTAssertEqual(tracker.mode, .stereo)
