@@ -49,11 +49,40 @@ private final class Wants: @unchecked Sendable {
     func set(hands: Bool, face: Bool) { lock.withLock { _hands = hands; _face = face } }
 }
 
+/// Generation der Bild-Rueckrufe: nach einem Kamerawechsel kommen Ergebnisse der alten Kamera, die noch in der
+/// Erkennung steckten, nicht mehr in den Tracker. Pruefen und Einreihen geschehen unter derselben Sperre wie das
+/// Hochzaehlen, damit nichts Altes nach dem `reset` der Sitzung eingereiht wird.
+private final class Generation: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value = 0
+    func next() -> Int { lock.withLock { value += 1; return value } }
+    func run(_ generation: Int, _ body: () -> Void) { lock.withLock { if generation == value { body() } } }
+}
+
+/// Nummer der Stereo-Kalibrierung, zu der der Tracker gerade gehoert. Nur auf der Warteschlange der Sitzung
+/// gelesen und geschrieben: Snapshots und das Ergebnis tragen so die Nummer des Laufs, aus dem sie stammen.
+private final class QueueCounter: @unchecked Sendable {
+    var value = 0
+}
+
 @MainActor
 final class TrackingModel: ObservableObject {
     // Auswahl und Einstellungen (in UserDefaults gemerkt)
-    @Published var cameraA: String? { didSet { defaults.set(cameraA, forKey: "tracking.cameraA"); cameraChanged() } }
-    @Published var cameraB: String? { didSet { defaults.set(cameraB, forKey: "tracking.cameraB"); cameraChanged() } }
+    @Published var cameraA: String? {
+        didSet {
+            defaults.set(cameraA, forKey: "tracking.cameraA")
+            // A und B duerfen nicht dieselbe Kamera sein: B faellt weg (didSet von B verbindet dann neu).
+            if cameraA != nil, cameraA == cameraB { cameraB = nil } else { cameraChanged() }
+        }
+    }
+    @Published var cameraB: String? {
+        didSet {
+            // Zuweisung im eigenen didSet ruft didSet nicht erneut auf.
+            if cameraB != nil, cameraB == cameraA { cameraB = nil }
+            defaults.set(cameraB, forKey: "tracking.cameraB")
+            cameraChanged()
+        }
+    }
     @Published var settings: LiveTrackingSettings { didSet { settingsChanged() } }
     @Published var slot: LiveSlot { didSet { defaults.set(slot.rawValue, forKey: "tracking.slot"); sender.setSlot(slot) } }
     @Published var name: String { didSet { defaults.set(name, forKey: "tracking.name"); metaChanged() } }
@@ -70,6 +99,8 @@ final class TrackingModel: ObservableObject {
     @Published private(set) var intrinsicsB: LensIntrinsics?
     @Published var chessboard: ChessboardRun?
     @Published var message: String?
+    /// Laeufe der Splat-Pipeline (data/runs) fuer die Auswahl «Lauf», siehe `refreshRuns`.
+    @Published private(set) var runs: [String] = []
 
     let live = TrackingLive()
 
@@ -79,10 +110,15 @@ final class TrackingModel: ObservableObject {
     private let sender: LiveSender
     private let session: LiveTrackingSession
     private let wants = Wants()
-    private var detectors: [TrackCamera: VisionPoseDetector] = [:]
+    private let generation = Generation()
     private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
     private var chessTap: (camera: RemoteCamera, id: UUID)?
     private var chessTask: Task<Void, Never>?
+    /// Kennung des laufenden Schachbrett-Laufs: ein spaeter Rueckruf eines alten Laufs beendet den neuen nicht.
+    private var chessRun: UUID?
+    /// Nummer der laufenden bzw. letzten Stereo-Kalibrierung (MainActor), siehe `QueueCounter`.
+    private var calibrationRun = 0
+    private let queueCalibrationRun = QueueCounter()
     private var timer: Timer?
 
     // Von der App
@@ -93,8 +129,9 @@ final class TrackingModel: ObservableObject {
 
     init(hub: Hub) {
         self.hub = hub
-        cameraA = defaults.string(forKey: "tracking.cameraA")
-        cameraB = defaults.string(forKey: "tracking.cameraB")
+        let storedA = defaults.string(forKey: "tracking.cameraA"), storedB = defaults.string(forKey: "tracking.cameraB")
+        cameraA = storedA
+        cameraB = storedB == storedA ? nil : storedB
         settings = TrackingStore().settings ?? LiveTrackingSettings()
         slot = LiveSlot(rawValue: defaults.string(forKey: "tracking.slot") ?? "") ?? .a
         name = defaults.string(forKey: "tracking.name") ?? ""
@@ -107,19 +144,21 @@ final class TrackingModel: ObservableObject {
         session = LiveTrackingSession(sink: sender)
         status.model = self
 
-        let live = live, gate = Gate()
+        let live = live, gate = Gate(), counter = queueCalibrationRun
         session.onSnapshot = { [weak self] snap in
             // Hoechstens ein Snapshot unterwegs zum MainActor: die Oberflaeche staut sonst bei vielen Bildern.
             guard gate.enter() else { return }
+            let run = counter.value // auf der Warteschlange der Sitzung
             Task { @MainActor in
                 gate.leave()
                 guard let self, self.running else { return }
                 live.snapshot = snap
-                self.calibrationFinished(snap.calibration)
+                self.calibrationFinished(snap.calibration, run: run)
             }
         }
         session.onCalibrated = { [weak self] result in
-            Task { @MainActor in self?.calibrated(result) }
+            let run = counter.value // auf der Warteschlange der Sitzung
+            Task { @MainActor in self?.calibrated(result, run: run) }
         }
         session.update(settings: effective)
         wants.set(hands: settings.track.fingers, face: settings.track.face)
@@ -139,11 +178,39 @@ final class TrackingModel: ObservableObject {
     var camA: RemoteCamera? { cameras.first { $0.id == cameraA } }
     var camB: RemoteCamera? { cameras.first { $0.id == cameraB } }
 
-    /// Laeufe der Splat-Pipeline (data/runs) fuer die Auswahl «Lauf».
-    var runs: [String] {
+    /// Ordner in data/runs neu einlesen. Nur Namen, die der Server als Lauf annimmt (stage-meta.schema.json),
+    /// sonst verwirft er die Metadaten still und die Buehne zeigt weiter den alten Splat.
+    func refreshRuns() {
         let dir = projectDir().appendingPathComponent("data/runs")
         let names = (try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? []
-        return names.filter { !$0.hasPrefix("_") && !$0.hasPrefix(".") }.sorted()
+        let list = names.filter { name in
+            var isDir: ObjCBool = false
+            return !name.hasPrefix("_") && Self.isValidRun(name)
+                && FileManager.default.fileExists(atPath: dir.appendingPathComponent(name).path, isDirectory: &isDir)
+                && isDir.boolValue
+        }.sorted()
+        if list != runs { runs = list }
+    }
+
+    /// Wie `^[\w-]{1,60}$` in Python: Buchstaben, Ziffern, `_` und `-`, hoechstens 60 Zeichen (Codepunkte).
+    static func isValidRun(_ name: String) -> Bool {
+        let scalars = name.unicodeScalars
+        guard (1...60).contains(scalars.count) else { return false }
+        return scalars.allSatisfy { c in
+            if c == "_" || c == "-" { return true }
+            switch c.properties.generalCategory {
+            case .uppercaseLetter, .lowercaseLetter, .titlecaseLetter, .modifierLetter, .otherLetter,
+                 .decimalNumber, .letterNumber, .otherNumber: return true
+            default: return false
+            }
+        }
+    }
+
+    /// Name fuer die Buehne wie im Web (`trim().slice(0, 24)`), gezaehlt in Codepunkten wie das Schema.
+    static func stageName(_ text: String) -> String {
+        var scalars = String.UnicodeScalarView()
+        scalars.append(contentsOf: text.trimmingCharacters(in: .whitespacesAndNewlines).unicodeScalars.prefix(24))
+        return String(scalars)
     }
 
     /// Kameradaten: Schachbrett (gleiches Seitenverhaeltnis), sonst vom Geraet, sonst nil (Oeffnungswinkel).
@@ -175,6 +242,7 @@ final class TrackingModel: ObservableObject {
         if let b = camB, b.id == a.id { message = "Kamera B muss eine andere Kamera sein als A."; return }
         running = true
         pausePose(true)
+        refreshRuns()
         session.reset()
         session.setBaseline(baseline())
         syncIntrinsics()
@@ -200,15 +268,20 @@ final class TrackingModel: ObservableObject {
 
     private func attachTaps() {
         detachTaps()
+        // Neue Generation: Ergebnisse, die noch von den alten Taps unterwegs sind, werden verworfen.
+        let current = generation.next(), generation = generation
         for (cam, camera) in [(TrackCamera.a, camA), (.b, camB)] {
             guard let camera else { continue }
-            let detector = detectors[cam] ?? VisionPoseDetector(label: cam.rawValue)
-            detectors[cam] = detector
+            // Bei jedem Anhaengen ein neuer Detektor: die letzte 3D-Messung (und ihr Zeitstempel) der alten
+            // Kamera bzw. der alten Verbindung wuerde sonst mit den 2D-Punkten der neuen weitergefuehrt.
+            let detector = VisionPoseDetector(label: cam.rawValue)
             let session = session, wants = wants
             let id = camera.frames.add { _, jpeg, hubTime in
                 // hubTime: Aufnahmezeit auf der Mac-Uhr (Uhrabgleich mit dem Geraet)
                 detector.submit(jpeg: jpeg, stamp: hubTime, wantHands: wants.hands, wantFace: cam == .a && wants.face) { frame in
-                    if cam == .a { session.pushA(frame) } else { session.pushB(frame) }
+                    generation.run(current) {
+                        if cam == .a { session.pushA(frame) } else { session.pushB(frame) }
+                    }
                 }
             }
             taps[cam] = (camera, id)
@@ -218,6 +291,7 @@ final class TrackingModel: ObservableObject {
     private func detachTaps() {
         for (_, tap) in taps { tap.camera.frames.remove(tap.id) }
         taps = [:]
+        _ = generation.next()
     }
 
     // MARK: Einstellungen
@@ -236,7 +310,8 @@ final class TrackingModel: ObservableObject {
     }
 
     private func metaChanged() {
-        session.update(meta: StageMeta(name: String(name.prefix(24)), run: run))
+        // Ungueltiger Lauf (alter Wert, Ordner umbenannt): nur Roboter statt still abgelehnter Metadaten.
+        session.update(meta: StageMeta(name: Self.stageName(name), run: Self.isValidRun(run) ? run : ""))
     }
 
     private func sendingChanged() {
@@ -270,21 +345,26 @@ final class TrackingModel: ObservableObject {
         let ka = intrinsics(of: camA), kb = intrinsics(of: camB)
         if ka != intrinsicsA || intrinsicsA == nil { session.setIntrinsics(.a, ka) }
         if kb != intrinsicsB || intrinsicsB == nil { session.setIntrinsics(.b, kb) }
-        intrinsicsA = ka
-        intrinsicsB = kb
+        // Nur bei echter Aenderung zuweisen: @Published meldet auch gleiche Werte, und tick() laeuft jede Sekunde.
+        if ka != intrinsicsA { intrinsicsA = ka }
+        if kb != intrinsicsB { intrinsicsB = kb }
         syncStereo()
+    }
+
+    private func setStereoState(_ value: SavedStereo?, note: String?) {
+        if stereo != value { stereo = value }
+        if stereoNote != note { stereoNote = note }
     }
 
     /// Gespeicherte Stereo-Kalibrierung verwenden, wenn sie zu den Kameras passt, sonst eine Kamera.
     private func syncStereo() {
         guard let saved = store.stereo else {
-            stereo = nil
+            setStereoState(nil, note: stereoNote)
             session.setStereo(nil)
             return
         }
         guard let a = cameraA, let b = cameraB else {
-            stereo = nil
-            stereoNote = nil
+            setStereoState(nil, note: nil)
             session.setStereo(nil)
             return
         }
@@ -293,14 +373,12 @@ final class TrackingModel: ObservableObject {
         let unknown = (camA?.status == nil) || (camB?.status == nil)
         if saved.matches(cameraA: a, cameraB: b, intrinsicsA: ka, intrinsicsB: kb) || unknown && saved.cameraA == a && saved.cameraB == b {
             if stereo != saved { session.setStereo(saved.pose) }
-            stereo = saved
-            stereoNote = nil
+            setStereoState(saved, note: nil)
         } else {
             if stereo != nil { session.setStereo(nil) }
-            stereo = nil
-            stereoNote = saved.cameraA == a && saved.cameraB == b
+            setStereoState(nil, note: saved.cameraA == a && saved.cameraB == b
                 ? "Kameradaten geändert (Linse, Format oder Ausrichtung): bitte Stereo neu kalibrieren."
-                : "Die gespeicherte Kalibrierung gehört zu anderen Kameras."
+                : "Die gespeicherte Kalibrierung gehört zu anderen Kameras.")
         }
     }
 
@@ -309,17 +387,28 @@ final class TrackingModel: ObservableObject {
         guard camB != nil else { message = "Für Stereo braucht es Kamera B."; return }
         calibrating = true
         session.startCalibration()
+        markCalibrationRun()
+    }
+
+    /// Neue Nummer; auf der Warteschlange der Sitzung erst nach dem eben eingereihten Start bzw. Abbruch gueltig.
+    private func markCalibrationRun() {
+        calibrationRun += 1
+        let run = calibrationRun, counter = queueCalibrationRun
+        session.queue.async { counter.value = run }
     }
 
     func cancelCalibration() {
         guard calibrating else { return }
         calibrating = false
         session.cancelCalibration()
+        markCalibrationRun()
         // startCalibration hat die Stereo-Pose im Tracker geloescht: die gespeicherte wieder einsetzen.
         session.setStereo(stereo?.pose)
     }
 
-    private func calibrated(_ result: StereoCalibration) {
+    private func calibrated(_ result: StereoCalibration, run: Int) {
+        // Ergebnis eines abgebrochenen oder ersetzten Laufs nicht speichern (der Tracker hat die alte Pose zurueck).
+        guard calibrating, run == calibrationRun else { return }
         calibrating = false
         guard let a = cameraA, let b = cameraB else { return }
         let saved = SavedStereo(result, cameraA: a, cameraB: b, intrinsicsA: intrinsics(of: camA), intrinsicsB: intrinsics(of: camB))
@@ -329,8 +418,9 @@ final class TrackingModel: ObservableObject {
     }
 
     /// Stand der Kalibrierung aus dem letzten Snapshot: fehlgeschlagen beendet das Sammeln (fertig kommt ueber onCalibrated).
-    private func calibrationFinished(_ progress: CalibrationProgress?) {
-        guard calibrating, let progress else { return }
+    private func calibrationFinished(_ progress: CalibrationProgress?, run: Int) {
+        // Ein Snapshot von vor dem Start (z. B. noch mit `.failed` des letzten Laufs) beendet den neuen nicht.
+        guard calibrating, run == calibrationRun, let progress else { return }
         if case .failed = progress {
             calibrating = false
             session.setStereo(stereo?.pose) // die bisherige Kalibrierung gilt weiter
@@ -355,11 +445,12 @@ final class TrackingModel: ObservableObject {
         let latest = LatestJPEG()
         chessTap = (camera, camera.frames.add { _, jpeg, _ in latest.set(jpeg) })
         chessboard = ChessboardRun(cam: cam)
-        let cameraID = camera.id
+        let cameraID = camera.id, runID = UUID()
+        chessRun = runID
         chessTask = Task { [weak self] in
             let client = ChessboardClient()
             guard await self?.ensureServer() ?? false else {
-                self?.endChessboard("Der Server läuft nicht. Im Projektordner «make serve» starten.")
+                if !Task.isCancelled { self?.endChessboard("Der Server läuft nicht. Im Projektordner «make serve» starten.", run: runID) }
                 return
             }
             var first = true
@@ -379,14 +470,17 @@ final class TrackingModel: ObservableObject {
                         run.hint = "Rechne …"
                         self.chessboard = run
                         let k = try await client.calibrate(cam: cam)
+                        guard !Task.isCancelled, self.chessRun == runID else { return }
                         self.store.setChessboard(k.lens, for: cameraID)
                         let rms = k.rms.map { String(format: ", Fehler %.2f px", $0) } ?? ""
-                        self.endChessboard("Kamera \(cam.rawValue) kalibriert: \(String(format: "%.0f° × %.0f°", k.fovX, k.fovY))\(rms). Danach Stereo neu kalibrieren.")
+                        self.endChessboard("Kamera \(cam.rawValue) kalibriert: \(String(format: "%.0f° × %.0f°", k.fovX, k.fovY))\(rms). Danach Stereo neu kalibrieren.", run: runID)
                         self.syncIntrinsics()
                         return
                     }
                 } catch {
-                    self?.endChessboard("Kalibrierung abgebrochen: \(error.localizedDescription)")
+                    // Ein eigener Abbruch bricht die laufende Anfrage ab: kein Fehlertext, den naechsten Lauf nicht beenden.
+                    guard !Task.isCancelled else { return }
+                    self?.endChessboard("Kalibrierung abgebrochen: \(error.localizedDescription)", run: runID)
                     return
                 }
             }
@@ -397,7 +491,10 @@ final class TrackingModel: ObservableObject {
         endChessboard(nil)
     }
 
-    private func endChessboard(_ text: String?) {
+    /// run: nur diesen Lauf beenden (Rueckruf aus der Task), nil = den laufenden.
+    private func endChessboard(_ text: String?, run: UUID? = nil) {
+        if let run, run != chessRun { return }
+        chessRun = nil
         chessTask?.cancel()
         chessTask = nil
         if let tap = chessTap { tap.camera.frames.remove(tap.id) }
