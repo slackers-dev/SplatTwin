@@ -27,6 +27,10 @@ final class EndToEndTests: XCTestCase {
     private static let frontalUntil = 15.7 - videoStart
 
     func testVideoToStageEndToEnd() async throws {
+        // Sendet rund 30 s auf Platz B einer laufenden Buehne: nur auf Wunsch.
+        guard ProcessInfo.processInfo.environment["SPLATTWIN_LIVE_TEST"] == "1" else {
+            throw XCTSkip("Nur mit SPLATTWIN_LIVE_TEST=1 (sendet an die laufende Bühne)")
+        }
         guard await serverRunning() else { throw XCTSkip("Server auf 127.0.0.1:8931 laeuft nicht") }
         let count = Int(Self.seconds * Self.fps)
 
