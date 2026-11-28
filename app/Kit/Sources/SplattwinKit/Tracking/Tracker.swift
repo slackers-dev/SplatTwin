@@ -170,7 +170,18 @@ public final class LiveTracker {
     private var modeSwitches = 0
     private var lastStampB: Double?
     private var lastStampA: Double?
-    private var collecting: (start: Double, frames: [CalibrationFrame])?
+    /** start nil = beginnt mit dem naechsten Bild von A (Zeitachse der Bilder). */
+    private var collecting: (start: Double?, frames: [CalibrationFrame])?
+    /** Rechnung im Hintergrund (deferSolve): fertig gesammelte Bilder, abgeholt von der Sitzung. */
+    private var pendingSolve: [CalibrationFrame]?
+    /** Zaehlt Start, Abbruch und Neubeginn der Kalibrierung; eine spaete Rechnung mit alter Nummer verfaellt. */
+    public private(set) var calibrationRun = 0
+    /**
+     * true: Stereo.calibrate laeuft nicht in stepA (blockiert sonst die Warteschlange, im Debug-Build
+     * Sekunden), sondern der Aufrufer holt die Bilder mit takePendingCalibration ab und gibt das
+     * Ergebnis mit finishCalibration zurueck.
+     */
+    public var deferSolve = false
     // Letzter Stand von Kamera B
     private var bStamp = -Double.infinity
     private var bWorld: [Landmark]?
@@ -214,6 +225,29 @@ public final class LiveTracker {
         bStamp = -Double.infinity
     }
 
+    /**
+     * Alles neu (App: Stopp/Start, Kamerawechsel). Anders als im Browser lebt der Tracker ueber einen
+     * Neustart hinweg; ohne diesen Schritt rechnete der EKF beim ersten Bild mit dem Zustand von vor
+     * Minuten weiter. Stereo-Pose, Kameradaten und eine laufende Kalibrierung bleiben.
+     */
+    public func resetAll() {
+        reset()
+        resetB()
+        ekf.reset()
+        lastMode = .mono
+        lastStereoAt = -Double.infinity
+        lastStampA = nil
+        lastStampB = nil
+        bRejected = 0
+        bWorld = nil
+        bImg = nil
+        bHands = HandPair()
+        faceLost = 0
+        fps = 0
+        for i in missing.indices { missing[i] = 0 }
+        for side in HandSide.allCases { handMissing[side] = 0 }
+    }
+
     /** Aktuelle Position wird zum Bezugspunkt ("Position zuruecksetzen"). */
     public func recenter() {
         rootOrigin = nil
@@ -225,10 +259,55 @@ public final class LiveTracker {
     public func startCalibration(now: Double) {
         stereo = nil
         collecting = (now, [])
+        pendingSolve = nil
+        calibrationRun += 1
+    }
+
+    /** Startet die Stereo-Kalibrierung; die 12 s zaehlen ab dem naechsten Bild von A, auf dessen Zeitachse. */
+    public func startCalibration() {
+        stereo = nil
+        collecting = (nil, [])
+        pendingSolve = nil
+        calibrationRun += 1
     }
 
     public func cancelCalibration() {
         collecting = nil
+        pendingSolve = nil
+        calibrationRun += 1
+    }
+
+    /** Mit deferSolve: fertig gesammelte Bilder zum Rechnen (einmal), mit der Nummer der Kalibrierung. */
+    public func takePendingCalibration() -> (run: Int, frames: [CalibrationFrame])? {
+        guard let frames = pendingSolve else { return nil }
+        pendingSolve = nil
+        return (calibrationRun, frames)
+    }
+
+    /**
+     * Mit deferSolve: Ergebnis der Hintergrundrechnung uebernehmen. nil, wenn die Kalibrierung inzwischen
+     * neu gestartet oder abgebrochen wurde (die Rechnung verfaellt).
+     */
+    public func finishCalibration(run: Int, result: Result<StereoCalibration, Error>) -> CalibrationProgress? {
+        guard run == calibrationRun, collecting == nil else { return nil }
+        return apply(result)
+    }
+
+    /** Ergebnis der Rechnung: Massstab aus dem gemessenen Abstand, Stereo-Pose setzen. */
+    private func apply(_ result: Result<StereoCalibration, Error>) -> CalibrationProgress {
+        switch result {
+        case var .success(r):
+            // Gemessener Kameraabstand aus der App: genauer als die Koerperschaetzung. Die Richtung der
+            // Verschiebung bleibt, nur ihre Laenge wird ersetzt.
+            if let measured = measuredBaseline(), measured > 0, r.baseline > 0 {
+                r.T = VecMath.scale(r.T, measured / r.baseline)
+                r.baseline = measured
+            }
+            stereo = StereoPose(R: r.R, T: r.T)
+            return .done(r)
+        case let .failure(error):
+            return .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+        }
     }
 
     // MARK: Kamera B
@@ -254,7 +333,8 @@ public final class LiveTracker {
         }
         lastStampB = d.stamp
         let lag = lastStampA.map { $0 - d.stamp } ?? 0
-        if let stereo, lastMode == .stereo, lag < TrackerConstants.maxLagMs {
+        // Betrag: ein Stempel weit in der Zukunft (z.B. Geraetezeit vor dem Uhrabgleich) zaehlt nicht als frisch.
+        if let stereo, lastMode == .stereo, abs(lag) < TrackerConstants.maxLagMs {
             let obs = Measure.buildObs(bWorld, bImg, cam: cameras.model(.b), R: stereo.R)
             ekf.updateCamera(t: d.stamp, obs: obs, R: stereo.R, T: stereo.T,
                              params: EKFParams(sigmaA: settings.sigmaA, sigmaZ: settings.sigmaZ))
@@ -288,7 +368,7 @@ public final class LiveTracker {
         let sigmaA = settings.sigmaA, sigmaZ = settings.sigmaZ
         lastStampA = d.stamp
         let lagB = lastStampB.map { d.stamp - $0 }
-        let bFresh = abs(now - bStamp) < TrackerConstants.staleMs && (lagB == nil || lagB! < TrackerConstants.maxLagMs)
+        let bFresh = abs(now - bStamp) < TrackerConstants.staleMs && (lagB == nil || abs(lagB!) < TrackerConstants.maxLagMs)
         let hands = trackHands(d.hands, img: img, dt: dt, settings: settings, bFresh: bFresh)
 
         let calibration = collecting != nil ? collect(now: now, worldA: world, imgA: img, worldB: bFresh ? bWorld : nil, imgB: bImg) : nil
@@ -466,27 +546,21 @@ public final class LiveTracker {
     /** Sammelt waehrend der Kalibrierung Gelenke, die beide Kameras sicher sehen. */
     private func collect(now: Double, worldA: [Landmark]?, imgA: [Landmark]?, worldB: [Landmark]?, imgB: [Landmark]?) -> CalibrationProgress {
         guard var c = collecting else { return .failed("") }
+        let start = c.start ?? now
+        c.start = start
         if let worldA, let imgA, let worldB, let imgB,
            let frame = Measure.calibrationFrame(worldA, imgA, worldB, imgB, camA: cameras.model(.a), camB: cameras.model(.b)) {
             c.frames.append(frame)
         }
         collecting = c
-        let left = TrackerConstants.calibSeconds - (now - c.start) / 1000
+        let left = TrackerConstants.calibSeconds - (now - start) / 1000
         if left > 0 { return .collecting(left: left, frames: c.frames.count) }
         collecting = nil
-        do {
-            var result = try Stereo.calibrate(c.frames)
-            // Gemessener Kameraabstand aus der App: genauer als die Koerperschaetzung. Die Richtung der
-            // Verschiebung bleibt, nur ihre Laenge wird ersetzt.
-            if let measured = measuredBaseline(), measured > 0, result.baseline > 0 {
-                result.T = VecMath.scale(result.T, measured / result.baseline)
-                result.baseline = measured
-            }
-            stereo = StereoPose(R: result.R, T: result.T)
-            return .done(result)
-        } catch {
-            return .failed((error as? LocalizedError)?.errorDescription ?? "\(error)")
+        if deferSolve {
+            pendingSolve = c.frames
+            return .collecting(left: 0, frames: c.frames.count)
         }
+        return apply(Result { try Stereo.calibrate(c.frames) })
     }
 }
 

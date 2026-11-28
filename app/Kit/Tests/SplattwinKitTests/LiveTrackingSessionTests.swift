@@ -93,6 +93,84 @@ final class LiveTrackingSessionTests: XCTestCase {
         XCTAssertFalse(s.personSeen)
     }
 
+    /** Nach einem Stau (Bilder gehaeuft verarbeitet) zaehlen die Aufnahmezeiten, nicht die Verarbeitung. */
+    func testRateFollowsCaptureTimeAfterBacklog() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: nil, clock: clock.read)
+        let last = Box<LiveTrackingSnapshot>()
+        session.onSnapshot = { last.value = $0 }
+        clock.set(10)
+        for i in 0..<60 {
+            // alle Bilder kommen im selben Moment an, aufgenommen mit 30 Bilder/s
+            session.pushA(PoseFrame(stamp: 8 + Double(i) / 30, width: 1920, height: 1080, image: nil, world: nil, duration: 0.01))
+        }
+        session.flush()
+        XCTAssertEqual(last.value?.fpsA ?? 0, 30, accuracy: 0.5)
+    }
+
+    /** Ein Wert mit Geraetezeit (vor dem Uhrabgleich) verfaelscht die Verzoegerung nicht. */
+    func testLatencyIgnoresImplausibleStamps() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: nil, clock: clock.read)
+        let last = Box<LiveTrackingSnapshot>()
+        session.onSnapshot = { last.value = $0 }
+        for i in 0..<10 {
+            let t = 100 + Double(i) / 30
+            clock.set(t)
+            session.pushA(PoseFrame(stamp: i == 5 ? t - 3600 : t - 0.03, width: 1920, height: 1080, image: nil, world: nil))
+            session.flush()
+        }
+        XCTAssertEqual(last.value?.latencyMs ?? 0, 30, accuracy: 0.1)
+    }
+
+    /** Faellt Kamera A aus, kommen die Werte von B trotzdem an die Oberflaeche. */
+    func testSnapshotsFromBWithoutA() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: nil, clock: clock.read)
+        let last = Box<LiveTrackingSnapshot>()
+        session.onSnapshot = { last.value = $0 }
+        for i in 0..<30 {
+            let t = 50 + Double(i) / 30
+            clock.set(t)
+            session.pushB(PoseFrame(stamp: t - 0.03, width: 1280, height: 720, image: nil, world: nil))
+            session.flush()
+        }
+        let s = try! XCTUnwrap(last.value)
+        XCTAssertEqual(s.fpsB, 30, accuracy: 0.5)
+        XCTAssertGreaterThan(s.lastB, 0)
+    }
+
+    /** Eine Rechnung der Kalibrierung, die nach Abbruch oder Neustart fertig wird, verfaellt. */
+    func testLateCalibrationResultIsDropped() {
+        let tracker = LiveTracker()
+        tracker.deferSolve = true
+        tracker.startCalibration()
+        let empty = PoseFrame(stamp: 0, width: 1280, height: 720, image: nil, world: nil)
+        var f = empty
+        for i in 0...13 {
+            f.stamp = Double(i)
+            _ = tracker.stepA(f, settings: TrackSettings())
+        }
+        let job = tracker.takePendingCalibration()
+        XCTAssertNotNil(job, "nach 12 s Aufnahmezeit liegt die Rechnung bereit")
+        XCTAssertNil(tracker.takePendingCalibration(), "nur einmal")
+        let calib = StereoCalibration(R: .identity, T: Vec3(1, 0, 0), rms: 0.01, baseline: 1, pairs: 100, frames: 50)
+        tracker.startCalibration() // neu gestartet, bevor die alte Rechnung fertig ist
+        XCTAssertNil(tracker.finishCalibration(run: job!.run, result: .success(calib)))
+        XCTAssertNil(tracker.stereo)
+        tracker.cancelCalibration()
+        XCTAssertNil(tracker.finishCalibration(run: job!.run, result: .success(calib)))
+        // passende Nummer: wird uebernommen
+        tracker.startCalibration()
+        for i in 20...33 {
+            f.stamp = Double(i)
+            _ = tracker.stepA(f, settings: TrackSettings())
+        }
+        let job2 = try! XCTUnwrap(tracker.takePendingCalibration())
+        XCTAssertEqual(tracker.finishCalibration(run: job2.run, result: .success(calib)), .done(calib))
+        XCTAssertNotNil(tracker.stereo)
+    }
+
     /** Echte Erkennung auf beiden Testvideos: eine Kamera, dann Stereo-Kalibrierung aus Gelenken, dann Stereo. */
     func testVideoMonoCalibrateStereo() throws {
         let step = 1.0 / 10

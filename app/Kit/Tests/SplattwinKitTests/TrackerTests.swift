@@ -282,6 +282,48 @@ final class TrackerTests: XCTestCase {
         XCTAssertEqual(f?.modeSwitches, 3)
     }
 
+    /** Bild B mit Stempel weit in der Zukunft (Geraetezeit vor dem Uhrabgleich): nicht frisch, EKF bleibt heil. */
+    func testFutureStampOfBIsNotFresh() {
+        let scene = Scene()
+        let tracker = stereoTracker(scene)
+        let s = TrackSettings()
+        var t = 1000.0
+        var f: TrackFrame?
+        for _ in 0..<10 {
+            // B geht 1 h vor (t gleich, damit nur der Abstand der Aufnahmezeiten entscheidet)
+            tracker.stepB(scene.input(.b, t: t, stamp: t + 3_600_000), settings: s)
+            f = tracker.stepA(scene.input(.a, t: t, stamp: t - 20), settings: s)
+            t += 33
+        }
+        XCTAssertEqual(f?.mode, .mono)
+        XCTAssertEqual(f?.modeSwitches, 0)
+    }
+
+    /** resetAll nach einer Pause: der erste Stand ist sauber, kein alter EKF-Zustand. */
+    func testResetAllClearsFusionState() {
+        let scene = Scene()
+        let tracker = stereoTracker(scene)
+        let s = TrackSettings()
+        var t = 1000.0
+        for _ in 0..<10 {
+            tracker.stepB(scene.input(.b, t: t, stamp: t - 20), settings: s)
+            tracker.stepA(scene.input(.a, t: t, stamp: t - 20), settings: s)
+            t += 33
+        }
+        XCTAssertEqual(tracker.mode, .stereo)
+        tracker.resetAll()
+        XCTAssertEqual(tracker.mode, .mono)
+        XCTAssertNotNil(tracker.stereo, "die Kalibrierung bleibt")
+        // eine Minute spaeter weiter
+        t += 60_000
+        tracker.stepB(scene.input(.b, t: t, stamp: t - 20), settings: s)
+        let f = tracker.stepA(scene.input(.a, t: t, stamp: t - 20), settings: s)
+        XCTAssertEqual(f.mode, .stereo)
+        XCTAssertEqual(f.fused, 33, "alle Gelenke frisch aus der Triangulation, nichts verworfen")
+        XCTAssertEqual(f.rejected, 0)
+        XCTAssertEqual(f.lagB ?? -1, 0, accuracy: 1e-9)
+    }
+
     func testStereoMatchesSceneGeometry() {
         let scene = Scene()
         let tracker = stereoTracker(scene)
