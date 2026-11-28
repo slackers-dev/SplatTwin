@@ -69,16 +69,21 @@ Seit Entscheidung 0012 laufen Erkennung und Tracking in der Mac-App; Chrome zeig
 (`live.html`). Ablauf pro Bild: Livebild (JPEG mit Aufnahmezeit auf der Mac-Uhr) → Apple Vision, eine
 Erkennung pro Kamera, parallel (`VisionPoseDetector`) → `LiveTracker` auf einer eigenen seriellen
 Warteschlange (`LiveTrackingSession`) → Livebild Version 2 per WebSocket `/ws/send` an den Server
-(`LiveSender`). Die Körpererkennung für die Aufnahme (`pose.html`) pausiert, solange das Tracking läuft.
+(`LiveSender`). Die Körpererkennung für die Aufnahme (`pose.html`) pausiert, solange das Tracking läuft,
+und meldet dann auch ihr Abo der Livebilder bei der Brücke ab.
 
 Bedienen, unter **Tracking**:
 
-1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund) und optional Kamera B (Stereo).
+1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund) und optional Kamera B (Stereo). Wählt man für A
+   die Kamera, die gerade B ist, fällt B weg. Ein Kamerawechsel während des Trackings verbindet neu und
+   beginnt die Erkennung dieser Kamera von vorn.
 2. «Tracking starten». Die Livebilder zeigen die erkannten Punkte; unter «Status» stehen Bilder pro
    Sekunde und Rechenzeit pro Kamera, der Modus (Stereo oder eine Kamera), wie viel älter Bild B ist und
    ob die Bühne verbunden ist (mit Anzahl Zuschauer).
 3. «Bühne öffnen» öffnet `http://127.0.0.1:8931/live.html` im Standardbrowser. Unter «Bühne» Platz A
    oder B, Name und Lauf (Splat aus `data/runs`, leer = Roboter) wählen. Der Server wird bei Bedarf gestartet.
+   Der Name wird wie im Browser getrimmt und auf 24 Zeichen gekürzt. Zur Wahl stehen nur Ordner, deren Name
+   der Server annimmt (Buchstaben, Ziffern, `_`, `-`, höchstens 60 Zeichen).
 4. **Stereo:** Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)» drücken und sich
    12 Sekunden bewegen, sodass beide Kameras die Person ganz sehen. Die Kalibrierung wird gespeichert und
    beim nächsten Start wieder verwendet, solange dieselben Kameras mit denselben Kameradaten (Linse,

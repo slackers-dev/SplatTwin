@@ -7,9 +7,11 @@ import Vision
 // MediaPipe (siehe TrackingTypes.swift und web/src/core/landmarks.ts), damit die portierte Logik aus
 // web/src/core nicht wissen muss, welcher Detektor die Punkte liefert.
 //
-// Ablauf pro Bild: JPEG dekodieren, dann 2D-Koerper, Haende und Gesicht in EINEM VNImageRequestHandler,
-// auf einer eigenen seriellen Warteschlange pro Instanz. Eine Instanz pro Kamera, damit die Kameras
-// parallel rechnen. Ist die Warteschlange beschaeftigt, wird ein neues Bild verworfen (kein Stau).
+// Ablauf pro Bild: JPEG dekodieren, dann 2D-Koerper, Haende und Gesichtsrahmen in EINEM
+// VNImageRequestHandler, auf einer eigenen seriellen Warteschlange pro Instanz. Danach die Lippen nur
+// fuer das Gesicht der gewaehlten Person (und, falls im ganzen Bild keins passt, eine zweite Suche im
+// Kopfausschnitt). Eine Instanz pro Kamera, damit die Kameras parallel rechnen. Ist die Warteschlange
+// beschaeftigt, wird ein neues Bild verworfen (kein Stau).
 //
 // 3D-Koerper (Weltpunkte): VNDetectHumanBodyPose3DRequest braucht auf dem Entwicklungs-Mac etwa
 // 90-130 ms pro Bild (2D allein etwa 10 ms), also weit ueber dem Ziel von 60 ms. Entscheidung: 3D laeuft
@@ -18,6 +20,10 @@ import Vision
 // mit seinen 2D-Punkten weiter (x, y folgen dem Bild sofort, die Tiefe z kommt aus der letzten
 // 3D-Messung, siehe VisionMapping.carryWorld). So bleibt die Latenz der 2D-Punkte bei etwa 10-25 ms.
 // Die Modi .everyFrame (alles in einem Handler) und .everyNth bleiben fuer Vergleiche und Tests.
+//
+// Personen: 2D kann mehrere Personen liefern (auch Spiegelungen), 3D nur eine. Gewaehlt wird die
+// 2D-Person, deren Rumpf zur 3D-Person passt (pointInImage), zwischen zwei 3D-Messungen die, die zur
+// letzten passt; nur ohne 3D die groesste.
 
 public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
     /** Wann die 3D-Koerperpose gerechnet wird */
@@ -47,6 +53,11 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
         }
     }
 
+    /** Hoechster Abstand (Bildhoehen) der Rumpfpunkte von 2D- und 3D-Person im selben Bild */
+    static let match3DDistance = 0.1
+    /** Hoechster Abstand (Bildhoehen) zur Person der letzten 3D-Messung, damit sie weitergefuehrt wird */
+    static let trackDistance = 0.25
+
     public let options: Options
     private let queue: DispatchQueue
     private let queue3D: DispatchQueue
@@ -56,6 +67,8 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
     private var busy3D = false
     private var droppedCount = 0
     private var last3D: Measured3D?
+    /** Zaehlt reset(); Ergebnisse aus einer frueheren Generation werden verworfen */
+    private var generation = 0
 
     // Nur auf `queue` benutzt
     private var frameIndex = 0
@@ -80,6 +93,22 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
         return droppedCount
     }
 
+    /**
+     * Neue Quelle (Kamera gewechselt oder neu verbunden): letzte 3D-Messung vergessen. Laufende
+     * Erkennungen der alten Quelle liefern danach nichts mehr ab (submit ruft completion nicht auf,
+     * eine laufende 3D-Messung wird nicht gespeichert).
+     */
+    public func reset() {
+        lock.lock()
+        last3D = nil
+        generation += 1
+        lock.unlock()
+    }
+
+    /**
+     * Erkennung im Hintergrund. Ist die Erkennung beschaeftigt, wird das Bild verworfen (completion wird
+     * nicht aufgerufen); ebenso, wenn waehrenddessen reset() aufgerufen wurde.
+     */
     public func submit(jpeg: Data, stamp: Double, wantHands: Bool, wantFace: Bool,
                        completion: @escaping @Sendable (PoseFrame) -> Void) {
         lock.lock()
@@ -89,19 +118,22 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
             return
         }
         busy = true
+        let gen = generation
         lock.unlock()
         queue.async { [self] in
-            let frame = detect(jpeg: jpeg, stamp: stamp, wantHands: wantHands, wantFace: wantFace)
+            let frame = detect(jpeg: jpeg, stamp: stamp, wantHands: wantHands, wantFace: wantFace, generation: gen)
             lock.lock()
             busy = false
+            let current = generation == gen
             lock.unlock()
-            completion(frame)
+            if current { completion(frame) }
         }
     }
 
     /** Erkennung synchron auf dem aufrufenden Strang (fuer Tests und Benchmarks). */
     public func detectNow(jpeg: Data, stamp: Double, wantHands: Bool, wantFace: Bool) -> PoseFrame {
-        queue.sync { detect(jpeg: jpeg, stamp: stamp, wantHands: wantHands, wantFace: wantFace) }
+        let gen = currentGeneration()
+        return queue.sync { detect(jpeg: jpeg, stamp: stamp, wantHands: wantHands, wantFace: wantFace, generation: gen) }
     }
 
     /** Wartet, bis eine laufende 3D-Messung fertig ist (fuer Tests). */
@@ -109,15 +141,22 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
         queue3D.sync {}
     }
 
+    private func currentGeneration() -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return generation
+    }
+
     // MARK: - Erkennung
 
-    private func detect(jpeg: Data, stamp: Double, wantHands: Bool, wantFace: Bool) -> PoseFrame {
+    private func detect(jpeg: Data, stamp: Double, wantHands: Bool, wantFace: Bool, generation gen: Int) -> PoseFrame {
         let start = CFAbsoluteTimeGetCurrent()
         guard let decoded = Self.decode(jpeg) else {
             return PoseFrame(stamp: stamp, width: 0, height: 0, image: nil, world: nil,
                              duration: CFAbsoluteTimeGetCurrent() - start)
         }
         let width = decoded.width, height = decoded.height
+        let aspect = Double(width) / Double(max(height, 1))
 
         let body2D = VNDetectHumanBodyPoseRequest()
         var requests: [VNRequest] = [body2D]
@@ -140,16 +179,10 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
             requests.append(r)
         }
         var faceRects: VNDetectFaceRectanglesRequest?
-        var faceMarks: VNDetectFaceLandmarksRequest?
         if wantFace {
-            // Revision 3 liefert stufenlose yaw/pitch/roll; Landmarken fuer die Lippen
-            let rects = VNDetectFaceRectanglesRequest()
-            rects.revision = VNDetectFaceRectanglesRequestRevision3
-            let marks = VNDetectFaceLandmarksRequest()
-            marks.revision = VNDetectFaceLandmarksRequestRevision3
+            let rects = Self.faceRectanglesRequest()
             faceRects = rects
-            faceMarks = marks
-            requests += [rects, marks]
+            requests.append(rects)
         }
 
         let handler = VNImageRequestHandler(cgImage: decoded.image, orientation: decoded.orientation, options: [:])
@@ -163,7 +196,35 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
             }
         }
 
-        var image: [Landmark]? = VisionMapping.largestBody(body2D.results ?? []).flatMap(VisionMapping.bodyImage)
+        // Person waehlen: zur 3D-Messung dieses Bildes passend, sonst zur letzten, sonst die groesste.
+        // So kommen Bild- und Weltpunkte von derselben Person, auch wenn eine Spiegelung, ein Poster oder
+        // eine zweite Person im Bild groesser erscheint.
+        let candidates = VisionMapping.bodyImages(body2D.results ?? [])
+        let fresh = inline3D?.results?.first.flatMap { obs in VisionMapping.imageReference(obs).map { (obs: obs, ref: $0) } }
+        let last = usable3D(at: stamp)
+        var image: [Landmark]?
+        if let fresh {
+            image = VisionMapping.nearestBody(to: fresh.ref, in: candidates, aspect: aspect,
+                                              maxDistance: Self.match3DDistance, allowSwap: true)
+        }
+        if image == nil, let last {
+            image = VisionMapping.nearestBody(to: last.image, in: candidates, aspect: aspect, maxDistance: Self.trackDistance)
+        }
+        if image == nil { image = candidates.first }
+
+        var world: [Landmark]?
+        if let img = image {
+            // Frische 3D-Messung nur, wenn ihre Seiten zum Bild passen (nicht gespiegelt)
+            if let fresh, VisionMapping.coreDistance(img, fresh.ref, aspect: aspect) <= Self.match3DDistance,
+               let w = VisionMapping.bodyWorld(fresh.obs, image: img) {
+                world = w
+                store3D(Measured3D(stamp: stamp, world: w, image: img), generation: gen)
+            } else if let last, VisionMapping.coreDistance(img, last.image, aspect: aspect) <= Self.trackDistance {
+                world = VisionMapping.carryWorld(last: last.world, lastImage: last.image, image: img, aspect: aspect)
+            }
+            if options.bodyPose3D == .async { start3D(decoded, stamp: stamp, generation: gen) }
+        }
+        if candidates.isEmpty { clear3D() }
 
         var handDetections: [HandDetection] = []
         if let obs = hands?.results {
@@ -174,53 +235,76 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
             }
         }
 
-        var world: [Landmark]?
-        if let image {
-            if let obs = inline3D?.results?.first, let w = VisionMapping.bodyWorld(obs, image: image) {
-                world = w
-                store3D(Measured3D(stamp: stamp, world: w, image: image))
-            } else {
-                if options.bodyPose3D == .async { start3D(decoded, stamp: stamp) }
-                if let last = latest3D(), stamp - last.stamp <= options.maximumWorldAge, last.stamp <= stamp {
-                    let aspect = Double(width) / Double(max(height, 1))
-                    world = VisionMapping.carryWorld(last: last.world, lastImage: last.image, image: image, aspect: aspect)
-                }
-            }
-        } else {
-            store3D(nil)
-        }
-
         var facePose: FacePose?
-        if let faces = faceRects?.results, let biggest = faces.max(by: { VisionMapping.area($0.boundingBox) < VisionMapping.area($1.boundingBox) }) {
-            let lips = VisionMapping.matchingFace(biggest, in: faceMarks?.results ?? [])
-            facePose = VisionMapping.facePose(biggest, lips: lips)
+        if let faceRects, let image {
+            // Gesicht der gewaehlten Person. Ist es im ganzen Bild nicht zu finden (ab etwa 2 m zu klein),
+            // nochmals nur im Kopfausschnitt suchen (wie core/face headCrop im Web, siehe headRegion).
+            var face = VisionMapping.faceOfBody(faceRects.results ?? [], image: image)
+            if face == nil, let crop = VisionMapping.headRegion(image, width: width, height: height),
+               let roi = VisionMapping.regionOfInterest(crop, width: width, height: height) {
+                let rects = Self.faceRectanglesRequest()
+                rects.regionOfInterest = roi
+                try? handler.perform([rects])
+                face = VisionMapping.faceOfBody(rects.results ?? [], image: image)
+            }
+            if let face {
+                // Lippen nur fuer dieses Gesicht
+                let marks = VNDetectFaceLandmarksRequest()
+                marks.revision = VNDetectFaceLandmarksRequestRevision3
+                marks.inputFaceObservations = [face]
+                try? handler.perform([marks])
+                facePose = VisionMapping.facePose(face, lips: marks.results?.first)
+            }
         }
 
         return PoseFrame(stamp: stamp, width: width, height: height, image: image, world: world,
                          hands: handDetections, face: facePose, duration: CFAbsoluteTimeGetCurrent() - start)
     }
 
-    // MARK: - 3D auf eigener Warteschlange
-
-    private func latest3D() -> Measured3D? {
-        lock.lock()
-        defer { lock.unlock() }
-        return last3D
+    /** Revision 3 liefert stufenlose yaw/pitch/roll */
+    private static func faceRectanglesRequest() -> VNDetectFaceRectanglesRequest {
+        let r = VNDetectFaceRectanglesRequest()
+        r.revision = VNDetectFaceRectanglesRequestRevision3
+        return r
     }
 
-    private func store3D(_ m: Measured3D?) {
+    // MARK: - 3D auf eigener Warteschlange
+
+    /**
+     * Letzte 3D-Messung, wenn sie zum Bild mit Aufnahmezeit `stamp` passt. Liegt sie mehr als
+     * maximumWorldAge in der Zukunft, ist die Zeitachse zurueckgesprungen (z. B. Geraetezeit vor dem
+     * Uhrabgleich, danach Mac-Zeit): dann wird sie verworfen, sonst blockierte sie alle neuen Messungen.
+     */
+    private func usable3D(at stamp: Double) -> Measured3D? {
         lock.lock()
-        if let m, let old = last3D, old.stamp > m.stamp {
-            // aeltere Messung kommt zu spaet: verwerfen
-        } else {
-            last3D = m
+        defer { lock.unlock() }
+        guard let last = last3D else { return nil }
+        if last.stamp - stamp > options.maximumWorldAge {
+            last3D = nil
+            return nil
         }
+        return stamp - last.stamp <= options.maximumWorldAge ? last : nil
+    }
+
+    /** Speichert eine 3D-Messung. Eine etwas aeltere als die gespeicherte (3D-Warteschlange kommt zu
+     *  spaet) wird verworfen, eine viel aeltere gilt als neue Zeitachse. Messungen von vor reset() nie. */
+    private func store3D(_ m: Measured3D, generation gen: Int) {
+        lock.lock()
+        defer { lock.unlock() }
+        guard gen == generation else { return }
+        if let old = last3D, old.stamp > m.stamp, old.stamp - m.stamp <= options.maximumWorldAge { return }
+        last3D = m
+    }
+
+    private func clear3D() {
+        lock.lock()
+        last3D = nil
         lock.unlock()
     }
 
     /** Startet eine 3D-Messung, wenn die 3D-Warteschlange frei ist. 2D laeuft im selben Handler mit,
-     *  damit die Weltpunkte zu den Bildpunkten genau dieses Bildes passen. */
-    private func start3D(_ decoded: Decoded, stamp: Double) {
+     *  damit die Weltpunkte zu den Bildpunkten genau dieses Bildes und derselben Person passen. */
+    private func start3D(_ decoded: Decoded, stamp: Double, generation gen: Int) {
         lock.lock()
         if busy3D {
             lock.unlock()
@@ -237,12 +321,15 @@ public final class VisionPoseDetector: PoseDetector, @unchecked Sendable {
             let body2D = VNDetectHumanBodyPoseRequest()
             let body3D = VNDetectHumanBodyPose3DRequest()
             let handler = VNImageRequestHandler(cgImage: decoded.image, orientation: decoded.orientation, options: [:])
+            let aspect = Double(decoded.width) / Double(max(decoded.height, 1))
             guard (try? handler.perform([body2D, body3D])) != nil,
-                  let image = VisionMapping.largestBody(body2D.results ?? []).flatMap(VisionMapping.bodyImage),
                   let obs = body3D.results?.first,
+                  let ref = VisionMapping.imageReference(obs),
+                  let image = VisionMapping.nearestBody(to: ref, in: VisionMapping.bodyImages(body2D.results ?? []),
+                                                        aspect: aspect, maxDistance: Self.match3DDistance),
                   let world = VisionMapping.bodyWorld(obs, image: image)
             else { return }
-            store3D(Measured3D(stamp: stamp, world: world, image: image))
+            store3D(Measured3D(stamp: stamp, world: world, image: image), generation: gen)
         }
     }
 

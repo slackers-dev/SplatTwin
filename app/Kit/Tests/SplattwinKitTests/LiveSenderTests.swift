@@ -111,11 +111,42 @@ final class LiveSenderTests: XCTestCase {
         // NaN-Hoehe = unbekannt, NaN im Gesicht = ohne Gesicht
         let bytes = LiveProtocol.encode(LiveFrameInput(t: 0, height: .nan, face: FacePose(q: [0, .nan, 0, 1], jaw: 0)))
         XCTAssertEqual(bytes, Data([2, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0x80, 0, 0, 0, 0]))
+        // Mund: NaN wird 0 wie setUint8(NaN) in JS (nicht 255), Grenzen wie Math.min/max
+        func jawByte(_ jaw: Double) -> UInt8? {
+            LiveProtocol.encode(LiveFrameInput(t: 0, face: FacePose(q: [0, 0, 0, 1], jaw: jaw))).last
+        }
+        XCTAssertEqual(jawByte(.nan), 0)
+        XCTAssertEqual(jawByte(.infinity), 255)
+        XCTAssertEqual(jawByte(-.infinity), 0)
+        XCTAssertEqual(jawByte(-0.5), 0)
+        XCTAssertEqual(jawByte(0.5), 128)
+        XCTAssertEqual(jawByte(2), 255)
     }
 
     func testStageMetaJsonLikeBrowser() {
         XCTAssertEqual(StageMeta(name: "Kev", run: "scan-1209").json, #"{"name":"Kev","run":"scan-1209"}"#)
         XCTAssertEqual(StageMeta(name: "Zoë/Ü", run: "").json, #"{"name":"Zoë/Ü","run":""}"#)
+    }
+
+    func testStageMetaSanitizedLikeServerContract() {
+        // Rand weg wie trim() im Browser, nur Leerzeichen = leer (Buehne zeigt «Platz A»)
+        XCTAssertEqual(StageMeta(name: "  Kev \n", run: "scan-1209").sanitized, StageMeta(name: "Kev", run: "scan-1209"))
+        XCTAssertEqual(StageMeta(name: "   ").sanitized.name, "")
+        // 24 Codepunkte, nicht 24 Zeichen: Familien-Emoji hat 7 Codepunkte, angefangene Folgen fallen weg
+        let family = "\u{1F468}\u{200D}\u{1F469}\u{200D}\u{1F467}\u{200D}\u{1F466}"
+        let name = StageMeta(name: String(repeating: family, count: 5)).sanitized.name
+        XCTAssertEqual(name, String(repeating: family, count: 3))
+        XCTAssertEqual(StageMeta(name: String(repeating: "ü", count: 30)).sanitized.name.unicodeScalars.count, 24)
+        XCTAssertEqual(StageMeta(name: "Zoë/Ü").sanitized.name, "Zoë/Ü")
+        // Lauf: Muster ^[\w-]*$ und hoechstens 60, sonst leer statt still abgelehnt
+        XCTAssertTrue(StageMeta.isValidRun(""))
+        XCTAssertTrue(StageMeta.isValidRun("scan-2101_a"))
+        XCTAssertTrue(StageMeta.isValidRun(String(repeating: "a", count: 60)))
+        XCTAssertFalse(StageMeta.isValidRun(String(repeating: "a", count: 61)))
+        XCTAssertFalse(StageMeta.isValidRun("lauf 2"))
+        XCTAssertFalse(StageMeta.isValidRun("test.v2"))
+        XCTAssertFalse(StageMeta.isValidRun("../x"))
+        XCTAssertEqual(StageMeta(name: "Kev", run: "lauf 2").sanitized.run, "")
     }
 
     func testSendURL() {
@@ -158,7 +189,11 @@ final class LiveSenderTests: XCTestCase {
 
     /// Sendet einige Bilder an Platz B ohne Name und Lauf (seats.json bleibt unberuehrt) und prueft ueber
     /// /ws/stage, dass der Server sie weitergibt. Danach gilt Platz B nach 2 s wieder als leer.
+    /// Nur mit SPLATTWIN_LIVE_TEST=1: Sonst springt bei einer Vorfuehrung der Avatar auf Platz B in die Testpose.
     func testSendsFramesThroughRunningServer() async throws {
+        guard ProcessInfo.processInfo.environment["SPLATTWIN_LIVE_TEST"] == "1" else {
+            throw XCTSkip("sendet auf die echte Buehne (Platz B), nur mit SPLATTWIN_LIVE_TEST=1")
+        }
         guard await serverRunning() else { throw XCTSkip("Server auf 127.0.0.1:8931 laeuft nicht") }
 
         let stage = URLSession.shared.webSocketTask(with: URL(string: "ws://127.0.0.1:8931/ws/stage")!)
@@ -207,6 +242,8 @@ final class LiveSenderTests: XCTestCase {
         XCTAssertEqual(got.pts[13]?.x ?? 0, 0.13, accuracy: 1e-4)
         XCTAssertEqual(got.face?.jaw ?? 0, 0.3, accuracy: 1 / 255)
         XCTAssertEqual(sender.skipped, 0)
+        // hello: lokal bestimmt die App den Platz selbst
+        XCTAssertEqual(sender.assignedSlot, .b)
 
         sending.cancel()
         sender.stop()

@@ -95,7 +95,11 @@ public enum Measure {
         func sure(_ i: Int) -> Bool { inFrame(img[i]) && img[i].visibility >= minVisibility }
         if !sure(LM.lSh) || !sure(LM.rSh) { return nil }
         let hips = sure(LM.lHip) && sure(LM.rHip)
-        let pairs = (hips ? torsoPairs : headPairs).filter { sure($0.0) && sure($0.1) }
+        // Zusaetzlich muss der Weltpunkt bekannt sein: Apple Vision liefert z.B. die Ohren nur im Bild,
+        // in der Welt liegen sie mit visibility 0 auf der Kopfmitte (Abstand 0 verfaelschte den Massstab).
+        // Bei MediaPipe haben Bild und Welt dieselbe visibility, dort aendert sich nichts.
+        func known(_ i: Int) -> Bool { sure(i) && world[i].visibility > 0 }
+        let pairs = (hips ? torsoPairs : headPairs).filter { known($0.0) && known($0.1) }
         var metric = 0.0, pixels = 0.0
         for (i, j) in pairs {
             metric += hypot(world[i].x - world[j].x, world[i].y - world[j].y)

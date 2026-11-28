@@ -7,6 +7,7 @@ import Foundation
 //
 // Rechte: Der Server laesst Verbindungen von diesem Rechner (127.0.0.1, Host localhost) immer senden und
 // den Platz waehlen; von aussen nur eingeloggte Presenter (sonst Abweisung vor dem Annehmen, HTTP 403).
+// Die App verbindet nur local (kein Login moeglich); den Platz meldet der Server trotzdem (hello).
 
 public final class LiveSender: @unchecked Sendable {
     /** Mehr ungesendete Bytes als das: das Netz kommt nicht nach, dieses Bild auslassen (wie BACKLOG). */
@@ -25,9 +26,11 @@ public final class LiveSender: @unchecked Sendable {
     private var _server: URL
     private var _skipped = 0
     private var _statusText = ""
-    private var viewers: Int?
+    private var _viewers: Int?
+    private var _assignedSlot: LiveSlot?
 
-    /** status: Text fuer die Oberflaeche, z. B. «3 verbunden» oder «verbinde …», auf beliebigem Strang. */
+    /** status: Text fuer die Oberflaeche, z. B. «verbunden · 3 Zuschauer» oder «verbinde …», auf beliebigem
+     *  Strang. Der Text nennt die Zuschauer schon selbst, die Ansicht haengt nichts mehr an. */
     public init(server: URL = LiveSender.defaultServer, status: @escaping @Sendable (String) -> Void = { _ in }) {
         _server = server
         self.status = status
@@ -61,6 +64,10 @@ public final class LiveSender: @unchecked Sendable {
     /** Verbindung steht, Bilder gehen raus */
     public var isConnected: Bool { lock.withLock { open } }
     public var isRunning: Bool { lock.withLock { wanted } }
+    /** Zuschauer auf der Buehne laut Server (info), nil ohne Verbindung oder vor der ersten Meldung */
+    public var viewers: Int? { lock.withLock { _viewers } }
+    /** Platz, auf dem der Server die Bilder wirklich zeigt (hello); eingeloggte Presenter haben ihn fest */
+    public var assignedSlot: LiveSlot? { lock.withLock { _assignedSlot } }
 
     /** Adresse fuer /ws/send zu einem Server und Platz. */
     public static func sendURL(server: URL, slot: LiveSlot) -> URL? {
@@ -118,7 +125,7 @@ public final class LiveSender: @unchecked Sendable {
             return false
         }
         var messages: [URLSessionWebSocketTask.Message] = []
-        if let text = meta?.json, text != self.meta {
+        if let text = meta?.sanitized.json, text != self.meta {
             messages.append(.string(text))
             self.meta = text
         }
@@ -165,7 +172,8 @@ public final class LiveSender: @unchecked Sendable {
             t.maximumMessageSize = 1 << 20
             task = t
             meta = ""
-            viewers = nil
+            _viewers = nil
+            _assignedSlot = nil
             return t
         }
         guard let new else { return }
@@ -189,15 +197,31 @@ public final class LiveSender: @unchecked Sendable {
 
     private func handle(_ text: String, from t: URLSessionWebSocketTask) {
         guard let data = text.data(using: .utf8),
-              let msg = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-              msg["type"] as? String == "info", let n = msg["viewers"] as? Int else { return }
-        let skipped = lock.withLock { () -> Int? in
-            guard task === t else { return nil }
-            viewers = n
-            return _skipped
+              let msg = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
+        switch msg["type"] as? String {
+        case "hello":
+            // Der Server entscheidet den Platz (eingeloggte Presenter senden immer auf ihrem)
+            guard let seat = (msg["slot"] as? String).flatMap(LiveSlot.init(rawValue:)) else { return }
+            let status = lock.withLock { () -> String? in
+                guard task === t else { return nil }
+                _assignedSlot = seat
+                return seat == _slot ? nil : "verbunden, Server zeigt die Bilder auf Platz \(seat.rawValue)"
+            }
+            if let status { setStatus(status) }
+        case "info":
+            guard let n = msg["viewers"] as? Int else { return }
+            let text = lock.withLock { () -> String? in
+                guard task === t else { return nil }
+                _viewers = n
+                var text = "verbunden · \(n) Zuschauer"
+                if let seat = _assignedSlot, seat != _slot { text += " · Platz \(seat.rawValue) vom Server" }
+                if _skipped > 0 { text += " · \(_skipped) Bilder ausgelassen" }
+                return text
+            }
+            if let text { setStatus(text) }
+        default:
+            return
         }
-        guard let skipped else { return }
-        setStatus("\(n) verbunden" + (skipped > 0 ? " · \(skipped) Bilder ausgelassen" : ""))
     }
 
     fileprivate func opened(_ t: URLSessionWebSocketTask) {
@@ -216,9 +240,11 @@ public final class LiveSender: @unchecked Sendable {
             return wanted
         }
         guard again == true else { return }
-        // Vor dem Annehmen abgewiesen (HTTP 403) oder Code 1008: nicht eingeloggt
+        // Vor dem Annehmen abgewiesen (HTTP 403) oder Code 1008: der Server haelt uns nicht fuer local. Die App
+        // kann sich nicht als Presenter anmelden (kein Cookie), also nur der Hinweis auf denselben Rechner.
         let refused = (t.response as? HTTPURLResponse)?.statusCode == 403 || t.closeCode == .policyViolation
-        setStatus(refused ? "nicht eingeloggt: über present.<Adresse> anmelden" : "Verbindung weg, verbinde neu …")
+        setStatus(refused ? "Server lehnt ab: die App muss auf demselben Rechner wie der Server laufen"
+                          : "Verbindung weg, verbinde neu …")
         t.cancel()
         DispatchQueue.global().asyncAfter(deadline: .now() + (refused ? 5 : 1)) { [weak self] in self?.connect() }
     }

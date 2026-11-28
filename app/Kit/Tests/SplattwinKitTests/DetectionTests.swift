@@ -46,14 +46,120 @@ final class DetectionTests: XCTestCase {
         // Rumpf 0.5 m in der Welt, 0.25 Bildhoehen im Bild -> 2 m pro Bildhoehe
         last[11] = Landmark(x: 0.15, y: -0.5, z: 0); last[12] = Landmark(x: -0.15, y: -0.5, z: 0)
         last[23] = Landmark(x: 0.1, y: 0, z: 0); last[24] = Landmark(x: -0.1, y: 0, z: 0)
-        img[11] = Landmark(x: 0.55, y: 0.25); img[12] = Landmark(x: 0.45, y: 0.25)
+        img[11] = Landmark(x: 0.575, y: 0.25); img[12] = Landmark(x: 0.425, y: 0.25)
         img[23] = Landmark(x: 0.55, y: 0.5); img[24] = Landmark(x: 0.45, y: 0.5)
         var moved = img
         moved[15] = Landmark(x: 0.5, y: 0.6) // Handgelenk 0.1 Bildhoehen nach unten
-        let out = VisionMapping.carryWorld(last: last, lastImage: img, image: moved, aspect: 1)
+        let out = try! XCTUnwrap(VisionMapping.carryWorld(last: last, lastImage: img, image: moved, aspect: 1))
         XCTAssertEqual(out[15].y, 0.2, accuracy: 1e-9)
         XCTAssertEqual(out[15].z, 0.1, accuracy: 1e-9)
         XCTAssertEqual((out[23].x + out[24].x) / 2, 0, accuracy: 1e-9)
+    }
+
+    /** Pose mit Rumpf: Welt 0.5 m Rumpf, Bild 0.25 Bildhoehen (2 m pro Bildhoehe) */
+    private func torsoPose() -> (world: [Landmark], image: [Landmark]) {
+        var world = [Landmark](repeating: Landmark(x: 0, y: 0, z: 0.1), count: PoseIndex.count)
+        var img = [Landmark](repeating: Landmark(x: 0.5, y: 0.5), count: PoseIndex.count)
+        world[11] = Landmark(x: 0.15, y: -0.5, z: 0); world[12] = Landmark(x: -0.15, y: -0.5, z: 0)
+        world[23] = Landmark(x: 0.1, y: 0, z: 0); world[24] = Landmark(x: -0.1, y: 0, z: 0)
+        world[15] = Landmark(x: 0.3, y: -0.2, z: -0.1)
+        img[11] = Landmark(x: 0.575, y: 0.25); img[12] = Landmark(x: 0.425, y: 0.25)
+        img[23] = Landmark(x: 0.55, y: 0.5); img[24] = Landmark(x: 0.45, y: 0.5)
+        img[15] = Landmark(x: 0.65, y: 0.4)
+        return (world, img)
+    }
+
+    func testCarryWorldIgnoresPlaceholders() throws {
+        // Linke Huefte faellt im neuen Bild aus (Platzhalter (0, 0), visibility 0): darf nicht springen
+        let (world, img) = torsoPose()
+        var now = img
+        for i in now.indices where i != 23 { now[i].x += 0.05 } // Person 0.05 Bildhoehen nach rechts
+        now[23] = Landmark(x: 0, y: 0, z: 0, visibility: 0)
+        let out = try XCTUnwrap(VisionMapping.carryWorld(last: world, lastImage: img, image: now, aspect: 1))
+        // Huefte bleibt im Ursprung, Abstaende wie in der letzten 3D-Pose (alles um 0.1 m verschoben)
+        XCTAssertEqual((out[23].x + out[24].x) / 2, 0, accuracy: 1e-9)
+        XCTAssertEqual(out[11].x, world[11].x, accuracy: 1e-9)
+        XCTAssertEqual(out[15].x, world[15].x, accuracy: 1e-9)
+        XCTAssertEqual(out[23].visibility, 0)
+        // Fehlte die Huefte schon bei der Messung, gilt dasselbe
+        var lastImg = img
+        lastImg[24] = Landmark(x: 0, y: 0, z: 0, visibility: 0)
+        var lastWorld = world
+        lastWorld[24].visibility = 0
+        let back = try XCTUnwrap(VisionMapping.carryWorld(last: lastWorld, lastImage: lastImg, image: img, aspect: 1))
+        XCTAssertEqual(back[11].x, world[11].x, accuracy: 1e-9)
+        XCTAssertEqual(back[24].x, world[24].x, accuracy: 1e-9)
+        // Ohne gemeinsamen Rumpf kein Massstab
+        var none = img
+        for i in VisionMapping.core { none[i].visibility = 0 }
+        XCTAssertNil(VisionMapping.carryWorld(last: world, lastImage: img, image: none, aspect: 1))
+    }
+
+    func testHeadWorldGeometry() {
+        // Frontal: linke Schulter bei +x (rechts im Bild), oben = -y, Kamera bei -z
+        let c = SIMD3(0.0, -0.75, 0.0)
+        let head = VisionMapping.headWorld(center: c, top: SIMD3(0, -0.85, 0), lSh: SIMD3(0.2, -0.5, 0), rSh: SIMD3(-0.2, -0.5, 0))
+        XCTAssertEqual(head.count, 11)
+        XCTAssertLessThan(head[0].z, c.z - 0.05, "Nase vor der Kopfmitte (zur Kamera)")
+        XCTAssertGreaterThan(head[0].y, c.y, "Nase etwas unter der Kopfmitte")
+        XCTAssertEqual(head[7].x - head[8].x, 0.15, accuracy: 1e-9, "linkes Ohr bei +x, Kopfbreite 15 cm")
+        XCTAssertGreaterThan(head[2].x, head[5].x)
+        // Von hinten (Schultern vertauscht): Nase hinter der Kopfmitte
+        let back = VisionMapping.headWorld(center: c, top: SIMD3(0, -0.85, 0), lSh: SIMD3(-0.2, -0.5, 0), rSh: SIMD3(0.2, -0.5, 0))
+        XCTAssertGreaterThan(back[0].z, c.z + 0.05)
+    }
+
+    func testMissingHandPointsAreExtended() {
+        // Gerade Hand nach oben, Zeigefingerspitze (8) von Vision aufs Handgelenk gelegt
+        var pts: [Landmark] = [Landmark(x: 0.5, y: 0.9)]
+        for finger in 0 ..< 5 {
+            for k in 1 ... 4 {
+                pts.append(Landmark(x: 0.4 + 0.05 * Double(finger), y: 0.9 - 0.05 * Double(k), visibility: 0.9))
+            }
+        }
+        pts[8] = Landmark(x: 0.5, y: 0.9, visibility: 0)
+        let filled = try! XCTUnwrap(VisionMapping.fillMissingHandPoints(pts))
+        XCTAssertEqual(filled.missing, [8])
+        XCTAssertEqual(filled.points[8].x, pts[7].x, accuracy: 1e-9)
+        XCTAssertEqual(filled.points[8].y, pts[7].y - 0.05 * VisionMapping.fingerTaper, accuracy: 1e-9)
+        // Fingerwurzel fehlt: Hand verworfen
+        var noRoot = pts
+        noRoot[5].visibility = 0
+        XCTAssertNil(VisionMapping.fillMissingHandPoints(noRoot))
+    }
+
+    func testBodyMatchingAndHelpers() {
+        let (_, a) = torsoPose()
+        var b = a
+        for i in b.indices { b[i].x -= 0.3 }
+        XCTAssertEqual(VisionMapping.coreDistance(a, b, aspect: 1), 0.3, accuracy: 1e-9)
+        XCTAssertEqual(VisionMapping.coreDistance(a, b, aspect: 2), 0.6, accuracy: 1e-9)
+        // Referenz nahe bei b: b wird gewaehlt, auch wenn a zuerst (groesser) kommt
+        var ref = b
+        ref[11].x += 0.02
+        let pick = VisionMapping.nearestBody(to: ref, in: [a, b], aspect: 1, maxDistance: 0.1)
+        XCTAssertEqual(pick?[11].x, b[11].x)
+        XCTAssertNil(VisionMapping.nearestBody(to: ref, in: [a], aspect: 1, maxDistance: 0.1))
+        // Sicherheit: 0.3 -> 0.5, ab 0.6 -> 1
+        XCTAssertEqual(VisionMapping.visibility(0.3), 0.5, accuracy: 1e-6)
+        XCTAssertEqual(VisionMapping.visibility(0.8), 1)
+        XCTAssertEqual(VisionMapping.visibility(0), 0)
+        // Kopfausschnitt -> Vision-Rechteck (Ursprung unten links), am Bildrand begrenzt
+        let roi = VisionMapping.regionOfInterest(HeadCrop(x: 100, y: 50, size: 200), width: 1000, height: 500)
+        XCTAssertEqual(roi?.minX ?? 0, 0.1, accuracy: 1e-9)
+        XCTAssertEqual(roi?.minY ?? 0, 0.5, accuracy: 1e-9)
+        XCTAssertEqual(roi?.height ?? 0, 0.4, accuracy: 1e-9)
+        let edge = VisionMapping.regionOfInterest(HeadCrop(x: -100, y: -100, size: 200), width: 1000, height: 500)
+        XCTAssertEqual(edge?.minX ?? 1, 0, accuracy: 1e-9)
+        XCTAssertEqual(edge?.maxY ?? 0, 1, accuracy: 1e-9)
+        // Kopfausschnitt fuer die zweite Gesichtssuche: schon mit der Nase allein, mindestens 96 px
+        var head = [Landmark](repeating: Landmark(x: 0, y: 0, z: 0, visibility: 0), count: PoseIndex.count)
+        XCTAssertNil(VisionMapping.headRegion(head, width: 1280, height: 720))
+        head[0] = Landmark(x: 0.5, y: 0.1, visibility: 0.9)
+        let region = try! XCTUnwrap(VisionMapping.headRegion(head, width: 1280, height: 720))
+        XCTAssertEqual(region.size, 96)
+        XCTAssertEqual(region.x + region.size / 2, 640, accuracy: 1e-9)
+        XCTAssertEqual(region.y + region.size / 2, 72, accuracy: 1e-9)
     }
 
     func testDropsWhileBusy() throws {
@@ -140,6 +246,90 @@ final class DetectionTests: XCTestCase {
         }
         print("Async 3D: Welt in \(withWorld)/\(frames.count) Bildern")
         XCTAssertGreaterThanOrEqual(withWorld, frames.count * 8 / 10)
+    }
+
+    func testPicksBodyMatching3D() throws {
+        // aufnahme_a 0.5-5 s: 2D findet auch die Spiegelung im Fenster (rechts, groesser, sicherer), 3D nur
+        // die echte Person am linken Rand. Bild- und Weltpunkte muessen von derselben Person kommen.
+        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 0.5, count: 30, step: 0.15)
+        let detector = VisionPoseDetector(label: "match", options: .init(bodyPose3D: .everyFrame))
+        var several = 0, checked = 0
+        for (i, jpeg) in frames.enumerated() {
+            let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) * 0.15, wantHands: false, wantFace: false)
+            // Vergleich direkt mit Vision
+            let body2D = VNDetectHumanBodyPoseRequest(), body3D = VNDetectHumanBodyPose3DRequest()
+            let decoded = try XCTUnwrap(VisionPoseDetector.decode(jpeg))
+            try VNImageRequestHandler(cgImage: decoded.image, orientation: decoded.orientation).perform([body2D, body3D])
+            if (body2D.results?.count ?? 0) > 1 { several += 1 }
+            guard let img = f.image, f.world != nil, let obs = body3D.results?.first,
+                  let ref = VisionMapping.imageReference(obs)
+            else { continue }
+            checked += 1
+            let aspect = Double(f.width) / Double(f.height)
+            // Dieselbe Person (die 3D-Pose verwechselt am Bildrand manchmal die Seiten)
+            XCTAssertLessThan(VisionMapping.coreDistance(img, ref, aspect: aspect, allowSwap: true), VisionPoseDetector.match3DDistance,
+                              "Bild \(i): 2D-Person passt nicht zur 3D-Person")
+            let hips = [23, 24].filter { img[$0].visibility > 0 }.map { img[$0].x }
+            XCTAssertLessThan(hips.reduce(0, +) / Double(max(hips.count, 1)), 0.45, "Bild \(i): Spiegelung gewaehlt")
+        }
+        print("Zuordnung 2D/3D: \(several) Bilder mit mehreren Personen, \(checked) mit Welt geprueft")
+        XCTAssertGreaterThan(several, 0)
+        XCTAssertGreaterThan(checked, 5)
+    }
+
+    func testWorldSurvivesClockJumpAndReset() throws {
+        // Aufnahmezeit springt zurueck (Geraetezeit vor dem Uhrabgleich, danach Mac-Zeit): die Weltpunkte
+        // muessen nach der naechsten 3D-Messung wieder kommen
+        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
+        let detector = VisionPoseDetector(label: "jump")
+        for i in 0 ..< 10 {
+            _ = detector.detectNow(jpeg: frames[i], stamp: 5000 + Double(i) / 30, wantHands: false, wantFace: false)
+            detector.waitFor3D()
+        }
+        var after = 0
+        for i in 10 ..< 30 {
+            let f = detector.detectNow(jpeg: frames[i], stamp: Double(i) / 30, wantHands: false, wantFace: false)
+            detector.waitFor3D()
+            if f.world != nil { after += 1 }
+        }
+        print("Nach Zeitsprung: Welt in \(after)/20 Bildern")
+        XCTAssertGreaterThanOrEqual(after, 15)
+
+        // reset(): eine laufende Erkennung liefert nichts mehr ab
+        let results = Counter()
+        detector.submit(jpeg: frames[0], stamp: 1, wantHands: false, wantFace: false) { _ in results.add() }
+        detector.reset()
+        Thread.sleep(forTimeInterval: 0.5)
+        XCTAssertEqual(results.value, 0)
+        let done = expectation(description: "nach reset")
+        detector.submit(jpeg: frames[1], stamp: 2, wantHands: false, wantFace: false) { _ in done.fulfill() }
+        wait(for: [done], timeout: 10)
+    }
+
+    func testHandsAndFaceOnVideo() throws {
+        // Haende: kein Fingerpunkt mehr auf dem Handgelenk. Gesicht: auch in der Ferne (Kopfausschnitt),
+        // und immer das der getrackten Person (Nase im vergroesserten Gesichtsrahmen).
+        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 12, count: 29, step: 0.5)
+        let detector = VisionPoseDetector(label: "hands", options: .init(bodyPose3D: .off))
+        var hands = 0, collapsed = 0, withPerson = 0, faces = 0, headSure = 0
+        for (i, jpeg) in frames.enumerated() {
+            let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) * 0.5, wantHands: true, wantFace: true)
+            for h in f.hands {
+                hands += 1
+                XCTAssertEqual(h.image.count, 21)
+                collapsed += (1 ..< 21).filter { h.image[$0].x == h.image[0].x && h.image[$0].y == h.image[0].y }.count
+                XCTAssertFalse(h.world.contains { $0.x.isNaN || $0.y.isNaN })
+            }
+            guard let img = f.image else { continue }
+            withPerson += 1
+            if img[0].visibility >= 0.5, img[7].visibility >= 0.5, img[8].visibility >= 0.5 { headSure += 1 }
+            if f.face != nil { faces += 1 }
+        }
+        print("Video a 12-26 s: Haende \(hands), Punkte auf dem Handgelenk \(collapsed); Person \(withPerson), "
+            + "Kopf sicher \(headSure), Gesicht \(faces)")
+        XCTAssertEqual(collapsed, 0)
+        XCTAssertGreaterThan(hands, 0)
+        XCTAssertGreaterThanOrEqual(faces, headSure * 8 / 10)
     }
 
     func testFaceSignsAgainstBody() throws {

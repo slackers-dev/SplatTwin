@@ -5,8 +5,13 @@ import Foundation
 // (pushA, pushB); alles Weitere laeuft auf EINER seriellen Warteschlange, weil LiveTracker nicht
 // threadsicher ist. Fuer die Oberflaeche geht nach jedem Bild ein Snapshot raus (onSnapshot).
 //
-// Zeitachse: stamp = Aufnahmezeit auf der Mac-Uhr (Clock.now), t = Uebergabe an den Tracker (Clock.now),
-// beide in Sekunden; der Tracker rechnet intern in ms wie das Original.
+// Zeitachse: stamp = Aufnahmezeit auf der Mac-Uhr (Clock.now), in Sekunden. Der Tracker rechnet mit der
+// Aufnahmezeit (wie tracker.ts mit dem Zeitpunkt, zu dem das Bild abgeholt wurde), nicht mit dem Moment
+// des Ergebnisses: sonst landet die schwankende Rechenzeit der Erkennung in dt. Nur der LiveFrameBuilder
+// (Zeit der Buehne) und die Frische-Anzeige nehmen die Uhr der Sitzung. Intern ms wie das Original.
+//
+// Die Stereo-Kalibrierung rechnet am Ende auf einem eigenen Strang (im Debug-Build sonst Sekunden
+// Stillstand der Warteschlange).
 
 /** Wohin die Livebilder gehen (LiveSender, in Tests eine Attrappe). */
 public protocol LiveFrameSink: AnyObject {
@@ -76,6 +81,12 @@ public final class LiveTrackingSession: @unchecked Sendable {
     private var sending = true
     private var snap = LiveTrackingSnapshot()
     private var baseline: Double?
+    /** Aufnahmezeit des letzten Bildes je Kamera (s), fuer die Bilder pro Sekunde */
+    private var rateStampA = 0.0
+    private var rateStampB = 0.0
+    /** Laufende Rechnungen der Stereo-Kalibrierung (flush wartet darauf) */
+    private let solving = DispatchGroup()
+    private let solveQueue = DispatchQueue(label: "splattwin.tracking.calibrate", qos: .userInitiated)
 
     /** clock: Mac-Uhr in Sekunden (Tests geben eine eigene). */
     public init(sink: LiveFrameSink?, label: String = "tracking", clock: @escaping @Sendable () -> Double = { Clock.now }) {
@@ -83,6 +94,7 @@ public final class LiveTrackingSession: @unchecked Sendable {
         self.sink = sink
         self.clock = clock
         tracker = LiveTracker()
+        tracker.deferSolve = true
         tracker.measuredBaseline = { [weak self] in self?.baseline }
     }
 
@@ -102,7 +114,8 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public func setFov(_ cam: TrackCamera, degrees: Double) { queue.async { self.tracker.cameras.fov[cam] = degrees } }
     public func startCalibration() {
         queue.async {
-            self.tracker.startCalibration(now: self.clock() * 1000)
+            // Die 12 s zaehlen ab dem naechsten Bild von A, auf der Zeitachse der Aufnahmezeiten.
+            self.tracker.startCalibration()
             self.snap.calibration = nil
         }
     }
@@ -112,15 +125,20 @@ public final class LiveTrackingSession: @unchecked Sendable {
     /** Alles neu (neue Kameras): Filter, Bezugspunkt, Statistik. */
     public func reset() {
         queue.async {
-            self.tracker.reset()
-            self.tracker.resetB()
+            self.tracker.resetAll()
             self.builder.reset()
             self.snap = LiveTrackingSnapshot()
+            self.rateStampA = 0
+            self.rateStampB = 0
         }
     }
 
-    /** Wartet, bis alles Eingereihte erledigt ist (Tests). */
-    public func flush() { queue.sync {} }
+    /** Wartet, bis alles Eingereihte und eine laufende Kalibrierungsrechnung erledigt ist (Tests). */
+    public func flush() {
+        queue.sync {}
+        solving.wait()
+        queue.sync {}
+    }
 
     // MARK: Bilder
 
@@ -128,11 +146,14 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public func pushB(_ frame: PoseFrame) {
         queue.async { [self] in
             let now = clock()
-            let b = tracker.stepB(frame, now: now, settings: settings.track)
+            let b = tracker.stepB(frame, settings: settings.track)
             snap.imageB = b.img
             snap.handsB = b.handsImg
-            (snap.fpsB, snap.lastB) = rate(snap.fpsB, snap.lastB, now: now)
+            snap.lastB = now
+            (snap.fpsB, rateStampB) = rate(snap.fpsB, rateStampB, stamp: frame.stamp)
             snap.msB = ema(snap.msB, frame.duration * 1000)
+            // Ohne frisches Bild von A kaeme sonst nichts mehr an die Oberflaeche (B laeuft weiter).
+            if now - snap.lastA > 0.5 { onSnapshot?(snap) }
         }
     }
 
@@ -140,8 +161,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public func pushA(_ frame: PoseFrame) {
         queue.async { [self] in
             let now = clock()
-            let f = tracker.stepA(frame, now: now, settings: settings.track)
-            (snap.fpsA, snap.lastA) = rate(snap.fpsA, snap.lastA, now: now)
+            let f = tracker.stepA(frame, settings: settings.track)
+            snap.lastA = now
+            (snap.fpsA, rateStampA) = rate(snap.fpsA, rateStampA, stamp: frame.stamp)
             snap.msA = ema(snap.msA, frame.duration * 1000)
             snap.imageA = f.img
             snap.handsA = f.handsImg
@@ -154,22 +176,45 @@ public final class LiveTrackingSession: @unchecked Sendable {
                 snap.calibration = c
                 if case let .done(result) = c { onCalibrated?(result) }
             }
+            if let job = tracker.takePendingCalibration() { solve(job) }
             if sending, let sink {
                 let live = builder.make(f, now: now * 1000, settings: settings.output)
                 if sink.send(live, meta: meta) { snap.sent += 1 } else { snap.skipped += 1 }
             }
-            snap.latencyMs = ema(snap.latencyMs, (clock() - frame.stamp) * 1000)
+            // Unplausible Werte (Geraetezeit vor dem Uhrabgleich) verfaelschten den Mittelwert lange.
+            let latency = (clock() - frame.stamp) * 1000
+            if latency >= 0, latency < 5000 { snap.latencyMs = ema(snap.latencyMs, latency) }
             onSnapshot?(snap)
         }
     }
 
     // MARK: Hilfen
 
-    /** Bilder pro Sekunde als gleitender Mittelwert; Rueckgabe (fps, letzter Zeitpunkt). */
-    private func rate(_ fps: Double, _ last: Double, now: Double) -> (Double, Double) {
-        guard last > 0, now > last else { return (fps, now) }
-        let inst = 1 / max(now - last, 1e-3)
-        return (fps == 0 ? inst : fps + (inst - fps) * 0.1, now)
+    /** Stereo-Kalibrierung im Hintergrund rechnen, Ergebnis zurueck auf die Warteschlange. */
+    private func solve(_ job: (run: Int, frames: [CalibrationFrame])) {
+        solving.enter()
+        solveQueue.async { [self] in
+            let result = Result { try Stereo.calibrate(job.frames) }
+            queue.async { [self] in
+                defer { solving.leave() }
+                guard let c = tracker.finishCalibration(run: job.run, result: result) else { return }
+                snap.calibration = c
+                if case let .done(r) = c { onCalibrated?(r) }
+                onSnapshot?(snap)
+            }
+        }
+    }
+
+    /**
+     * Bilder pro Sekunde als gleitender Mittelwert aus den Aufnahmezeiten (nach einem Stau kaemen die
+     * Bilder sonst gehaeuft an und die Anzeige laege zu hoch). Rueckgabe (fps, letzte Aufnahmezeit).
+     * Spruenge (Uhrabgleich, Pause) ueber 2 s beginnen neu.
+     */
+    private func rate(_ fps: Double, _ last: Double, stamp: Double) -> (Double, Double) {
+        guard last > 0, stamp > last else { return (fps, stamp) }
+        if stamp - last > 2 { return (fps, stamp) }
+        let inst = 1 / max(stamp - last, 1e-3)
+        return (fps == 0 ? inst : fps + (inst - fps) * 0.1, stamp)
     }
 
     private func ema(_ old: Double, _ value: Double) -> Double { old == 0 ? value : old + (value - old) * 0.1 }

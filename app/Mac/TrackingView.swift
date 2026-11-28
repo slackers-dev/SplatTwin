@@ -40,6 +40,7 @@ private struct TrackingContent: View {
             }
             .padding(16)
         }
+        .onAppear { tracking.refreshRuns() }
         .sheet(isPresented: Binding(get: { tracking.chessboard != nil }, set: { if !$0 { tracking.cancelChessboard() } })) {
             ChessboardSheet(tracking: tracking)
         }
@@ -277,12 +278,17 @@ private struct TrackingLiveImage: View {
     let cam: TrackCamera
 
     var body: some View {
+        // Eigener Takt: ohne neue Snapshots (Kamera faellt aus) muss das Skelett trotzdem verschwinden.
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in content }
+    }
+
+    private var content: some View {
         let camera = cam == .a ? tracking.camA : tracking.camB
         let s = live.snapshot
         let points = cam == .a ? s.imageA : s.imageB
         let hands = cam == .a ? s.handsA : s.handsB
         let fresh = tracking.running && Clock.now - (cam == .a ? s.lastA : s.lastB) < 1
-        ZStack {
+        return ZStack {
             if let camera {
                 CameraPicture(camera: camera) {
                     if fresh, let points {
@@ -359,10 +365,15 @@ private struct TrackingStatus: View {
     @ObservedObject var live: TrackingLive
 
     var body: some View {
+        // Eigener Takt fuer die Frische-Anzeige, auch wenn keine Snapshots mehr kommen.
+        TimelineView(.periodic(from: .now, by: 0.5)) { _ in content }
+    }
+
+    private var content: some View {
         let s = live.snapshot
         let now = Clock.now
         let freshA = now - s.lastA < 1, freshB = now - s.lastB < 1
-        GroupBox("Status") {
+        return GroupBox("Status") {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
                 GridRow {
                     Text("Modus").foregroundStyle(.secondary)
@@ -394,13 +405,26 @@ private struct TrackingStatus: View {
                     Text("Bühne").foregroundStyle(.secondary)
                     Text(!tracking.sending ? "Senden aus"
                          : !tracking.running ? "–"
-                         : (tracking.senderStatus.isEmpty ? "verbinde …" : tracking.senderStatus) + " (Zuschauer)")
+                         : Self.stageText(tracking.senderStatus))
                 }
             }
             .monospacedDigit()
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(6)
         }
+    }
+}
+
+extension TrackingStatus {
+    /// Status des Senders fuer die Zeile «Bühne». Der Sender meldet «N verbunden» mit N = Zuschauer der Bühne;
+    /// alle anderen Texte (verbinde, Fehler) bleiben, wie sie sind.
+    static func stageText(_ status: String) -> String {
+        guard !status.isEmpty else { return "verbinde …" }
+        let parts = status.components(separatedBy: " · ")
+        let words = parts[0].split(separator: " ")
+        guard words.count == 2, words[1] == "verbunden", let n = Int(words[0]) else { return status }
+        let head = "verbunden, \(n) Zuschauer"
+        return ([head] + parts.dropFirst()).joined(separator: " · ")
     }
 }
 

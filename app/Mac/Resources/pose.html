@@ -30,9 +30,16 @@ let faceCamera = null;
 let face = null;
 let faceDelegate = 'GPU';
 window.setFaceCamera = (id) => { faceCamera = id; };
-// Waehrend das Live-Tracking der App laeuft, rechnet diese Seite nicht: die Bilder werden verworfen.
+// Waehrend das Live-Tracking der App laeuft, rechnet diese Seite nicht. Sie meldet dann auch das Abo bei der
+// Bruecke ab, sonst kaemen weiter 20 Bilder/s pro Kamera nur zum Verwerfen herein.
 let paused = false;
-window.setPaused = (on) => { paused = !!on; };
+const subscribe = (id) => socket?.readyState === WebSocket.OPEN
+  && socket.send(JSON.stringify(paused ? { type: 'unsubscribe', id } : { type: 'subscribe', id, maxFps: 20 }));
+window.setPaused = (on) => {
+  if (paused === !!on) return;
+  paused = !!on;
+  for (const id of cams.keys()) subscribe(id);
+};
 
 // Das Modell laedt im Hintergrund, gleich nach dem Start: so wartet im Gesichtsscan niemand darauf,
 // und die Koerpererkennung laeuft waehrenddessen weiter.
@@ -139,7 +146,7 @@ function connect() {
       for (const id of ids) {
         if (cams.has(id)) continue;
         cams.set(id, { landmarker: null, latest: null, busy: false });
-        socket.send(JSON.stringify({ type: 'subscribe', id, maxFps: 20 }));
+        if (!paused) subscribe(id);
       }
       for (const [id, cam] of cams) {
         if (ids.has(id)) continue;

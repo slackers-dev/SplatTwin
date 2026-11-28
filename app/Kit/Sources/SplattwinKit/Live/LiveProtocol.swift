@@ -80,6 +80,31 @@ public struct StageMeta: Codable, Equatable, Sendable {
         self.run = run
     }
 
+    static let maxName = 24
+    static let maxRun = 60
+    private static let runPattern = try! NSRegularExpression(pattern: #"^[\w-]*$"#)
+
+    /** Lauf passt zu contracts/stage-meta (Muster ^[\w-]*$, hoechstens 60 Zeichen). */
+    public static func isValidRun(_ run: String) -> Bool {
+        guard run.unicodeScalars.count <= maxRun else { return false }
+        return runPattern.firstMatch(in: run, range: NSRange(run.startIndex..., in: run)) != nil
+    }
+
+    /** So, wie der Server es annimmt: Name ohne Leerraum am Rand und hoechstens 24 Codepunkte (das Schema
+     *  zaehlt Codepunkte, nicht Zeichen; ohne angefangene Emoji-Folgen), ungueltiger Lauf wird leer.
+     *  Sonst verwirft der Server die Angaben still und die Buehne zeigt weiter den alten Stand. */
+    public var sanitized: StageMeta {
+        var short = ""
+        var scalars = 0
+        for character in name.trimmingCharacters(in: .whitespacesAndNewlines) {
+            let n = character.unicodeScalars.count
+            if scalars + n > Self.maxName { break }
+            short.append(character)
+            scalars += n
+        }
+        return StageMeta(name: short, run: Self.isValidRun(run) ? run : "")
+    }
+
     /** JSON-Text wie im Browser (JSON.stringify mit name vor run) */
     public var json: String {
         let encoder = JSONEncoder()
@@ -165,8 +190,9 @@ public enum LiveProtocol {
         for hand in [left, right] { hand?.forEach(put) }
         if let face {
             for x in face.q { i16(int16(x * 32767)) }
-            let jaw = jsRound(max(0, min(1, face.jaw)) * 255)
-            u8(jaw.isNaN ? 0 : UInt8(jaw))
+            // NaN zuerst abfangen: Swift-min(1, NaN) ergibt 1 (Mund offen), Math.min in JS NaN und setUint8 dann 0
+            let jaw = face.jaw.isNaN ? 0 : jsRound(max(0, min(1, face.jaw)) * 255)
+            u8(UInt8(jaw))
         }
         return out
     }
