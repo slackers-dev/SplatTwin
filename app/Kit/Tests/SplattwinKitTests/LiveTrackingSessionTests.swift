@@ -1,0 +1,171 @@
+import XCTest
+@testable import SplattwinKit
+
+// Tests des Live-Trackings der App: Erkennung -> LiveTrackingSession -> Livebilder, und die Ablage.
+// Die Videotests brauchen die Testaufnahmen (siehe DetectionTests) und werden sonst uebersprungen.
+final class LiveTrackingSessionTests: XCTestCase {
+    // MARK: Ablage
+
+    func testSavedStereoMatches() {
+        let k = LensIntrinsics(fx: 0.8, fy: 1.4, cx: 0.5, cy: 0.5, width: 1920, height: 1080, source: "device")
+        var k2 = k
+        k2.fx *= 1.01 // Geraet misst pro Bild leicht anders
+        let calib = StereoCalibration(R: .identity, T: Vec3(1, 0, 0), rms: 0.01, baseline: 1, pairs: 100, frames: 50)
+        let saved = SavedStereo(calib, cameraA: "a", cameraB: "b", intrinsicsA: k, intrinsicsB: nil)
+        XCTAssertTrue(saved.matches(cameraA: "a", cameraB: "b", intrinsicsA: k2, intrinsicsB: nil))
+        XCTAssertFalse(saved.matches(cameraA: "b", cameraB: "a", intrinsicsA: k, intrinsicsB: nil))
+        XCTAssertFalse(saved.matches(cameraA: "a", cameraB: "b", intrinsicsA: nil, intrinsicsB: nil))
+        var wide = k
+        wide.fx = 0.5 // andere Linse
+        XCTAssertFalse(saved.matches(cameraA: "a", cameraB: "b", intrinsicsA: wide, intrinsicsB: nil))
+        var portrait = k
+        portrait.width = 1080
+        portrait.height = 1920
+        XCTAssertFalse(saved.matches(cameraA: "a", cameraB: "b", intrinsicsA: portrait, intrinsicsB: nil))
+    }
+
+    func testStoreRoundTrip() throws {
+        let suite = "splattwin.tests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let store = TrackingStore(defaults: defaults)
+        XCTAssertNil(store.stereo)
+        let calib = StereoCalibration(R: Mat3([0, -1, 0, 1, 0, 0, 0, 0, 1]), T: Vec3(0.9, 0.1, -0.2), rms: 0.02, baseline: 0.93, pairs: 80, frames: 40)
+        let saved = SavedStereo(calib, cameraA: "x", cameraB: "y", intrinsicsA: nil, intrinsicsB: nil)
+        store.stereo = saved
+        XCTAssertEqual(store.stereo, saved)
+        var settings = LiveTrackingSettings()
+        settings.track.smoothing = 0.8
+        settings.output.mirror = true
+        store.settings = settings
+        XCTAssertEqual(store.settings, settings)
+        let k = LensIntrinsics(fx: 0.7, fy: 1.2, cx: 0.5, cy: 0.49, dist: [0.1, -0.2, 0, 0, 0.05], width: 1280, height: 720, views: 20, source: "chessboard")
+        store.setChessboard(k, for: "x")
+        XCTAssertEqual(store.chessboard(for: "x"), k)
+        XCTAssertNil(store.chessboard(for: "y"))
+        store.stereo = nil
+        XCTAssertNil(store.stereo)
+    }
+
+    // MARK: Sitzung
+
+    func testSendsOneFramePerCameraA() {
+        let clock = FakeClock()
+        let sink = Sink()
+        let session = LiveTrackingSession(sink: sink, clock: clock.read)
+        session.update(meta: StageMeta(name: "Test", run: ""))
+        for i in 0..<20 {
+            clock.set(Double(i) / 30)
+            session.pushA(PoseFrame(stamp: Double(i) / 30 - 0.02, width: 1920, height: 1080, image: nil, world: nil, duration: 0.01))
+            session.flush()
+        }
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 20)
+        XCTAssertEqual(sink.metas.first??.name, "Test")
+        // Zeit beim Sender in ms, steigend
+        XCTAssertEqual(sink.frames.last?.t ?? 0, 19.0 / 30 * 1000, accuracy: 1e-6)
+        session.setSending(false)
+        session.pushA(PoseFrame(stamp: 1, width: 1920, height: 1080, image: nil, world: nil))
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 20)
+    }
+
+    func testSnapshotStatistics() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: nil, clock: clock.read)
+        let last = Box<LiveTrackingSnapshot>()
+        session.onSnapshot = { last.value = $0 }
+        for i in 0..<60 {
+            let t = Double(i) / 30
+            clock.set(t)
+            session.pushB(PoseFrame(stamp: t - 0.05, width: 1280, height: 720, image: nil, world: nil, duration: 0.02))
+            session.pushA(PoseFrame(stamp: t - 0.03, width: 1920, height: 1080, image: nil, world: nil, duration: 0.01))
+            session.flush() // die Attrappe der Uhr gilt erst, wenn die Sitzung das Bild bearbeitet
+        }
+        session.flush()
+        let s = try! XCTUnwrap(last.value)
+        XCTAssertEqual(s.fpsA, 30, accuracy: 0.5)
+        XCTAssertEqual(s.fpsB, 30, accuracy: 0.5)
+        XCTAssertEqual(s.msA, 10, accuracy: 0.1)
+        XCTAssertEqual(s.msB, 20, accuracy: 0.1)
+        XCTAssertEqual(s.latencyMs, 30, accuracy: 0.1)
+        XCTAssertEqual(s.mode, .mono)
+        XCTAssertFalse(s.personSeen)
+    }
+
+    /** Echte Erkennung auf beiden Testvideos: eine Kamera, dann Stereo-Kalibrierung aus Gelenken, dann Stereo. */
+    func testVideoMonoCalibrateStereo() throws {
+        let step = 1.0 / 10
+        let start = 12.0
+        let count = 150 // 15 s: Kalibrierung dauert 12 s
+        let a = try DetectionTests.frames(video: "aufnahme_a.mp4", start: start, count: count, step: step)
+        let b = try DetectionTests.frames(video: "aufnahme_b.mp4", start: start, count: count, step: step)
+        let detA = VisionPoseDetector(label: "testA", options: .init(bodyPose3D: .everyNth(2)))
+        let detB = VisionPoseDetector(label: "testB", options: .init(bodyPose3D: .everyNth(2)))
+
+        let clock = FakeClock()
+        let sink = Sink()
+        let session = LiveTrackingSession(sink: sink, clock: clock.read)
+        let last = Box<LiveTrackingSnapshot>()
+        let calibrated = Box<StereoCalibration>()
+        session.onSnapshot = { last.value = $0 }
+        session.onCalibrated = { calibrated.value = $0 }
+        session.setBaseline(1.2)
+
+        var modes: [TrackMode] = []
+        for i in 0..<count {
+            let t = 100 + Double(i) * step
+            let fb = detB.detectNow(jpeg: b[i], stamp: t, wantHands: false, wantFace: false)
+            let fa = detA.detectNow(jpeg: a[i], stamp: t, wantHands: true, wantFace: true)
+            clock.set(t + 0.03)
+            if i == 10 { session.startCalibration() }
+            session.pushB(fb)
+            session.pushA(fa)
+            session.flush()
+            modes.append(last.value?.mode ?? .mono)
+        }
+        XCTAssertEqual(sink.frames.count, count)
+        XCTAssertTrue(last.value?.personSeen ?? false)
+        XCTAssertEqual(modes[5], .mono)
+        // Vision kennt weniger Gesichtspunkte als MediaPipe; Rumpf, Arme und Beine muessen da sein
+        let pts = sink.frames.last!.pts
+        for i in [11, 12, 13, 14, 23, 24] { XCTAssertNotNil(pts[i], "Gelenk \(i)") }
+        let c = try XCTUnwrap(calibrated.value, "Kalibrierung: \(String(describing: last.value?.calibration))")
+        XCTAssertEqual(c.baseline, 1.2, accuracy: 1e-9) // auf den gemessenen Abstand skaliert
+        XCTAssertEqual(modes.last, .stereo)
+        XCTAssertGreaterThan(last.value?.nTri ?? 0, 0)
+    }
+}
+
+// MARK: - Attrappen
+
+private final class FakeClock: @unchecked Sendable {
+    private let lock = NSLock()
+    private var t = 0.0
+    func set(_ v: Double) { lock.withLock { t = v } }
+    var read: @Sendable () -> Double { { [self] in lock.withLock { t } } }
+}
+
+private final class Box<T>: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: T?
+    var value: T? {
+        get { lock.withLock { v } }
+        set { lock.withLock { v = newValue } }
+    }
+}
+
+private final class Sink: LiveFrameSink, @unchecked Sendable {
+    private let lock = NSLock()
+    private var _frames: [LiveFrameInput] = []
+    private var _metas: [StageMeta?] = []
+    var frames: [LiveFrameInput] { lock.withLock { _frames } }
+    var metas: [StageMeta?] { lock.withLock { _metas } }
+    func send(_ frame: LiveFrameInput, meta: StageMeta?) -> Bool {
+        lock.withLock {
+            _frames.append(frame)
+            _metas.append(meta)
+        }
+        return true
+    }
+}

@@ -11,6 +11,7 @@ final class PoseWorker: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
     var onObservation: ((String, PoseObservation) -> Void)?
     var onState: ((Bool, String?) -> Void)?
     private let port: UInt16
+    private var paused = false
 
     init(port: UInt16) {
         self.port = port
@@ -48,12 +49,19 @@ final class PoseWorker: NSObject, WKScriptMessageHandler, WKNavigationDelegate {
         webView.evaluateJavaScript("window.setFaceCamera && window.setFaceCamera(\(argument))")
     }
 
+    /// Erkennung anhalten (Live-Tracking laeuft) oder wieder aufnehmen. Gilt auch nach einem Neuladen der Seite.
+    func setPaused(_ on: Bool) {
+        paused = on
+        webView.evaluateJavaScript("window.setPaused && window.setPaused(\(on))")
+    }
+
     nonisolated func userContentController(_ controller: WKUserContentController, didReceive message: WKScriptMessage) {
         MainActor.assumeIsolated {
             guard let text = message.body as? String, let data = text.data(using: .utf8),
                   let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any] else { return }
             switch json["type"] as? String {
             case "ready":
+                if paused { setPaused(true) }
                 onState?(true, nil)
             case "error":
                 onState?(false, json["text"] as? String)

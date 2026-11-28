@@ -30,6 +30,9 @@ let faceCamera = null;
 let face = null;
 let faceDelegate = 'GPU';
 window.setFaceCamera = (id) => { faceCamera = id; };
+// Waehrend das Live-Tracking der App laeuft, rechnet diese Seite nicht: die Bilder werden verworfen.
+let paused = false;
+window.setPaused = (on) => { paused = !!on; };
 
 // Das Modell laedt im Hintergrund, gleich nach dem Start: so wartet im Gesichtsscan niemand darauf,
 // und die Koerpererkennung laeuft waehrenddessen weiter.
@@ -101,6 +104,7 @@ function analyse(result, time) {
 async function work(id) {
   const cam = cams.get(id);
   if (!cam || cam.busy || !cam.latest) return;
+  if (paused) { cam.latest = null; return; }
   cam.busy = true;
   const { head, jpeg } = cam.latest;
   cam.latest = null;
