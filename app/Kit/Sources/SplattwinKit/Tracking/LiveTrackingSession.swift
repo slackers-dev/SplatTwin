@@ -59,6 +59,10 @@ public struct LiveTrackingSnapshot: Sendable {
     /** Zeitpunkt des letzten Bildes von A bzw. B (Mac-Uhr, s), 0 = noch keines */
     public var lastA = 0.0
     public var lastB = 0.0
+    /** Eingriffe der Koerperregeln in der letzten vollen Sekunde (Kamera A) */
+    public var rules = LimitReport()
+    /** Knochenlaengen: aus dem Avatar (true) oder aus der Person gelernt */
+    public var lengthsFromModel = false
 
     public init() {}
 }
@@ -83,6 +87,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
     private var baseline: Double?
     /** Aufnahmezeit des letzten Bildes je Kamera (s), fuer die Bilder pro Sekunde */
     private var rateStampA = 0.0
+    /** Summe der Eingriffe seit rulesStart (Aufnahmezeit von A, s) */
+    private var rulesSum = LimitReport()
+    private var rulesStart = 0.0
     private var rateStampB = 0.0
     /** Laufende Rechnungen der Stereo-Kalibrierung (flush wartet darauf) */
     private let solving = DispatchGroup()
@@ -108,6 +115,15 @@ public final class LiveTrackingSession: @unchecked Sendable {
     /** Mit dem Messband gemessener Kameraabstand in m, nil oder 0 = aus der Koerperschaetzung. */
     public func setBaseline(_ meters: Double?) { queue.async { self.baseline = (meters ?? 0) > 0 ? meters : nil } }
     public func setStereo(_ pose: StereoPose?) { queue.async { self.tracker.stereo = pose } }
+    /** Staerke des Posen-Priors, 0 = aus, 1 = stark */
+    public func setPriorStrength(_ s: Double) { queue.async { self.tracker.priorStrength = s } }
+    /** Proportionen des Avatars (BodyProportions.ratios), nil = aus der Person lernen */
+    public func setBodyModel(_ ratios: [Bone: Double]?) {
+        queue.async {
+            self.tracker.setBodyModel(ratios)
+            self.snap.lengthsFromModel = ratios != nil
+        }
+    }
     public func setIntrinsics(_ cam: TrackCamera, _ k: LensIntrinsics?) {
         queue.async { self.tracker.cameras.intrinsics[cam] = k }
     }
@@ -172,6 +188,19 @@ public final class LiveTrackingSession: @unchecked Sendable {
             snap.nTri = f.nTri
             snap.lagB = now - snap.lastB < 1 ? f.lagB : nil
             snap.hasFace = f.face != nil
+            let l = f.limits
+            rulesSum.pushed += l.pushed
+            rulesSum.knees += l.knees
+            rulesSum.lengths += l.lengths
+            rulesSum.angles += l.angles
+            rulesSum.jumps += l.jumps
+            rulesSum.swaps += l.swaps
+            rulesSum.prior += l.prior
+            if frame.stamp - rulesStart >= 1 || frame.stamp < rulesStart {
+                snap.rules = rulesSum
+                rulesSum = LimitReport()
+                rulesStart = frame.stamp
+            }
             if let c = f.calibration {
                 snap.calibration = c
                 if case let .done(result) = c { onCalibrated?(result) }

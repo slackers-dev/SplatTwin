@@ -176,13 +176,20 @@ public final class CameraSource: NSObject, FrameSource, AVCaptureVideoDataOutput
         }
         if !session.outputs.contains(output), session.canAddOutput(output) { session.addOutput(output) }
 
+        // Am Mac setzt commitConfiguration das Format sonst auf das der Sitzung zurueck (wie beim Start, siehe
+        // start()): die Kamera bleibt bis nach dem Commit gesperrt.
+        var lockedUntilCommit = false
         do {
             try device.lockForConfiguration()
             let before = device.activeFormat
             notes += setFormat(device, wanted)
             if device.activeFormat != before { fresh = true }
             notes += setControls(device, wanted, settling: fresh)
+            #if os(macOS)
+            lockedUntilCommit = true
+            #else
             device.unlockForConfiguration()
+            #endif
         } catch {
             notes.append("Kamera lässt sich nicht einstellen: \(error.localizedDescription)")
         }
@@ -203,6 +210,7 @@ public final class CameraSource: NSObject, FrameSource, AVCaptureVideoDataOutput
             #endif
         }
         session.commitConfiguration()
+        if lockedUntilCommit { device.unlockForConfiguration() }
 
         lock.lock()
         config = wanted

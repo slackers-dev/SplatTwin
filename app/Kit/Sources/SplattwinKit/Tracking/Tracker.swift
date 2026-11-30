@@ -158,6 +158,17 @@ public final class LiveTracker {
     private let smoothRoot = OneEuroPoint()
     /** Verlorene Gelenke einfrieren statt in die Ruhehaltung springen lassen. */
     private let hold = PoseHold()
+    /** Sprungsperre und vertauschte Glieder auf der Messung (eine Kamera) */
+    private let gate = MeasurementGate()
+    /** Knochenlaengen: aus dem Avatar (setBodyModel) oder aus der Person gelernt */
+    public let proportions = BodyProportions()
+    /** Koerperregeln aus BodyConstraints (Sprungsperre, Seiten, Laengen, Winkel, Kopf). Aus nur fuer den
+     *  Vergleich mit dem Browser-Prototyp (TrackerTests), der sie nicht kennt. */
+    public var bodyRules = true
+    /** Staerke des gelernten Posen-Priors (PosePrior), 0 = aus, 1 = stark */
+    public var priorStrength = 0.5
+    /** Der Prior; nil = keiner mitgeliefert */
+    public var prior: PosePrior? = PosePrior.bundled
     private let standing = StandingHeight()
     private var face: FacePose?
     private var faceLost = 0.0
@@ -216,8 +227,16 @@ public final class LiveTracker {
         for side in HandSide.allCases { smoothHands[side]!.reset() }
         smoothRoot.reset()
         hold.reset()
+        gate.reset()
+        proportions.reset()
         standing.reset()
         face = nil
+    }
+
+    /** Proportionen des Avatars (BodyProportions.ratios aus rig.json); nil = aus der Person lernen. */
+    public func setBodyModel(_ ratios: [Bone: Double]?) {
+        proportions.setModel(ratios)
+        proportions.reset()
     }
 
     /** Neue Quelle fuer Kamera B. */
@@ -384,7 +403,11 @@ public final class LiveTracker {
         let holding = stereoM == nil && stereo != nil && lastMode == .stereo && world != nil && img != nil
             && now - lastStereoAt < TrackerConstants.stereoHoldMs
         let mode: TrackMode = stereoM != nil || holding ? .stereo : .mono
-        let m = stereoM ?? Measure.measureMono(world, img, cam: camA)
+        var m = stereoM ?? Measure.measureMono(world, img, cam: camA)
+        var limits = LimitReport()
+        // Eine Kamera: Spruenge und vertauschte Seiten verwerfen, bevor sie den Filter verderben
+        // (bei Stereo prueft der EKF die Messungen selbst).
+        if bodyRules, mode == .mono { gate.step(&m.pts, &m.vis, time: now / 1000, report: &limits) }
         if mode != lastMode {
             modeSwitches += 1
             // Die Positionen beider Verfahren sind nicht deckungsgleich: neu einmitten.
@@ -457,14 +480,24 @@ public final class LiveTracker {
         }
         // Was ein Koerper nicht kann: verlorene Teile einfrieren, Haende nicht in Rumpf und Kopf, Knie nicht
         // nach vorne durchknicken. Zuerst die Hand am Handgelenk festhalten, dann die Grenzen.
-        var limits = LimitReport()
-        let physical = limitBody(hold.step(smoothed, dt: dt), report: &limits)
+        // Dazu: Knochenlaengen und Gelenkwinkel (BodyConstraints), gemessen wird an der geglaetteten Pose.
+        let heldPose = hold.step(smoothed, dt: dt)
+        var constrained = heldPose
+        if bodyRules {
+            proportions.observe(smoothed)
+            if let prior {
+                constrained = applyPrior(constrained, visibility: m.vis, prior: prior, strength: priorStrength, report: &limits)
+            }
+            constrained = constrainBody(constrained, proportions: proportions, report: &limits)
+        }
+        let physical = limitBody(constrained, report: &limits)
         for side in HandSide.allCases {
             let wi = side == .left ? LM.lWr : LM.rWr
             let wrist = physical.flatMap { wi < $0.count ? $0[wi] : nil }
             smoothedHands[side] = hold.stepHand(side, hand: smoothedHands[side], wrist: wrist, dt: dt)
         }
-        let face = smoothFace(d.face, dt: dt, smoothing: settings.smoothing)
+        let smoothedFace = smoothFace(d.face, dt: dt, smoothing: settings.smoothing)
+        let face = bodyRules ? limitFace(smoothedFace, report: &limits) : smoothedFace
         var smoothedRoot: Vec3?
         if let root {
             if let smooth {
@@ -488,7 +521,11 @@ public final class LiveTracker {
             rawRoot: rawRoot,
             root: smoothedRoot,
             origin: rootOrigin,
-            height: standing.step(smoothedRoot?.y, dt: dt),
+            // Hoehe nur, wenn die Huefte in diesem Bild gemessen ist: sonst haengt sie an der Schaetzung aus
+            // Kopf und Schultern, und am Schreibtisch (sitzend, tiefer als beim Stehen) ginge der Avatar
+            // in die Hocke. Ohne Koerperregeln wie im Browser-Prototyp.
+            height: !bodyRules || (raw[LM.lHip] != nil && raw[LM.rHip] != nil)
+                ? standing.step(smoothedRoot?.y, dt: dt) : nil,
             face: face,
             mode: mode,
             nTri: m.nTri,

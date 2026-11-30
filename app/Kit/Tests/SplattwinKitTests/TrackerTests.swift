@@ -92,6 +92,7 @@ final class TrackerTests: XCTestCase {
         let fx = try fixture()
         let baseline = num(fx["baseline"])!
         let tracker = LiveTracker(cameras: cameras(fx), measuredBaseline: { baseline })
+        tracker.bodyRules = false // der Prototyp kennt die Koerperregeln nicht (BodyConstraintsTests)
         let events = fx["events"] as! [[String: Any]]
         let outputs = fx["outputs"] as! [[String: Any]]
         var o = 0

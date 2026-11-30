@@ -194,6 +194,17 @@ private struct TrackingContent: View {
     private var settings: some View {
         GroupBox("Einstellungen") {
             VStack(alignment: .leading, spacing: 8) {
+                Picker("Körpererkennung", selection: $tracking.bodyModel) {
+                    ForEach(BodyModel.allCases, id: \.self) { Text($0.title).tag($0) }
+                }
+                .help("MediaPipe rechnet auf einem Ausschnitt um die Person (33 Punkte mit Füssen, Weltpunkte in jedem Bild). Hände und Gesicht erkennt immer Apple Vision.")
+                if let note = tracking.bodyModelNote {
+                    Text(note).font(.caption).foregroundStyle(.orange)
+                }
+                LabeledSlider(title: "Menschliche Posen (Prior)", value: $tracking.priorStrength, range: 0...1, step: 0.05,
+                              text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
+                    .help("Zieht das Skelett zur nächsten menschlichen Haltung, gelernt aus der CMU-Bewegungsdatenbank. Unsichere und verdeckte Glieder folgen dem Prior stärker. Höher = natürlicher, aber träger bei ungewöhnlichen Posen.")
+                Divider()
                 Toggle("Kalman-Filter (sonst Rohwerte)", isOn: $tracking.settings.output.useFilter)
                 LabeledSlider(title: "Glättung", value: $tracking.settings.track.smoothing, range: 0...1, step: 0.05,
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
@@ -400,6 +411,17 @@ private struct TrackingStatus: View {
                 GridRow {
                     Text("Person").foregroundStyle(.secondary)
                     Text(!freshA ? "–" : s.personSeen ? (s.hasFace ? "erkannt, Gesicht erkannt" : "erkannt") : "niemand im Bild")
+                }
+                GridRow {
+                    Text("Körperregeln").foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        let r = s.rules
+                        Text(!freshA ? "–" : "pro Sekunde: Sprünge \(r.jumps) · Seiten \(r.swaps) · Prior \(r.prior) · "
+                            + "Längen \(r.lengths) · Winkel \(r.angles) · Rumpf \(r.pushed + r.knees)")
+                        Text(s.lengthsFromModel ? "Knochenlängen vom Avatar «\(tracking.run)»" : "Knochenlängen an der Person gemessen")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }
+                    .help("Sprünge: verworfene Messungen. Seiten: vertauschte Arme oder Beine zurückgetauscht. Längen: Knochen um mehr als 10 % korrigiert. Winkel: Gelenk oder Kopf begrenzt. Rumpf: Hand oder Ellbogen aus Rumpf oder Kopf geschoben, Knie nicht durchgestreckt.")
                 }
                 GridRow {
                     Text("Bühne").foregroundStyle(.secondary)
