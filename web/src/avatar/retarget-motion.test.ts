@@ -66,4 +66,32 @@ describe('Bewegungsbegrenzer', () => {
     root.updateMatrixWorld(true);
     expect(upperArm(bones).y).toBeGreaterThan(0.99);
   });
+
+  it('laesst Arme ohne Messung entspannt haengen statt in der Ruhehaltung des Modells', () => {
+    const { root, bones, r } = avatar();
+    const P = pose('down');
+    P[LM.lEl] = null;
+    P[LM.lWr] = null;
+    r.apply(P);
+    root.updateMatrixWorld(true);
+    // Ruhehaltung des Testmodells: Arm waagrecht nach aussen. Entspannt: fast senkrecht nach unten.
+    expect(upperArm(bones).y).toBeLessThan(-0.9);
+  });
+
+  it('blendet einen auftauchenden Ellbogen weich ein', () => {
+    const { root, bones, r } = avatar();
+    const dt = 1 / 30;
+    const missing = pose('up');
+    missing[LM.lEl] = null;
+    missing[LM.lWr] = null;
+    for (let k = 0; k < 10; k++) r.apply(missing, {}, { dt });
+    root.updateMatrixWorld(true);
+    expect(upperArm(bones).y).toBeLessThan(-0.9);
+    r.apply(pose('up'), {}, { dt }); // Ellbogen ist ploetzlich oben
+    root.updateMatrixWorld(true);
+    expect(upperArm(bones).y).toBeLessThan(-0.5); // erstes Bild: noch fast unten
+    for (let k = 0; k < 45; k++) r.apply(pose('up'), {}, { dt });
+    root.updateMatrixWorld(true);
+    expect(upperArm(bones).y).toBeGreaterThan(0.95); // nach 1.5 s oben
+  });
 });
