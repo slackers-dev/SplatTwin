@@ -2,6 +2,28 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 30.11.2026: MediaPipe auf einem Ausschnitt in der Mac-App
+
+- Der Körper wird in der Mac-App wieder mit MediaPipe (BlazePose heavy) erkannt, als CoreML-Modell auf
+  einem Ausschnitt, der der Person folgt. Apple Vision sucht die Person nur, wenn sie verloren ist.
+  33 Punkte mit Füssen, Weltpunkte in jedem Bild, etwa 7 ms pro Bild. Umschaltbar unter Tracking ›
+  «Körpererkennung». Begründung in Entscheidung 0013, Modell erzeugen mit
+  [`scripts/mediapipe-coreml`](../scripts/mediapipe-coreml/README.md).
+- Glättung wie MediaPipe im Video-Modus nachgebaut (Ausschnitt, Bildpunkte, Weltpunkte). Ohne sie war
+  das Skelett dreimal unruhiger als mit Vision, mit ihr halb so unruhig.
+- Körperregeln (Entscheidung 0014): Sprungsperre und vertauschte Arme und Beine auf der Messung,
+  Knochenlängen vom gewählten Avatar (`rig.json`) und Gelenkwinkel auf dem Skelett, Kopfdrehung begrenzt.
+  Die App zeigt, wie oft jede Regel eingreift.
+- Gelernter Posen-Prior (Entscheidung 0015) aus der CMU-Bewegungsdatenbank: ergänzt verdeckte Glieder
+  und holt einzelne unmögliche Glieder zurück, lässt natürliche Posen in Ruhe. Regler «Menschliche Posen».
+- Beim Start des Trackings stellt die App iPhones auf Ultraweitwinkel 0,5x und die Mac-Kamera auf 4:3
+  (mehr Bildhöhe), Livebild 960 statt 640 Pixel. Behoben: Am Mac setzte die Sitzung ein geändertes
+  Format beim Umstellen wieder zurück.
+- Bühne: Arme ohne Messung hängen entspannt statt in der T-Pose des Modells, ein auftauchendes oder
+  verschwindendes Gelenk blendet in etwa 0,25 s weich über. Die Hand dreht sich höchstens 50° gegenüber
+  dem Unterarm (ihre Ausrichtung ist aus 2D-Fingerpunkten geschätzt). Die Hüfthöhe kommt nur noch, wenn
+  die Hüfte gemessen ist. Vorher ging der Avatar am Schreibtisch bis −69 cm in die Hocke.
+
 ## 28.11.2026: In die Knie gehen, ExAvatar auf der Bühne
 
 - Der Avatar folgt der Höhe der Hüfte: in die Knie gehen senkt ihn, die Beine knicken per IK ein, die
