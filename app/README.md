@@ -94,6 +94,28 @@ Bedienen, unter **Tracking**:
    Kamera und Seitenverhältnis und wird gespeichert.
 6. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne, die aktuelle Hüfthöhe das Stehen.
 
+**Körpererkennung** (Einstellungen): «MediaPipe (Ausschnitt)» rechnet das Landmarkenmodell von MediaPipe
+auf einem Ausschnitt, der der Person folgt (33 Punkte mit Füssen, Weltpunkte in jedem Bild; Entscheidung
+0013). Das Modell muss in `data/models/PoseLandmarksHeavy.mlpackage` liegen, erzeugen mit
+[`scripts/mediapipe-coreml`](../scripts/mediapipe-coreml/README.md); fehlt es, rechnet Apple Vision und
+die App zeigt einen Hinweis. «Apple Vision» rechnet wie bisher im ganzen Bild. Hände und Gesicht erkennt
+immer Vision.
+
+**Körperregeln** (immer an, Entscheidung 0014): Sprünge einzelner Gelenke werden verworfen, vertauschte
+Arme und Beine zurückgetauscht, Knochen behalten ihre Länge, und Gelenke und Kopf bleiben in ihrem
+Bewegungsbereich. Die Knochenlängen kommen vom Avatar, der unter «Lauf» gewählt ist (`rig.json`). Ohne
+Avatar (Roboter) misst die App sie an der Person. Unter «Status» steht, wie oft jede Regel pro Sekunde
+eingreift.
+
+**Menschliche Posen (Prior)** (Einstellungen, Entscheidung 0015): Ein aus der CMU-Bewegungsdatenbank
+gelerntes Modell ergänzt verdeckte oder unsichere Glieder aus dem Rest des Körpers und holt einzelne
+unmögliche Glieder zurück. Höher heisst natürlicher, aber träger bei ungewöhnlichen Posen. Die App für
+den Gebrauch als Release bauen, in Debug rechnet der Prior etwa 20 ms statt 0,1 ms:
+`xcodebuild -project Splattwin.xcodeproj -scheme Splattwin -configuration Release -derivedDataPath build build`.
+
+**Kameras beim Start des Trackings:** iPhones gehen auf Ultraweitwinkel 0,5×, die Mac-Kamera auf 4:3
+(1760 × 1328, mehr Bildhöhe als 16:9), das Livebild auf 960 Pixel. So passt der ganze Körper ins Bild.
+
 Einstellungen (Filter, Glättung, Finger, Gesicht, Hüfthöhe, nur Oberkörper, im Raum bewegen, spiegeln)
 entsprechen den Reglern der alten Tracking-Seite und werden gemerkt (UserDefaults, Schlüssel `tracking.*`).
 Code: `Kit/Sources/SplattwinKit/Tracking/` (Tracker, Sitzung, Ablage, Schachbrett), `Mac/TrackingModel.swift`

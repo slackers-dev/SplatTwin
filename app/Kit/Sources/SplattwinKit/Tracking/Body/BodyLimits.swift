@@ -34,10 +34,26 @@ public struct LimitReport: Equatable, Sendable {
     public var pushed: Int
     /** Knie, deren Ueberstreckung begrenzt wurde */
     public var knees: Int
+    /** Knochen, deren gemessene Laenge um mehr als 10 % abwich (BodyConstraints) */
+    public var lengths: Int
+    /** Gelenkwinkel und Kopfdrehungen, die begrenzt wurden */
+    public var angles: Int
+    /** Gelenke, deren Messung als Sprung verworfen wurde */
+    public var jumps: Int
+    /** Arme oder Beine, deren Seiten zurueckgetauscht wurden */
+    public var swaps: Int
+    /** Knochen, die der Posen-Prior um mehr als 10 Grad gedreht hat */
+    public var prior: Int
 
-    public init(pushed: Int = 0, knees: Int = 0) {
+    public init(pushed: Int = 0, knees: Int = 0, lengths: Int = 0, angles: Int = 0, jumps: Int = 0, swaps: Int = 0,
+                prior: Int = 0) {
         self.pushed = pushed
         self.knees = knees
+        self.lengths = lengths
+        self.angles = angles
+        self.jumps = jumps
+        self.swaps = swaps
+        self.prior = prior
     }
 }
 

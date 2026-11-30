@@ -88,6 +88,14 @@ final class TrackingModel: ObservableObject {
     @Published var name: String { didSet { defaults.set(name, forKey: "tracking.name"); metaChanged() } }
     @Published var run: String { didSet { defaults.set(run, forKey: "tracking.run"); metaChanged() } }
     @Published var sending: Bool { didSet { defaults.set(sending, forKey: "tracking.sending"); sendingChanged() } }
+    /// Staerke des gelernten Posen-Priors (0 = aus, 1 = stark)
+    @Published var priorStrength: Double {
+        didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
+    }
+    /// Wer den Koerper erkennt. Wechsel waehrend des Trackings haengt die Kameras neu an.
+    @Published var bodyModel: BodyModel {
+        didSet { defaults.set(bodyModel.rawValue, forKey: "tracking.bodyModel"); if running { attachTaps() } }
+    }
 
     // Zustand
     @Published private(set) var running = false
@@ -99,6 +107,8 @@ final class TrackingModel: ObservableObject {
     @Published private(set) var intrinsicsB: LensIntrinsics?
     @Published var chessboard: ChessboardRun?
     @Published var message: String?
+    /// Hinweis, wenn MediaPipe gewaehlt ist, aber nicht rechnet (Modell fehlt oder laedt nicht)
+    @Published private(set) var bodyModelNote: String?
     /// Laeufe der Splat-Pipeline (data/runs) fuer die Auswahl «Lauf», siehe `refreshRuns`.
     @Published private(set) var runs: [String] = []
 
@@ -112,6 +122,7 @@ final class TrackingModel: ObservableObject {
     private let wants = Wants()
     private let generation = Generation()
     private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
+    private var detectors: [VisionPoseDetector] = []
     private var chessTap: (camera: RemoteCamera, id: UUID)?
     private var chessTask: Task<Void, Never>?
     /// Kennung des laufenden Schachbrett-Laufs: ein spaeter Rueckruf eines alten Laufs beendet den neuen nicht.
@@ -126,6 +137,8 @@ final class TrackingModel: ObservableObject {
     var ensureServer: () async -> Bool = { true }
     var baseline: () -> Double = { 0 }
     var projectDir: () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
+    /// Kamera fuer das Tracking einstellen (Handy: 0,5x, Mac-Kamera: 4:3), siehe AppModel.prepareForTracking
+    var prepareCamera: (RemoteCamera) -> Void = { _ in }
 
     init(hub: Hub) {
         self.hub = hub
@@ -137,6 +150,8 @@ final class TrackingModel: ObservableObject {
         name = defaults.string(forKey: "tracking.name") ?? ""
         run = defaults.string(forKey: "tracking.run") ?? ""
         sending = defaults.object(forKey: "tracking.sending") as? Bool ?? true
+        bodyModel = BodyModel(rawValue: defaults.string(forKey: "tracking.bodyModel") ?? "") ?? .mediaPipe
+        priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
         stereo = TrackingStore().stereo
 
         let status = Box()
@@ -161,6 +176,7 @@ final class TrackingModel: ObservableObject {
             Task { @MainActor in self?.calibrated(result, run: run) }
         }
         session.update(settings: effective)
+        session.setPriorStrength(priorStrength)
         wants.set(hands: settings.track.fingers, face: settings.track.face)
         metaChanged()
 
@@ -241,6 +257,7 @@ final class TrackingModel: ObservableObject {
         guard let a = camA, a.isConnected else { message = "Kamera A wählen und verbinden."; return }
         if let b = camB, b.id == a.id { message = "Kamera B muss eine andere Kamera sein als A."; return }
         running = true
+        for camera in [camA, camB].compactMap({ $0 }) { prepareCamera(camera) }
         pausePose(true)
         refreshRuns()
         session.reset()
@@ -270,11 +287,14 @@ final class TrackingModel: ObservableObject {
         detachTaps()
         // Neue Generation: Ergebnisse, die noch von den alten Taps unterwegs sind, werden verworfen.
         let current = generation.next(), generation = generation
+        let model = landmarkerModel()
+        detectors = []
         for (cam, camera) in [(TrackCamera.a, camA), (.b, camB)] {
             guard let camera else { continue }
             // Bei jedem Anhaengen ein neuer Detektor: die letzte 3D-Messung (und ihr Zeitstempel) der alten
             // Kamera bzw. der alten Verbindung wuerde sonst mit den 2D-Punkten der neuen weitergefuehrt.
-            let detector = VisionPoseDetector(label: cam.rawValue)
+            let detector = VisionPoseDetector(label: cam.rawValue, options: .init(landmarkerModel: model))
+            detectors.append(detector)
             let session = session, wants = wants
             let id = camera.frames.add { _, jpeg, hubTime in
                 // hubTime: Aufnahmezeit auf der Mac-Uhr (Uhrabgleich mit dem Geraet)
@@ -286,6 +306,19 @@ final class TrackingModel: ObservableObject {
             }
             taps[cam] = (camera, id)
         }
+    }
+
+    /// Modell fuer MediaPipe im Projektordner, nil fuer Vision oder wenn es fehlt (dann ein Hinweis).
+    private func landmarkerModel() -> URL? {
+        bodyModelNote = nil
+        guard bodyModel == .mediaPipe else { return nil }
+        let url = projectDir().appendingPathComponent(MediaPipeLandmarker.defaultModelPath)
+        guard FileManager.default.fileExists(atPath: url.path) else {
+            bodyModelNote = "MediaPipe-Modell fehlt (\(MediaPipeLandmarker.defaultModelPath)), es rechnet Apple Vision. "
+                + "Erzeugen: siehe scripts/mediapipe-coreml/README.md."
+            return nil
+        }
+        return url
     }
 
     private func detachTaps() {
@@ -312,6 +345,17 @@ final class TrackingModel: ObservableObject {
     private func metaChanged() {
         // Ungueltiger Lauf (alter Wert, Ordner umbenannt): nur Roboter statt still abgelehnter Metadaten.
         session.update(meta: StageMeta(name: Self.stageName(name), run: Self.isValidRun(run) ? run : ""))
+        session.setBodyModel(bodyModelRatios())
+    }
+
+    /// Knochenlaengen des gewaehlten Avatars (rig.json des Laufs) fuer die Koerperregeln; nil = Roboter
+    /// oder kein Rig, dann lernt der Tracker die Laengen an der Person.
+    private func bodyModelRatios() -> [Bone: Double]? {
+        guard Self.isValidRun(run), !run.isEmpty else { return nil }
+        let url = projectDir().appendingPathComponent("data/runs").appendingPathComponent(run).appendingPathComponent("rig.json")
+        struct Rig: Decodable { var joints: [String: [Double]] }
+        guard let data = try? Data(contentsOf: url), let rig = try? JSONDecoder().decode(Rig.self, from: data) else { return nil }
+        return BodyProportions.ratios(rig: rig.joints)
     }
 
     private func sendingChanged() {
@@ -332,6 +376,9 @@ final class TrackingModel: ObservableObject {
 
     private func tick() {
         guard running else { return }
+        if let error = detectors.lazy.compactMap(\.landmarkerError).first, bodyModelNote != error {
+            bodyModelNote = error + " Es rechnet Apple Vision."
+        }
         syncIntrinsics()
         session.setBaseline(baseline())
         // Getrennte Kamera wieder verbunden: neuer Bild-Rueckruf am neuen Objekt

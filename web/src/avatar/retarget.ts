@@ -12,6 +12,18 @@ const FINGERS: [string, number][] = [['Thumb', 1], ['Index', 5], ['Middle', 9], 
 const HAND = { wrist: 0, index: 5, pinky: 17 };
 const SIDES = ['Left', 'Right'] as const;
 
+// Arme ohne Messung: Oberarm haengt entspannt (etwas seitlich und vorne), Unterarm leicht angewinkelt.
+// Richtungen im Rumpfsystem: [seitlich nach aussen, oben, vorne], werden mit dem Oberkoerper gedreht.
+const RELAXED_UPPER_ARM: [number, number, number] = [0.18, -1, 0.05];
+const RELAXED_FOREARM: [number, number, number] = [0.05, -1, 0.35];
+// So schnell blendet ein Arm zwischen Messung und entspannter Haltung um (Zeitkonstante in s), damit ein
+// kurz auftauchendes oder verschwindendes Gelenk nicht zuckt.
+const ARM_BLEND_TIME = 0.25;
+// Hoechste Drehung der Hand gegenueber dem Unterarm (rad). Die Handausrichtung kommt aus geschaetzten
+// 3D-Punkten der Finger (Apple Vision liefert nur 2D) und ist oft falsch: so verbiegt sie sich nicht
+// unnatuerlich. Ein Handgelenk beugt etwa 70 Grad, zur Seite etwa 30.
+const MAX_WRIST_TURN = (50 * Math.PI) / 180;
+
 // Knochen, die im Modus "nur Oberkoerper" in einer festen Haltung bleiben.
 const LOWER_BODY = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
 const REQUIRED = ['Hips', 'Spine', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm',
@@ -140,6 +152,8 @@ export class Retargeter {
   /** Weitere Skelette, die bei jedem apply dieselben Punkte bekommen (z. B. SMPL-X unter einem Splat). */
   readonly followers: Retargeter[] = [];
   private lowerPose: [THREE.Bone, THREE.Quaternion][] | null = null;
+  /** Anteil der Messung (0..1) je Oberarm und Unterarm, weich zwischen entspannt und gemessen. */
+  private readonly armWeight = new Map<string, number>();
   /** Letzte gezeigte Drehung und Drehschritt pro Knochen (Bewegungsbegrenzer). */
   private readonly motion = new Map<THREE.Bone, { q: THREE.Quaternion; step: number }>();
   private readonly rest = new Map<THREE.Bone, { local: THREE.Quaternion; world: THREE.Quaternion }>();
@@ -242,6 +256,52 @@ export class Retargeter {
     if (!bone || !child) return;
     const from = this.pos(bone, new THREE.Vector3());
     this.aim(bone, child, from, from.clone().add(dir));
+  }
+
+  /**
+   * Arme: getrackte Punkte, wo vorhanden. Fehlt der Ellbogen, haengt der Oberarm entspannt nach unten
+   * statt in der Ruhehaltung des Modells zu bleiben (T- oder A-Pose, Arme waagrecht). Fehlt das
+   * Handgelenk, ist der Unterarm leicht angewinkelt. Zwischen beidem blendet der Arm weich um
+   * (ARM_BLEND_TIME), damit ein Gelenk, das kurz auftaucht oder verschwindet, nicht zuckt.
+   * dt undefiniert (einzelnes Bild, Tests): sofort umschalten.
+   */
+  private aimArms(P: Points, lSh: Vec, rSh: Vec, dt: number | undefined): void {
+    const b = this.bones;
+    const spineTurn = b.Spine.getWorldQuaternion(new THREE.Quaternion()).multiply(
+      this.rest.get(b.Spine)!.world.clone().invert(),
+    );
+    const forward = this.restForward.clone().applyQuaternion(spineTurn);
+    const k = dt === undefined ? 1 : Math.min(1, dt / ARM_BLEND_TIME);
+    for (const [side, sh, el, wr, sign] of [
+      ['Left', lSh, LM.lEl, LM.lWr, 1],
+      ['Right', rSh, LM.rEl, LM.rWr, -1],
+    ] as const) {
+      const outward = this.restLeft.clone().multiplyScalar(sign).applyQuaternion(spineTurn);
+      const relaxed = (d: readonly [number, number, number]) =>
+        outward.clone().multiplyScalar(d[0]).add(_v1.set(0, d[1], 0)).add(forward.clone().multiplyScalar(d[2]));
+      const E = P[el],
+        W = P[wr];
+      this.blendAim(`${side}Arm`, b[`${side}Arm`], b[`${side}ForeArm`], sh && E ? [sh, E] : null, relaxed(RELAXED_UPPER_ARM), k);
+      this.blendAim(`${side}ForeArm`, b[`${side}ForeArm`], b[`${side}Hand`], E && W ? [E, W] : null, relaxed(RELAXED_FOREARM), k);
+    }
+  }
+
+  /** Knochen weich zwischen entspannter Richtung und Messung (from, to), Anteil der Messung folgt k. */
+  private blendAim(key: string, bone: THREE.Bone | undefined, child: THREE.Bone | undefined,
+    measured: [THREE.Vector3, THREE.Vector3] | null, relaxedDir: THREE.Vector3, k: number): void {
+    if (!bone || !child) return;
+    const prev = this.armWeight.get(key) ?? (measured ? 1 : 0);
+    const w = prev + ((measured ? 1 : 0) - prev) * k;
+    this.armWeight.set(key, w);
+    const start = bone.quaternion.clone();
+    this.aimDir(bone, child, relaxedDir);
+    if (w <= 1e-3 || !measured) return;
+    const relaxed = bone.quaternion.clone();
+    bone.quaternion.copy(start);
+    this.model.updateMatrixWorld(true);
+    this.aim(bone, child, measured[0], measured[1]);
+    if (w < 0.999) bone.quaternion.copy(relaxed.slerp(bone.quaternion, w));
+    this.model.updateMatrixWorld(true);
   }
 
   /**
@@ -425,10 +485,7 @@ export class Retargeter {
       this.orient(b.Head, basisQuat(left, up, basis));
     }
 
-    this.aim(b.LeftArm, b.LeftForeArm, lSh, P[LM.lEl]);
-    this.aim(b.LeftForeArm, b.LeftHand, P[LM.lEl], P[LM.lWr]);
-    this.aim(b.RightArm, b.RightForeArm, rSh, P[LM.rEl]);
-    this.aim(b.RightForeArm, b.RightHand, P[LM.rEl], P[LM.rWr]);
+    this.aimArms(P, lSh, rSh, options.dt);
 
     if (!upper) this.aimLegs(P, lHip, rHip);
     // Nur Oberkoerper ohne festgehaltene Haltung (z. B. SMPL-X-Mitlaeufer): Beine gerade.
@@ -442,9 +499,14 @@ export class Retargeter {
         pinky = H?.[HAND.pinky];
       if (!H || !rig || !wrist || !index || !pinky) continue;
       handBasis(wrist, index, pinky, basis);
+      // Ohne Messung folgt die Hand dem Unterarm (lokale Ruhedrehung); gemessen hoechstens MAX_WRIST_TURN davon weg.
+      const follow = this.rest.get(rig.hand)!.local;
       _q.copy(basis).multiply(rig.restBasisInv).multiply(this.rest.get(rig.hand)!.world);
       rig.hand.parent!.getWorldQuaternion(_pq).invert();
       rig.hand.quaternion.copy(_pq).multiply(_q);
+      if (follow.angleTo(rig.hand.quaternion) > MAX_WRIST_TURN) {
+        rig.hand.quaternion.copy(follow.clone().rotateTowards(rig.hand.quaternion, MAX_WRIST_TURN));
+      }
       for (const [name, i0] of FINGERS) {
         for (let k = 0; k < 3; k++) {
           this.aim(b[`${side}Hand${name}${k + 1}`], b[`${side}Hand${name}${k + 2}`], H[i0 + k], H[i0 + k + 1]);

@@ -150,6 +150,7 @@ final class AppModel: ObservableObject {
         tracking.ensureServer = { [weak self] in await self?.ensureServer() ?? false }
         tracking.baseline = { [weak self] in self?.baseline ?? 0 }
         tracking.projectDir = { [weak self] in self?.projectDir ?? FileManager.default.homeDirectoryForCurrentUser }
+        tracking.prepareCamera = { [weak self] camera in self?.prepareForTracking(camera) }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -310,7 +311,8 @@ final class AppModel: ObservableObject {
         camera.config.fps = 30
         if preset == .scan { camera.config.rotation = 90 }
         camera.config.streamEnabled = true
-        camera.config.streamMaxSide = 640
+        // Tracking: im weiten Bild ist die Person kleiner, darum mehr Pixel im Livebild
+        camera.config.streamMaxSide = preset == .tracking ? 960 : 640
         camera.config.streamFPS = 30
         // Andere Linse, anderes Licht auf dem Sensor: Belichtung und Weissabgleich neu einpendeln lassen.
         camera.config.exposure = .auto
@@ -321,6 +323,27 @@ final class AppModel: ObservableObject {
         camera.config.lensPosition = nil
         camera.config.temperature = nil
         camera.config.tint = nil
+        changed(camera)
+    }
+
+    /// Fuer das Live-Tracking einstellen, damit der ganze Koerper ins Bild passt: Handys auf
+    /// Ultraweitwinkel 0,5x (falls nicht schon), die Mac-Kamera auf 4:3 (1760 x 1328 zeigt bei der
+    /// Center-Stage-Kamera oben und unten mehr als 16:9). Ruft das Tracking beim Start auf.
+    func prepareForTracking(_ camera: RemoteCamera) {
+        if hasPhoneLenses(camera) {
+            if camera.config.lens != .ultraWide { apply(.tracking, to: camera) }
+            return
+        }
+        // Der Mac meldet mehrere Kameras (eingebaut, iPhone ueber Continuity): die mit dem 4:3-Format nehmen
+        guard camera.id.hasPrefix("mac-"),
+              let lens = camera.hello?.lenses.first(where: { l in
+                  l.formats.contains { $0.width == 1760 && $0.height == 1328 && $0.maxFPS >= 30 } }),
+              camera.config.width != 1760 || camera.config.height != 1328 || camera.config.deviceID != lens.id else { return }
+        camera.config.deviceID = lens.id
+        camera.config.width = 1760
+        camera.config.height = 1328
+        camera.config.fps = 30
+        camera.config.streamMaxSide = max(camera.config.streamMaxSide, 960)
         changed(camera)
     }
 
