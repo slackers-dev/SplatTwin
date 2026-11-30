@@ -7,7 +7,7 @@ let package = Package(
     platforms: [.macOS(.v14), .iOS(.v17)],
     products: [.library(name: "SplattwinKit", targets: ["SplattwinKit"])],
     targets: [
-        .target(name: "SplattwinKit"),
+        .target(name: "SplattwinKit", resources: [.copy("Resources/pose-prior.json")]),
         .testTarget(name: "SplattwinKitTests", dependencies: ["SplattwinKit"], resources: [.copy("Fixtures")]),
     ]
 )
