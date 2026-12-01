@@ -50,6 +50,10 @@ data/
 *.splat
 *.ksplat
 *.task
+# Alte Ordnerstruktur von vor dem Umbau (heute data/); darin die Testvideos der Swift-Tests
+/splat/
+# Folien und Folienstand der Regie (Laufzeitdaten des Servers)
+/praesi/
 
 # --- Xcode / Swift ---
 app/build/
