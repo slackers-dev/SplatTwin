@@ -102,6 +102,13 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
   `pod-do.toml`, für LHM++ `ghcr.io/slackers-dev/splattwin-lhm`). Neue Pods starten dann direkt daraus.
   Braucht einen GitHub-Token mit `write:packages` (noch nicht eingerichtet).
 
+## 26.11.2026: LHM++ geprüft
+
+- Code von LHM++ ist offen und nimmt mehrere Fotos: als Alternative in Entscheidung
+  [0007](entscheidungen/0007-avatar-weg.md) eingetragen
+- LHM, LHM++ und ExAvatar liefern kein fertig geriggtes Modell: Skinning an SMPL-X in Spark und
+  SMPL-X-Posen aus dem Tracking sind bei allen Wegen selbst zu bauen
+
 ## 25.11.2026: Neuaufbau, Bühne, Drehbücher
 
 - Projektstruktur neu aufgebaut und nach `main` gemerged (PR #1). Begründung in
