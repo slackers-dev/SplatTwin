@@ -52,10 +52,74 @@ eigenen Präfix eintragen. Nach dem Hinzufügen oder Löschen von Quelldateien `
    und sperrt Belichtung und Farben. Danach holt der Mac die Dateien und zeigt «Splat rechnen».
 5. **Aufnahmen:** Pipeline starten, Fortschritt und Qualitätsbericht ansehen, Splat im Browser öffnen,
    `splat.ply`, `splat.json` und `rig.json` exportieren.
-6. **Tracking:** «Live-Avatar öffnen». Auf der Seite erscheinen die Kameras der App in den Kameralisten
-   als «Splattwin: …». Gemessenen Kameraabstand in der App eintragen, dann auf der Seite kalibrieren.
+6. **Tracking:** live in der App, siehe [Live-Tracking in der App](#live-tracking-in-der-app).
 
 Ohne Handy lässt sich alles mit «Hinzufügen › Videodatei als Kamera» oder «Testbild» ausprobieren.
+
+**Per USB-Kabel statt WLAN:** iPhone mit dem Kabel an den Mac hängen (einmal «Vertrauen» bestätigen),
+die App auf dem iPhone offen lassen. Der Mac findet das Handy über den USB-Dienst von macOS (usbmuxd) und
+wechselt von selbst auf das Kabel. Die Kachel zeigt dann «· Kabel». Kabel abziehen: zurück ins WLAN.
+Die Verbindung ist gleich verschlüsselt und steuert die Kamera gleich wie im WLAN, nur ohne Router dazwischen.
+Auf dem Handy wartet die App dafür auf den Anschlüssen 48931 (Verbindung) und 48930 (Name), nur lokal
+erreichbar (`USBLink.swift`).
+
+## Live-Tracking in der App
+
+Seit Entscheidung 0012 laufen Erkennung und Tracking in der Mac-App; Chrome zeigt nur noch die Bühne
+(`live.html`). Ablauf pro Bild: Livebild (JPEG mit Aufnahmezeit auf der Mac-Uhr) → Apple Vision, eine
+Erkennung pro Kamera, parallel (`VisionPoseDetector`) → `LiveTracker` auf einer eigenen seriellen
+Warteschlange (`LiveTrackingSession`) → Livebild Version 2 per WebSocket `/ws/send` an den Server
+(`LiveSender`). Die Körpererkennung für die Aufnahme (`pose.html`) pausiert, solange das Tracking läuft,
+und meldet dann auch ihr Abo der Livebilder bei der Brücke ab.
+
+Bedienen, unter **Tracking**:
+
+1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund) und optional Kamera B (Stereo). Wählt man für A
+   die Kamera, die gerade B ist, fällt B weg. Ein Kamerawechsel während des Trackings verbindet neu und
+   beginnt die Erkennung dieser Kamera von vorn.
+2. «Tracking starten». Die Livebilder zeigen die erkannten Punkte; unter «Status» stehen Bilder pro
+   Sekunde und Rechenzeit pro Kamera, der Modus (Stereo oder eine Kamera), wie viel älter Bild B ist und
+   ob die Bühne verbunden ist (mit Anzahl Zuschauer).
+3. «Bühne öffnen» öffnet `http://127.0.0.1:8931/live.html` im Standardbrowser. Unter «Bühne» Platz A
+   oder B, Name und Lauf (Splat aus `data/runs`, leer = Roboter) wählen. Der Server wird bei Bedarf gestartet.
+   Der Name wird wie im Browser getrimmt und auf 24 Zeichen gekürzt. Zur Wahl stehen nur Ordner, deren Name
+   der Server annimmt (Buchstaben, Ziffern, `_`, `-`, höchstens 60 Zeichen).
+4. **Stereo:** Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)» drücken und sich
+   12 Sekunden bewegen, sodass beide Kameras die Person ganz sehen. Die Kalibrierung wird gespeichert und
+   beim nächsten Start wieder verwendet, solange dieselben Kameras mit denselben Kameradaten (Linse,
+   Format, Ausrichtung) dastehen; sonst meldet die App, dass neu kalibriert werden muss.
+5. **Kameradaten:** Die Handys liefern Brennweite und Bildmitte selbst. «Schachbrett …» misst zusätzlich
+   die Verzeichnung über den Server (`/api/chessboard`, `/api/calibrate`): die Kamera filmt das Brett im
+   Fenster (oder ein ausgedrucktes mit 10 × 7 Feldern) aus 20 verschiedenen Lagen. Das Ergebnis gilt pro
+   Kamera und Seitenverhältnis und wird gespeichert.
+6. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne, die aktuelle Hüfthöhe das Stehen.
+
+**Körpererkennung** (Einstellungen): «MediaPipe (Ausschnitt)» rechnet das Landmarkenmodell von MediaPipe
+auf einem Ausschnitt, der der Person folgt (33 Punkte mit Füssen, Weltpunkte in jedem Bild; Entscheidung
+0013). Das Modell muss in `data/models/PoseLandmarksHeavy.mlpackage` liegen, erzeugen mit
+[`scripts/mediapipe-coreml`](../scripts/mediapipe-coreml/README.md); fehlt es, rechnet Apple Vision und
+die App zeigt einen Hinweis. «Apple Vision» rechnet wie bisher im ganzen Bild. Hände und Gesicht erkennt
+immer Vision.
+
+**Körperregeln** (immer an, Entscheidung 0014): Sprünge einzelner Gelenke werden verworfen, vertauschte
+Arme und Beine zurückgetauscht, Knochen behalten ihre Länge, und Gelenke und Kopf bleiben in ihrem
+Bewegungsbereich. Die Knochenlängen kommen vom Avatar, der unter «Lauf» gewählt ist (`rig.json`). Ohne
+Avatar (Roboter) misst die App sie an der Person. Unter «Status» steht, wie oft jede Regel pro Sekunde
+eingreift.
+
+**Menschliche Posen (Prior)** (Einstellungen, Entscheidung 0015): Ein aus der CMU-Bewegungsdatenbank
+gelerntes Modell ergänzt verdeckte oder unsichere Glieder aus dem Rest des Körpers und holt einzelne
+unmögliche Glieder zurück. Höher heisst natürlicher, aber träger bei ungewöhnlichen Posen. Die App für
+den Gebrauch als Release bauen, in Debug rechnet der Prior etwa 20 ms statt 0,1 ms:
+`xcodebuild -project Splattwin.xcodeproj -scheme Splattwin -configuration Release -derivedDataPath build build`.
+
+**Kameras beim Start des Trackings:** iPhones gehen auf Ultraweitwinkel 0,5×, die Mac-Kamera auf 4:3
+(1760 × 1328, mehr Bildhöhe als 16:9), das Livebild auf 960 Pixel. So passt der ganze Körper ins Bild.
+
+Einstellungen (Filter, Glättung, Finger, Gesicht, Hüfthöhe, nur Oberkörper, im Raum bewegen, spiegeln)
+entsprechen den Reglern der alten Tracking-Seite und werden gemerkt (UserDefaults, Schlüssel `tracking.*`).
+Code: `Kit/Sources/SplattwinKit/Tracking/` (Tracker, Sitzung, Ablage, Schachbrett), `Mac/TrackingModel.swift`
+und `Mac/TrackingView.swift`. Während einer Aufnahme lässt sich das Tracking nicht starten und umgekehrt.
 
 ## Aufbau
 
@@ -71,6 +135,9 @@ app/
     Flow.swift          Geführter Ablauf als Zustandsmaschine
     WebBridge.swift     Brücke zum Browser (WebSocket auf 127.0.0.1:8932)
     CaptureStore.swift  Metadatei, Ablage, Pipeline starten, Qualitätsbericht
+    Detection/          Erkennung mit Apple Vision im Format von MediaPipe
+    Tracking/           Tracker (Port von web/src/tracking und web/src/core), Live-Sitzung, Ablage
+    Live/               Livebild Version 2 und Sender an den Server (/ws/send)
   iOS/        iPhone-App
   Mac/        Mac-App; Resources/pose.html ist die Körpererkennung (MediaPipe wie im Prototyp)
 ../web/src/tracking/app-bridge.ts   Bindet die Kameras der App in die Tracking-Seite ein

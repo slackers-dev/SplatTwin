@@ -49,6 +49,8 @@ final class AppModel: ObservableObject {
     let hub = Hub()
     let bridge = WebBridge()
     private(set) var pose: PoseWorker?
+    /// Live-Tracking in der App (Entscheidung 0012)
+    let tracking: TrackingModel
 
     // Projekt
     @Published var projectDir: URL { didSet { defaults.set(projectDir.path, forKey: "projectDir"); refreshCaptures() } }
@@ -114,6 +116,7 @@ final class AppModel: ObservableObject {
         let bundled = Bundle.main.object(forInfoDictionaryKey: "SplattwinProjectDir") as? String
         let path = defaults.string(forKey: "projectDir") ?? bundled ?? FileManager.default.homeDirectoryForCurrentUser.path
         projectDir = URL(fileURLWithPath: path).standardizedFileURL
+        tracking = TrackingModel(hub: hub)
         heightCm = defaults.object(forKey: "heightCm") as? Double ?? 175
         announce = Announce(rawValue: defaults.string(forKey: "announce") ?? "") ?? .mac
         autoConfigure = defaults.object(forKey: "autoConfigure") as? Bool ?? true
@@ -141,6 +144,13 @@ final class AppModel: ObservableObject {
         }
         pose.onObservation = { [weak self] id, observation in self?.poses[id] = observation }
         self.pose = pose
+
+        // Waehrend des Live-Trackings rechnet die eigene Koerpererkennung nicht mit (nur fuer die Aufnahme noetig).
+        tracking.pausePose = { [weak self] on in self?.pose?.setPaused(on) }
+        tracking.ensureServer = { [weak self] in await self?.ensureServer() ?? false }
+        tracking.baseline = { [weak self] in self?.baseline ?? 0 }
+        tracking.projectDir = { [weak self] in self?.projectDir ?? FileManager.default.homeDirectoryForCurrentUser }
+        tracking.prepareCamera = { [weak self] camera in self?.prepareForTracking(camera) }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -301,7 +311,8 @@ final class AppModel: ObservableObject {
         camera.config.fps = 30
         if preset == .scan { camera.config.rotation = 90 }
         camera.config.streamEnabled = true
-        camera.config.streamMaxSide = 1280
+        // Tracking: im weiten Bild ist die Person kleiner, darum mehr Pixel im Livebild
+        camera.config.streamMaxSide = preset == .tracking ? 960 : 640
         camera.config.streamFPS = 30
         // Andere Linse, anderes Licht auf dem Sensor: Belichtung und Weissabgleich neu einpendeln lassen.
         camera.config.exposure = .auto
@@ -312,6 +323,27 @@ final class AppModel: ObservableObject {
         camera.config.lensPosition = nil
         camera.config.temperature = nil
         camera.config.tint = nil
+        changed(camera)
+    }
+
+    /// Fuer das Live-Tracking einstellen, damit der ganze Koerper ins Bild passt: Handys auf
+    /// Ultraweitwinkel 0,5x (falls nicht schon), die Mac-Kamera auf 4:3 (1760 x 1328 zeigt bei der
+    /// Center-Stage-Kamera oben und unten mehr als 16:9). Ruft das Tracking beim Start auf.
+    func prepareForTracking(_ camera: RemoteCamera) {
+        if hasPhoneLenses(camera) {
+            if camera.config.lens != .ultraWide { apply(.tracking, to: camera) }
+            return
+        }
+        // Der Mac meldet mehrere Kameras (eingebaut, iPhone ueber Continuity): die mit dem 4:3-Format nehmen
+        guard camera.id.hasPrefix("mac-"),
+              let lens = camera.hello?.lenses.first(where: { l in
+                  l.formats.contains { $0.width == 1760 && $0.height == 1328 && $0.maxFPS >= 30 } }),
+              camera.config.width != 1760 || camera.config.height != 1328 || camera.config.deviceID != lens.id else { return }
+        camera.config.deviceID = lens.id
+        camera.config.width = 1760
+        camera.config.height = 1328
+        camera.config.fps = 30
+        camera.config.streamMaxSide = max(camera.config.streamMaxSide, 960)
         changed(camera)
     }
 
@@ -529,6 +561,7 @@ final class AppModel: ObservableObject {
         guard let main = cameras.first, main.isConnected else { return run = .failed("Kamera A ist nicht verbunden.") }
         guard CaptureStore.validName(captureName) else { return run = .failed("Name: nur Buchstaben, Ziffern, - und _ (höchstens 40 Zeichen).") }
         guard store.isValid else { return run = .failed("Im Projektordner fehlt python/pyproject.toml.") }
+        guard !tracking.running else { return run = .failed("Das Live-Tracking läuft. Zuerst unter «Tracking» stoppen.") }
         guard poseReady else { return run = .failed("Die Körpererkennung ist noch nicht bereit.") }
         let options = activeOptions
         let body = mode == .face && !faceBody.isEmpty ? faceBody : nil
@@ -828,7 +861,7 @@ final class AppModel: ObservableObject {
         return ((try? await URLSession.shared.data(for: request))?.1 as? HTTPURLResponse)?.statusCode == 200
     }
 
-    private func ensureServer() async -> Bool {
+    func ensureServer() async -> Bool {
         if await AppModel.reachable() { serverRunning = true; return true }
         let python = projectDir.appendingPathComponent(".venv/bin/python")
         guard FileManager.default.isExecutableFile(atPath: python.path) else { return false }

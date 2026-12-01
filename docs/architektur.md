@@ -15,9 +15,9 @@
                data/runs/<lauf>/splat.ply, splat.json, rig.json   (contracts/run-*)
                                    ▼
             ┌──────────────── Live-Avatar ──────────────┐
-            │ web: tracking.html                         │
+            │ Mac-App (app/Kit) oder web: tracking.html  │
             │ Kamera → MediaPipe → Messung → Filter      │
-            │        → Retargeting → Splat-Skinning      │
+            │   → Körperregeln, Posen-Prior (nur App)    │
             └──────────────────────┬───────────────────┘
               WebSocket /ws/send (binär, live/protocol.ts; contracts/live-frame, stage-meta)
                                    ▼
@@ -82,10 +82,10 @@ OpenCV-Arbeit (Kalibrierung) und ffmpeg laufen in einem Thread-Pool, damit der L
 
 | Ordner | Aufgabe | Darf benutzen |
 |---|---|---|
-| `core/` | reine Mathematik: Kalman, EKF, Stereo, Messung, Hände, Drehwinkel, Überblendung von Live-Bildern | nur `contracts` |
+| `core/` | reine Mathematik: Kalman, EKF, Stereo, Rektifizierung und Genauigkeit, Messung, Hände, Drehwinkel, Überblendung von Live-Bildern | nur `contracts` |
 | `contracts/` | aus `contracts/*.schema.json` erzeugte Typen | – |
 | `tracking/` | Kameras, MediaPipe, Tracker, Kalibrierung, Brücke zur App | `core`, `contracts`, `ui` |
-| `avatar/` | three.js: Szene, Roboter, Retargeting, Splat-Skinning (mit `skin.bin`), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
+| `avatar/` | three.js: Szene, Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
 | `capture/` | geführte Aufnahme: Pose prüfen, Ablauf, Rekorder, Ansage | `core`, `contracts`, `ui` |
 | `live/` | Binärformat der Live-Bilder, senden und empfangen über WebSockets | `core`, `contracts` |
 | `slides/` | Folien-PDF laden und Seiten zeichnen (pdf.js) | – |
@@ -97,10 +97,66 @@ ein eigenes TypeScript-Projekt ohne DOM: ein Zugriff auf `window` oder ein Video
 schon beim Kompilieren. `tracking` und `avatar` kennen sich nicht; Punkte gehen als `Vec3` (Arrays)
 von `tracking` zur Seite und werden dort mit `avatar/points.ts` zu three.js-Vektoren.
 
+**Splat-Avatar.** `avatar/splat-avatar.ts` hängt einen Splat an das getrackte Skelett. Hat der Lauf eine
+`smplx.json` (Avatar von LHM++), übernimmt `avatar/smplx-avatar.ts`: Es baut das SMPL-X-Skelett mit den
+Namen des Mixamo-Skeletts und verformt jeden Klecks mit den Gewichten von LHM++ (`smplx_skin.bin`). Das
+Skelett hängt als Mitläufer am Retargeter des Roboters (`Retargeter.followers`) und bekommt dieselben
+Punkte; Seiten und Bühne rufen weiter nur den Roboter auf. Ohne `smplx.json` gilt der alte Weg: Kleckse
+auf die Glieder des Roboters legen und dessen Gewichte übernehmen.
+
+**Höhe.** `core/measure.ts` misst die Höhe der Hüfte aus dem Kamerabild (auch ohne Hüfte im Bild),
+`core/height.ts` macht daraus die Höhe relativ zum Stehen (`TrackFrame.height`, im Live-Bild `height`).
+`Retargeter.apply(P, hands, { height })` stellt die Figur auf diese Höhe und knickt die Beine mit
+Zwei-Knochen-IK, damit die Füsse auf dem Boden bleiben. Ohne Höhe gilt: tiefster Fuss auf dem Boden.
+Nullpunkt im Raum und Höhenbezug entstehen erst, wenn die Messung ruhig ist (`core/settle.ts`).
+Entscheidung 0011.
+
 **Tracker.** `tracking/tracker.ts` enthält den Ablauf pro Bild ohne Bedienelemente: Die Seite ruft pro
 Animationsbild `stepB()` und `stepA()` mit den aktuellen Einstellungen auf und bekommt Messung, gefilterte
 Gelenke, Position und Kennzahlen zurück. Was damit geschieht (Avatar, Vorschau, Live senden, Status),
 entscheidet die Seite.
+
+**Erkennung.** `tracking/detection.ts` (`CameraDetector`) rechnet MediaPipe je Kamera: Kamera A im
+Hauptstrang (liest das Videobild ohne Kopie), Kamera B in einem Hintergrund-Strang
+(`tracking/detect-worker.ts`, klassischer Worker, weil MediaPipe `importScripts` braucht). So rechnen
+beide gleichzeitig. Beide im Hintergrund war langsamer, weil sie sich um die GPU streiten. Startet der
+Worker nicht, rechnet die Kamera im Hauptstrang. Umstellen zum Vergleichen: `?detA=` / `?detB=`
+`inline | worker | cpu`, Modell je Kamera mit `?poseA=` / `?poseB=` `lite | full | heavy` (B: heavy).
+Nach Kalman bzw. EKF glättet ein One-Euro-Filter (`core/one-euro.ts`) adaptiv.
+
+**Arme auf der Bühne.** Fehlt ein Ellbogen oder Handgelenk, hängt der Arm entspannt statt in der
+Ruhehaltung des Modells (T-Pose), ein auftauchendes Gelenk blendet in etwa 0,25 s weich ein
+(`Retargeter.aimArms`). Die Hand dreht sich höchstens 50° gegenüber dem Unterarm.
+
+## Live-Tracking in der Mac-App (`app/Kit/Sources/SplattwinKit`)
+
+Seit Entscheidung 0012 läuft das Tracking in der App, Chrome zeigt nur die Bühne. Pro Bild von Kamera A:
+
+```
+CameraSource (Mac-Kamera 4:3, iPhone 0,5×)  →  JPEG mit Aufnahmezeit
+  → VisionPoseDetector         Körper: MediaPipe heavy (CoreML) auf einem Ausschnitt um die Person,
+                               geglättet wie MediaPipe; Vision nur zum Wiederfinden, für Hände und Gesicht
+  → LiveTracker.stepA
+      MeasurementGate          Sprungsperre, vertauschte Arme/Beine (eine Kamera)
+      Kalman bzw. EKF, One-Euro, PoseHold (verlorene Gelenke einfrieren)
+      applyPrior               gelernter Posen-Prior (CMU): unsichere und unpassende Glieder ergänzen
+      constrainBody            Knochenlängen (vom Avatar, rig.json) und Gelenkwinkel
+      limitBody                Hände nicht in Rumpf und Kopf, Knie nicht durchgestreckt
+  → LiveFrameBuilder → LiveSender (/ws/send)
+```
+
+| Datei | Inhalt | Entscheidung |
+|---|---|---|
+| `Detection/MediaPipeLandmarker.swift` | Ausschnitt, CoreML-Modell, Rückrechnung, Glättung | 0013 |
+| `Detection/VisionPoseDetector.swift` | Erkennung pro Kamera, wählt MediaPipe oder Vision | 0012, 0013 |
+| `Tracking/Body/BodyConstraints.swift` | Sprungsperre, Seiten, Knochenlängen, Gelenkwinkel, Kopf | 0014 |
+| `Tracking/Body/PosePrior.swift`, `Resources/pose-prior.json` | Posen-Prior | 0015 |
+| `Tracking/Tracker.swift` | Ablauf pro Bild (Port von `web/src/tracking/tracker.ts`) | 0012 |
+
+Das MediaPipe-Modell liegt nicht im Repo (`data/models/PoseLandmarksHeavy.mlpackage`, erzeugen mit
+`scripts/mediapipe-coreml`). Der Prior liegt im Repo, neu trainieren mit `scripts/pose-prior`.
+`LiveTracker.bodyRules = false` schaltet Körperregeln und Prior ab, nur für den Vergleich mit dem
+Browser-Prototyp. Die Hüfthöhe geht nur mit gemessener Hüfte an die Bühne.
 
 ## Python (`python/src/splattwin`)
 
@@ -131,7 +187,7 @@ zusammen mit der App ändern.
 | `web/src/core`, `web/src/live` | synthetische Daten mit bekannter Lösung (Stereo-Kalibrierung, EKF mit zwei Kameras, …), Binärformat, Überblendung | `npm test` |
 | `python` | Geometrie, Ausrichtung, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
 | `contracts` | jedes Beispiel passt zu seinem Schema, in Web und Python | beide oben |
-| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei | `make swift-test` |
+| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Tracker gegen Zahlen des Browser-Prototyps; MediaPipe im Ausschnitt, Körperregeln und Prior auf dem Testvideo und mit absichtlich kaputten Posen | `make swift-test` |
 
 Die Seiten selbst haben keine automatischen Tests; sie lassen sich mit `?src=<video>` (Tracking) bzw.
 `?srcA=<video>` (Aufnahme) ohne Kamera ausprobieren.
