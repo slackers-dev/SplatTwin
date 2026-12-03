@@ -1,6 +1,7 @@
-# --- System ---
+# --- System und Editor ---
 .DS_Store
 Thumbs.db
+.vscode/
 
 # --- Yappy ---
 .yappy/
@@ -50,6 +51,9 @@ data/
 *.splat
 *.ksplat
 *.task
+*.zip
+# Zwischenspeicher von Brush (burn autotune), entsteht beim Training im Projektordner
+/target/
 # Alte Ordnerstruktur von vor dem Umbau (heute data/); darin die Testvideos der Swift-Tests
 /splat/
 # Folien und Folienstand der Regie (Laufzeitdaten des Servers)

@@ -1,6 +1,6 @@
 # Notizen: unscharfe Splats und der SMPL-Weg
 
-Stand 20.11.2026
+Stand 02.12.2026
 
 ## 1. Warum die neuen Splats schlechter sind als der erste
 
@@ -78,6 +78,46 @@ einem anderen Werkzeug.
 - [ ] Neue starre Aufnahme nach den Regeln oben (auch als Vergleich und Test für `--focal`)
 
 Der Pod kostet pro Stunde, also nur laufen lassen, solange er gebraucht wird.
+
+## 5. Brush scheitert an einer Drehung aus der Ferne (kevatar, 02.12.2026)
+
+Aufnahme: iPhone, 4K hochkant, HDR, Kamera fest. Die Person dreht sich mit Schritten (ohne
+Drehstuhl) in etwa 6.5 s einmal um sich selbst, A-Pose, einfarbiger Pulli. Sie füllt etwa die
+halbe Bildhöhe (9 % der Fläche). Aus denselben Bildern hat LHM++ einen guten Avatar gerechnet
+(`lhm-kevatar`), Brush nicht.
+
+| Versuch | registriert | Kamerabahn | Drehung der Kameras |
+|---|---|---|---|
+| Standard (Maske `both`, 1280 px) | 120/120 | 190° | – |
+| `--mask person` | 50/120 | 201° | – |
+| `--mask person --max-size 2560` | 120/120 | 194° | – |
+| zusätzlich `--focal 1.35` (fest) | 120/120 | 344° | 48° |
+| zusätzlich nur Nachbarbilder abgleichen (`sequential_matcher`, Test von Hand) | 120/120 | 207° | 131° |
+
+«Drehung der Kameras» ist die Summe der Drehwinkel zwischen aufeinanderfolgenden Kameras. Bei einer
+echten Umdrehung sind es etwa 360°. Der Bogen aus `orbit_report` allein reicht als Prüfung nicht: In
+Zeile 4 zeigt er 344°, die Kameras liegen aber in drei Gruppen, die je um etwa 170° springen, und
+drehen sich kaum. COLMAP verwechselt Vorder- und Rückseite.
+
+Befunde:
+- **Maske `both`:** Ein Stück Streifenboden unter den Füssen gehört mit zur Maske. Es steht still,
+  während sich die Person dreht. Mit `--mask person` liegen alle SIFT-Punkte auf der Person.
+- **Brennweite:** COLMAP schätzt etwa 1.8 × Bildbreite, beim iPhone mit 1× in 4K hochkant sind es
+  eher 1.25 bis 1.45. Fest vorgegeben ist der Bogen grösser, die Kameras drehen sich trotzdem nicht.
+- **Auflösung:** Mit dem Standard von 1280 px ist die Person nur etwa 640 px hoch, COLMAP
+  registriert dann mit `--mask person` nur 50 von 120 Bildern.
+- **HDR:** Die Pipeline wandelt HDR-Videos (HLG, BT.2020) nicht um. Vorher mit
+  `avconvert --preset Preset3840x2160` nach SDR umwandeln.
+
+Vermutete Ursachen, alle bei der Aufnahme: Die Person ist zu klein im Bild (aus der Ferne fehlt die
+Perspektive, die den Drehwinkel festlegt), sie hält etwa 2 s mit dem Rücken zur Kamera an, sie dreht
+sich mit Schritten statt starr, und der einfarbige Pulli sieht von vorne und hinten ähnlich aus.
+Für die nächste Aufnahme gilt deshalb Abschnitt 1 streng: Drehstuhl, 70 bis 80 % der Bildhöhe,
+gleichmässig ohne Pause, Kleidung mit Muster.
+
+Möglicher Ausweg in der Pipeline (nicht gebaut): Weil die Kamera fest steht und die Drehung
+gleichmässig ist, liesse sich die Pose jedes Bildes aus der Zeit vorgeben, und COLMAP verfeinert sie
+nur noch.
 
 ## Quellen
 
