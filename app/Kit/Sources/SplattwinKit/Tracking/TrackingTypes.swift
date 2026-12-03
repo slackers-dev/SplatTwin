@@ -21,16 +21,6 @@ public struct Landmark: Codable, Equatable, Sendable {
     }
 }
 
-/** Wer den Koerper erkennt (Haende und Gesicht rechnet immer Apple Vision). */
-public enum BodyModel: String, CaseIterable, Codable, Sendable {
-    /** Landmarkenmodell von MediaPipe auf einem Ausschnitt um die Person (33 Punkte mit Fuessen) */
-    case mediaPipe
-    /** Apple Vision im ganzen Bild (19 Punkte, Weltpunkte aus der langsamen 3D-Erkennung) */
-    case vision
-
-    public var title: String { self == .mediaPipe ? "MediaPipe (Ausschnitt)" : "Apple Vision" }
-}
-
 public enum PoseIndex {
     /** Anzahl Koerperpunkte wie MediaPipe Pose */
     public static let count = 33

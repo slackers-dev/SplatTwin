@@ -1,8 +1,8 @@
 import XCTest
 @testable import SplattwinKit
 
-/// Ausschnitt und Rueckrechnung fuer das MediaPipe-Landmarkenmodell, und ein Vergleich mit Vision auf dem
-/// Testvideo (nur wenn Modell und Video da sind).
+/// Ausschnitt und Rueckrechnung fuer das MediaPipe-Landmarkenmodell, und die Erkennung auf dem Testvideo
+/// (nur wenn Modell und Video da sind).
 final class MediaPipeTests: XCTestCase {
     static let model: URL = {
         var url = URL(fileURLWithPath: #filePath)
@@ -69,29 +69,20 @@ final class MediaPipeTests: XCTestCase {
         XCTAssertEqual(r.next.rotation, Double.pi / 2, accuracy: 1e-6)
     }
 
-    /// Gleiche Pruefungen wie testBodyOrientationOnVideo, dazu der Vergleich mit Vision allein.
+    /// Person gefunden, aufrecht, Weltpunkte plausibel.
     func testMediaPipeOnVideo() throws {
-        guard FileManager.default.fileExists(atPath: Self.model.path) else {
-            throw XCTSkip("MediaPipe-Modell fehlt: \(Self.model.path) (scripts/mediapipe-coreml)")
-        }
         let frames = try DetectionTests.frames(video: "aufnahme_a.mp4", start: 15, count: 60)
-        let mp = VisionPoseDetector(label: "mp", options: .init(landmarkerModel: Self.model))
-        let vision = VisionPoseDetector(label: "vision", options: .init(bodyPose3D: .off))
+        let mp = try DetectionTests.detector("mp")
         _ = mp.detectNow(jpeg: frames[0], stamp: -1, wantHands: false, wantFace: false) // Modell laden
         XCTAssertNil(mp.landmarkerError)
-        var foundMP = 0, foundVision = 0, upright = 0, world = 0, feet = 0
-        var visMP: [Double] = [], visVision: [Double] = [], times: [Double] = []
+        var found = 0, upright = 0, world = 0, feet = 0
+        var visibility: [Double] = [], times: [Double] = []
         for (i, jpeg) in frames.enumerated() {
             let a = mp.detectNow(jpeg: jpeg, stamp: Double(i) / 30, wantHands: false, wantFace: false)
-            let b = vision.detectNow(jpeg: jpeg, stamp: Double(i) / 30, wantHands: false, wantFace: false)
             times.append(a.duration)
-            if let img = b.image {
-                foundVision += 1
-                visVision.append([13, 14, 15, 16, 25, 26, 27, 28].map { img[$0].visibility }.reduce(0, +) / 8)
-            }
             guard let img = a.image else { continue }
-            foundMP += 1
-            visMP.append([13, 14, 15, 16, 25, 26, 27, 28].map { img[$0].visibility }.reduce(0, +) / 8)
+            found += 1
+            visibility.append([13, 14, 15, 16, 25, 26, 27, 28].map { img[$0].visibility }.reduce(0, +) / 8)
             if img[0].y < min(img[11].y, img[12].y), min(img[11].y, img[12].y) < min(img[23].y, img[24].y) { upright += 1 }
             if img[31].visibility > 0.5 || img[32].visibility > 0.5 { feet += 1 }
             if let w = a.world {
@@ -100,28 +91,26 @@ final class MediaPipeTests: XCTestCase {
             }
         }
         func mean(_ v: [Double]) -> Double { v.isEmpty ? 0 : v.reduce(0, +) / Double(v.count) }
-        print("MediaPipe: Person in \(foundMP)/\(frames.count), aufrecht \(upright), Welt plausibel \(world), "
-            + "Zehen sichtbar \(feet), Arme/Beine visibility \(String(format: "%.2f", mean(visMP))), "
-            + "Mittel \(String(format: "%.1f", mean(times) * 1000)) ms. Vision: Person in \(foundVision), "
-            + "Arme/Beine visibility \(String(format: "%.2f", mean(visVision)))")
-        XCTAssertGreaterThanOrEqual(foundMP, foundVision)
-        XCTAssertEqual(upright, foundMP)
-        XCTAssertGreaterThanOrEqual(world, foundMP * 9 / 10)
+        print("MediaPipe: Person in \(found)/\(frames.count), aufrecht \(upright), Welt plausibel \(world), "
+            + "Zehen sichtbar \(feet), Arme/Beine visibility \(String(format: "%.2f", mean(visibility))), "
+            + "Mittel \(String(format: "%.1f", mean(times) * 1000)) ms")
+        XCTAssertGreaterThanOrEqual(found, frames.count * 9 / 10)
+        XCTAssertEqual(upright, found)
+        XCTAssertGreaterThanOrEqual(world, found * 9 / 10)
     }
 
     /// Zittern: mittlerer Sprung der Gelenke von Bild zu Bild (Anteil der Bildhoehe) in einer ruhigen
-    /// Stelle des Testvideos. Mit Glaettung muss MediaPipe deutlich ruhiger sein als ohne.
+    /// Stelle des Testvideos. Mit Glaettung muss die Erkennung deutlich ruhiger sein als ohne.
     func testSmoothingReducesJitter() throws {
         guard FileManager.default.fileExists(atPath: Self.model.path) else {
             throw XCTSkip("MediaPipe-Modell fehlt: \(Self.model.path) (scripts/mediapipe-coreml)")
         }
         let frames = try DetectionTests.frames(video: "aufnahme_a.mp4", start: 15, count: 60)
-        var raw = VisionPoseDetector.Options(landmarkerModel: Self.model)
+        var raw = CameraPoseDetector.Options(landmarkerModel: Self.model)
         raw.landmarkerSmoothing = false
         let detectors = [
-            ("Vision", VisionPoseDetector(label: "v", options: .init(bodyPose3D: .off))),
-            ("MediaPipe roh", VisionPoseDetector(label: "raw", options: raw)),
-            ("MediaPipe geglaettet", VisionPoseDetector(label: "mp", options: .init(landmarkerModel: Self.model))),
+            ("MediaPipe roh", CameraPoseDetector(label: "raw", options: raw)),
+            ("MediaPipe geglaettet", CameraPoseDetector(label: "mp", options: .init(landmarkerModel: Self.model))),
         ]
         var jitter: [String: Double] = [:]
         for (name, detector) in detectors {

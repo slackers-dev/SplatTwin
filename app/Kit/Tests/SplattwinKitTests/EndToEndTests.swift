@@ -7,7 +7,7 @@ import XCTest
 @testable import SplattwinKit
 
 // Ende-zu-Ende wie in der App, aber mit den Testvideos statt Handys: beide Aufnahmen werden in Echtzeit
-// (30 Bilder/s, Wanduhr) abgespielt, je ein VisionPoseDetector pro Kamera arbeitet parallel und verwirft
+// (30 Bilder/s, Wanduhr) abgespielt, je ein CameraPoseDetector pro Kamera arbeitet parallel und verwirft
 // Bilder, solange er beschaeftigt ist (wie im Betrieb). LiveTrackingSession -> LiveSender -> laufender
 // Server (/ws/send?slot=B) -> /ws/stage. Zuerst eine Kamera, dann 12 s Stereo-Kalibrierung aus Gelenken,
 // danach Stereo. Gemessen und ausgegeben werden Bilder/s, Rechenzeit, Verzoegerung, rms, Anteil Stereo
@@ -80,8 +80,8 @@ final class EndToEndTests: XCTestCase {
         session.onSnapshot = { snap in log.snapshot(snap) }
         session.onCalibrated = { calibrated.value = $0 }
 
-        let detA = VisionPoseDetector(label: "e2eA")
-        let detB = VisionPoseDetector(label: "e2eB")
+        let detA = try DetectionTests.detector("e2eA")
+        let detB = try DetectionTests.detector("e2eB")
         let stats = DetectorStats()
 
         // Echtzeit-Wiedergabe: Bild i geht zur Wanduhr t0 + i/fps an den Detektor, stamp = Aufnahmezeit

@@ -178,7 +178,7 @@ final class BodyConstraintsTests: XCTestCase {
             throw XCTSkip("MediaPipe-Modell fehlt")
         }
         let frames = try DetectionTests.frames(video: "aufnahme_a.mp4", start: 15, count: 90)
-        let detector = VisionPoseDetector(label: "mp", options: .init(landmarkerModel: MediaPipeTests.model))
+        let detector = CameraPoseDetector(label: "mp", options: .init(landmarkerModel: MediaPipeTests.model))
         let tracker = LiveTracker()
         var total = LimitReport(), seen = 0
         for (i, jpeg) in frames.enumerated() {

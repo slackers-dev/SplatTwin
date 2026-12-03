@@ -11,7 +11,7 @@ final class CapturePose {
     private struct Watch {
         let camera: RemoteCamera
         let tap: UUID
-        let detector: VisionPoseDetector
+        let detector: CameraPoseDetector
     }
 
     private var watched: [String: Watch] = [:]
@@ -32,7 +32,7 @@ final class CapturePose {
         }
         for camera in cameras where watched[camera.id] == nil {
             let id = camera.id, face = face, gate = Gate()
-            let detector = VisionPoseDetector(label: "aufnahme.\(id)", options: .init(landmarkerModel: model))
+            let detector = CameraPoseDetector(label: "aufnahme.\(id)", options: .init(landmarkerModel: model))
             let tap = camera.frames.add { [weak self] _, jpeg, hubTime in
                 // hubTime: Aufnahmezeit auf der Mac-Uhr. Ist die Erkennung beschaeftigt, verwirft sie das Bild.
                 detector.submit(jpeg: jpeg, stamp: hubTime, wantHands: false, wantFace: face.id == id) { frame in

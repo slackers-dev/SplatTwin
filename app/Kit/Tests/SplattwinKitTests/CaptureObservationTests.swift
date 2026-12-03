@@ -103,7 +103,7 @@ final class CaptureObservationTests: XCTestCase {
         }
         // Ab kurz vor dem Start (Pose bestaetigen), bis der Ablauf die Drehung selbst beendet.
         let frames = try liveFrames(video: video, from: start - 2.5, to: end + 3, fps: 15)
-        let detector = VisionPoseDetector(label: "aufnahme", options: .init(landmarkerModel: MediaPipeTests.model))
+        let detector = CameraPoseDetector(label: "aufnahme", options: .init(landmarkerModel: MediaPipeTests.model))
         var options = FlowOptions()
         options.background = false
         options.motion = false

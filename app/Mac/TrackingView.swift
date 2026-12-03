@@ -21,6 +21,9 @@ private struct TrackingContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 controls
+                if let note = tracking.detectionNote {
+                    Label(note, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                }
                 HStack(alignment: .top, spacing: 12) {
                     TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .a)
                     TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .b)
@@ -208,13 +211,6 @@ private struct TrackingContent: View {
     private var settings: some View {
         GroupBox("Einstellungen") {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Körpererkennung", selection: $tracking.bodyModel) {
-                    ForEach(BodyModel.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .help("MediaPipe rechnet auf einem Ausschnitt um die Person (33 Punkte mit Füssen, Weltpunkte in jedem Bild). Hände und Gesicht erkennt immer Apple Vision.")
-                if let note = tracking.bodyModelNote {
-                    Text(note).font(.caption).foregroundStyle(.orange)
-                }
                 LabeledSlider(title: "Menschliche Posen (Prior)", value: $tracking.priorStrength, range: 0...1, step: 0.05,
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
                     .help("Zieht das Skelett zur nächsten menschlichen Haltung, gelernt aus der CMU-Bewegungsdatenbank. Unsichere und verdeckte Glieder folgen dem Prior stärker. Höher = natürlicher, aber träger bei ungewöhnlichen Posen.")
