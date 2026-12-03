@@ -3,9 +3,9 @@ import Combine
 import Foundation
 import SplattwinKit
 
-// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kameras A und B -> je eine Vision-Erkennung
+// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kameras A und B -> je eine Erkennung
 // (parallel, eigene Warteschlangen) -> LiveTrackingSession (Tracker auf eigener serieller Warteschlange,
-// nicht auf dem MainActor) -> LiveSender an den Server. Chrome zeigt nur noch die Buehne (live.html).
+// nicht auf dem MainActor) -> LiveSender an den Server. Der Browser zeigt nur die Buehne (live.html).
 
 /// Was sich pro Bild aendert: eigenes Objekt, damit nur Livebild und Status neu zeichnen.
 @MainActor
@@ -88,6 +88,11 @@ final class TrackingModel: ObservableObject {
     @Published var name: String { didSet { defaults.set(name, forKey: "tracking.name"); metaChanged() } }
     @Published var run: String { didSet { defaults.set(run, forKey: "tracking.run"); metaChanged() } }
     @Published var sending: Bool { didSet { defaults.set(sending, forKey: "tracking.sending"); sendingChanged() } }
+    /// Adresse des Servers mit der Buehne; leer = dieser Rechner. Fuer einen Server auf einem anderen Rechner
+    /// die Presenter-Adresse (beginnt mit «present.»), dazu das Passwort des Platzes.
+    @Published var server: String { didSet { defaults.set(server, forKey: "tracking.server"); serverChanged() } }
+    /// Passwort des Platzes fuer die Anmeldung als Presenter. Wird nicht gespeichert.
+    @Published var password = "" { didSet { serverChanged() } }
     /// Staerke des gelernten Posen-Priors (0 = aus, 1 = stark)
     @Published var priorStrength: Double {
         didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
@@ -150,12 +155,14 @@ final class TrackingModel: ObservableObject {
         name = defaults.string(forKey: "tracking.name") ?? ""
         run = defaults.string(forKey: "tracking.run") ?? ""
         sending = defaults.object(forKey: "tracking.sending") as? Bool ?? true
+        let storedServer = defaults.string(forKey: "tracking.server") ?? ""
+        server = storedServer
         bodyModel = BodyModel(rawValue: defaults.string(forKey: "tracking.bodyModel") ?? "") ?? .mediaPipe
         priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
         stereo = TrackingStore().stereo
 
         let status = Box()
-        sender = LiveSender { text in Task { @MainActor in status.model?.senderStatus = text } }
+        sender = LiveSender(server: Self.serverURL(storedServer)) { text in Task { @MainActor in status.model?.senderStatus = text } }
         session = LiveTrackingSession(sink: sender)
         status.model = self
 
@@ -250,6 +257,26 @@ final class TrackingModel: ObservableObject {
         syncIntrinsics()
     }
 
+    // MARK: Server
+
+    /// Adresse aus dem Eingabefeld: leer = dieser Rechner; ohne «http://» gilt https, ausser auf diesem Rechner.
+    static func serverURL(_ text: String) -> URL {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return LiveSender.defaultServer }
+        if trimmed.contains("://") { return URL(string: trimmed) ?? LiveSender.defaultServer }
+        let local = trimmed.hasPrefix("127.") || trimmed.hasPrefix("localhost") || trimmed.contains(".localhost")
+        return URL(string: (local ? "http://" : "https://") + trimmed) ?? LiveSender.defaultServer
+    }
+
+    var serverURL: URL { Self.serverURL(server) }
+    /// Laeuft die Buehne auf einem anderen Rechner? Dann meldet sich die App als Presenter an.
+    var isRemote: Bool { !LiveSender.isLocal(serverURL) }
+
+    private func serverChanged() {
+        sender.server = serverURL
+        sender.password = isRemote ? password : ""
+    }
+
     // MARK: Start und Stopp
 
     func start() {
@@ -266,7 +293,8 @@ final class TrackingModel: ObservableObject {
         attachTaps()
         sendingChanged()
         Task {
-            if sending, !(await ensureServer()) {
+            // Den Server auf diesem Rechner startet die App selbst, einen anderen nicht.
+            if sending, !isRemote, !(await ensureServer()) {
                 message = "Der Server läuft nicht: die Bühne bekommt keine Bilder. Im Projektordner «make serve» starten."
             }
         }
@@ -335,7 +363,7 @@ final class TrackingModel: ObservableObject {
         wants.set(hands: settings.track.fingers, face: settings.track.face)
     }
 
-    /// Ohne Filter auch ohne Glaettung, wie das Haekchen «Kalman-Filter» auf tracking.html.
+    /// Ohne Filter auch ohne Glaettung, wie frueher das Haekchen «Kalman-Filter» im Browser-Prototyp.
     private var effective: LiveTrackingSettings {
         var s = settings
         if !s.output.useFilter { s.track.smoothing = 0 }
@@ -565,11 +593,11 @@ final class TrackingModel: ObservableObject {
 
     func openStage() {
         Task {
-            guard await ensureServer() else {
+            if !isRemote, !(await ensureServer()) {
                 message = "Der Server lässt sich nicht starten. Im Projektordner «make serve» ausführen."
                 return
             }
-            if let url = URL(string: "http://127.0.0.1:8931/live.html") { NSWorkspace.shared.open(url) }
+            NSWorkspace.shared.open(serverURL.appendingPathComponent("live.html"))
         }
     }
 }

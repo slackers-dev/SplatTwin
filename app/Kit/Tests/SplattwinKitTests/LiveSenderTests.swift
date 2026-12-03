@@ -178,6 +178,50 @@ final class LiveSenderTests: XCTestCase {
         XCTAssertFalse(sender.isConnected)
     }
 
+    func testLoginRequestAndLocalServer() throws {
+        let request = try XCTUnwrap(LiveSender.loginRequest(server: URL(string: "https://present.example.org/")!, slot: .b, password: "geheim"))
+        XCTAssertEqual(request.url?.absoluteString, "https://present.example.org/api/login")
+        XCTAssertEqual(request.httpMethod, "POST")
+        let body = try XCTUnwrap(JSONSerialization.jsonObject(with: try XCTUnwrap(request.httpBody)) as? [String: String])
+        XCTAssertEqual(body, ["slot": "B", "password": "geheim"])
+        XCTAssertTrue(LiveSender.isLocal(URL(string: "http://127.0.0.1:8931")!))
+        XCTAssertTrue(LiveSender.isLocal(URL(string: "http://localhost:8931")!))
+        XCTAssertFalse(LiveSender.isLocal(URL(string: "http://present.localhost:8931")!))
+        XCTAssertFalse(LiveSender.isLocal(URL(string: "https://present.example.org")!))
+    }
+
+    /// Anmeldung als Presenter gegen einen echten Server, wie von einem anderen Mac aus. Vorher starten:
+    ///   SPLATTWIN_PW_B=geheim uv run splattwin serve 8941
+    /// und den Test mit SPLATTWIN_PRESENTER_TEST=1 laufen lassen. Sendet nichts auf die Buehne.
+    func testPresenterLoginThroughRunningServer() async throws {
+        guard ProcessInfo.processInfo.environment["SPLATTWIN_PRESENTER_TEST"] == "1" else {
+            throw XCTSkip("braucht einen Server mit bekanntem Passwort auf Port 8941, nur mit SPLATTWIN_PRESENTER_TEST=1")
+        }
+        let server = URL(string: "http://present.localhost:8941")!
+        func wait(_ sender: LiveSender, _ done: () -> Bool) async throws {
+            let end = Date().addingTimeInterval(6)
+            while !done() {
+                if Date() > end { return XCTFail("Zeit abgelaufen, Status: \(sender.statusText)") }
+                try await Task.sleep(nanoseconds: 20_000_000)
+            }
+        }
+        // Ohne Passwort weist der Server ab: die Adresse ist nicht dieser Rechner.
+        let anonymous = LiveSender(server: server)
+        anonymous.start(slot: .b)
+        try await wait(anonymous) { anonymous.statusText.hasPrefix("Server lehnt ab") }
+        anonymous.stop()
+        // Falsches Passwort: abgelehnt, kein weiterer Versuch.
+        let wrong = LiveSender(server: server)
+        wrong.password = "falsch"
+        wrong.start(slot: .b)
+        try await wait(wrong) { wrong.statusText.hasPrefix("Anmeldung abgelehnt") }
+        XCTAssertFalse(wrong.isConnected)
+        // Richtiges Passwort (auch nachtraeglich eingetragen): verbunden, der Server nennt den Platz.
+        wrong.password = "geheim"
+        try await wait(wrong) { wrong.isConnected && wrong.assignedSlot == .b }
+        wrong.stop()
+    }
+
     // MARK: gegen den laufenden Server
 
     private func serverRunning() async -> Bool {

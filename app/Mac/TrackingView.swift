@@ -98,13 +98,27 @@ private struct TrackingContent: View {
                 HStack {
                     TextField("Name auf der Bühne (leer = Platz \(tracking.slot.rawValue))", text: $tracking.name)
                         .textFieldStyle(.roundedBorder)
-                    Picker("Lauf", selection: $tracking.run) {
-                        Text("nur Roboter").tag("")
-                        ForEach(runChoices, id: \.self) { Text($0).tag($0) }
+                    if tracking.isRemote {
+                        // Die Läufe liegen auf dem anderen Rechner: Name des Ordners in data/runs dort.
+                        TextField("Lauf auf dem Server (leer = Roboter)", text: $tracking.run)
+                            .textFieldStyle(.roundedBorder).frame(width: 220)
+                    } else {
+                        Picker("Lauf", selection: $tracking.run) {
+                            Text("nur Roboter").tag("")
+                            ForEach(runChoices, id: \.self) { Text($0).tag($0) }
+                        }
+                        .frame(width: 220)
                     }
-                    .frame(width: 220)
                 }
-                Text("Chrome zeigt nur noch die Bühne (live.html). Erkennung und Tracking laufen in dieser App.")
+                HStack {
+                    TextField("Server (leer = dieser Rechner)", text: $tracking.server)
+                        .textFieldStyle(.roundedBorder)
+                    if tracking.isRemote {
+                        SecureField("Passwort für Platz \(tracking.slot.rawValue)", text: $tracking.password)
+                            .textFieldStyle(.roundedBorder).frame(width: 220)
+                    }
+                }
+                Text("Die Bühne läuft im Browser (live.html). Läuft der Server auf einem anderen Rechner: dessen Presenter-Adresse eintragen (beginnt mit «present.») und das Passwort des Platzes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(6)
