@@ -134,7 +134,8 @@ final class TrackingModel: ObservableObject {
     private var timer: Timer?
 
     // Von der App
-    var pausePose: (Bool) -> Void = { _ in }
+    /// Das Tracking wurde gestartet oder gestoppt.
+    var runningChanged: () -> Void = {}
     var ensureServer: () async -> Bool = { true }
     var baseline: () -> Double = { 0 }
     var projectDir: () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
@@ -281,7 +282,7 @@ final class TrackingModel: ObservableObject {
         guard landmarkerModel() != nil else { message = detectionNote; return }
         running = true
         for camera in [camA, camB].compactMap({ $0 }) { prepareCamera(camera) }
-        pausePose(true)
+        runningChanged()
         refreshRuns()
         session.reset()
         session.setBaseline(baseline())
@@ -304,7 +305,7 @@ final class TrackingModel: ObservableObject {
         sender.stop()
         session.reset()
         live.snapshot = LiveTrackingSnapshot()
-        pausePose(false)
+        runningChanged()
     }
 
     private func attachTaps() {

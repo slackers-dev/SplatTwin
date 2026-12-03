@@ -9,7 +9,6 @@ struct TrackingView: View {
     var body: some View {
         TrackingContent(tracking: model.tracking)
             .navigationTitle("Tracking")
-            .task { await model.checkServer() }
     }
 }
 

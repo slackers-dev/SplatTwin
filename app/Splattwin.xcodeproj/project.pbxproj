@@ -8,9 +8,11 @@
 
 /* Begin PBXBuildFile section */
 		14E57DC1313A7C9FF8224044 /* TrackingView.swift in Sources */ = {isa = PBXBuildFile; fileRef = FAD2D7A6DA08E73BAAAF9745 /* TrackingView.swift */; };
+		252E73B8E231F9F72B2B14AB /* LocalServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C7C3DBC452750C21A6C475E /* LocalServer.swift */; };
 		29AFC5756E46F29A922263B2 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = AADD14901915BE8BA31A8B9F /* Assets.xcassets */; };
 		44AB72D381AB228C9BEEB581 /* PhoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFAC9726B0776A9E84A5844 /* PhoneView.swift */; };
 		4E3F5EAA444FB8BBF4A9EF38 /* SplattwinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 79F9EE651AEB2655F74DAD7A /* SplattwinKit */; };
+		53CB7B62D11A310B9B53F2B8 /* AppModel+Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D3F1E10250818C81A01A4 /* AppModel+Library.swift */; };
 		5C5011F975AEC115D965FFE6 /* SplattwinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF108EC81C466479342F36E /* SplattwinApp.swift */; };
 		6930CF02F32517CD714BD69C /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5211350E554FBD316C969E7 /* CaptureView.swift */; };
 		70F8C25411293D86E3A256CF /* PhoneModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40BCE72AC54DFCD3142E15D /* PhoneModel.swift */; };
@@ -18,30 +20,38 @@
 		800FA487D3C45CF318A4DFE1 /* SplattwinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 36CB3A196F0D2B779E1CC827 /* SplattwinKit */; };
 		8110BE82F3BC4B464786C2F6 /* CamerasView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CCCE1A7B35863E94C044488 /* CamerasView.swift */; };
 		92756200756FADEB3A64D52A /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = 8751D52528FF8A9A654A5511 /* Assets.xcassets */; };
+		9C830DB1C835085F0CBEEE94 /* AppModel+Capture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00632F528D19C31C910081C3 /* AppModel+Capture.swift */; };
 		A5EB9726565E5136E321741A /* AppModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 47EAE6A387447BC19755825F /* AppModel.swift */; };
+		A5FC3736B3C383CEB34D9E92 /* AppModel+Cameras.swift in Sources */ = {isa = PBXBuildFile; fileRef = A9D40F66BB432B501A50A2FD /* AppModel+Cameras.swift */; };
 		A9CFF4FFD0B7A7EB6BB09FCE /* CapturePose.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04913A3949861A3C28CC5A08 /* CapturePose.swift */; };
+		B5F16CC96E8B5606C69E03B0 /* AppModel+Launch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 485E57828C3425AFFE9EC102 /* AppModel+Launch.swift */; };
 		C24469CEAB1E7CB005C354B5 /* TrackingModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 66B9EE077D0EC7F68C7F4578 /* TrackingModel.swift */; };
 /* End PBXBuildFile section */
 
 /* Begin PBXFileReference section */
+		00632F528D19C31C910081C3 /* AppModel+Capture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Capture.swift"; sourceTree = "<group>"; };
 		0376BE4668C6632FDD27225A /* SplattwinKamera.app */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.application; path = SplattwinKamera.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		04913A3949861A3C28CC5A08 /* CapturePose.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CapturePose.swift; sourceTree = "<group>"; };
 		2DF108EC81C466479342F36E /* SplattwinApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SplattwinApp.swift; sourceTree = "<group>"; };
 		2FFAC9726B0776A9E84A5844 /* PhoneView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneView.swift; sourceTree = "<group>"; };
+		3C7C3DBC452750C21A6C475E /* LocalServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalServer.swift; sourceTree = "<group>"; };
 		47EAE6A387447BC19755825F /* AppModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AppModel.swift; sourceTree = "<group>"; };
+		485E57828C3425AFFE9EC102 /* AppModel+Launch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Launch.swift"; sourceTree = "<group>"; };
 		5CCCE1A7B35863E94C044488 /* CamerasView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CamerasView.swift; sourceTree = "<group>"; };
 		66B9EE077D0EC7F68C7F4578 /* TrackingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingModel.swift; sourceTree = "<group>"; };
 		7E844312C7F5BBE74299C288 /* Splattwin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Splattwin.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8751D52528FF8A9A654A5511 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		A9D40F66BB432B501A50A2FD /* AppModel+Cameras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Cameras.swift"; sourceTree = "<group>"; };
 		AADD14901915BE8BA31A8B9F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B87DD6F81561DF256ACD4D43 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		BE1DEFC0E47B6DA0C6C9FBD9 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
 		C40BCE72AC54DFCD3142E15D /* PhoneModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PhoneModel.swift; sourceTree = "<group>"; };
 		C90C1EFE368D846AFF933AAA /* LibraryView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryView.swift; sourceTree = "<group>"; };
 		E1C59A6A08C472CC67F9306B /* Kit */ = {isa = PBXFileReference; lastKnownFileType = folder; name = Kit; path = Kit; sourceTree = SOURCE_ROOT; };
+		F00D3F1E10250818C81A01A4 /* AppModel+Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Library.swift"; sourceTree = "<group>"; };
 		F5211350E554FBD316C969E7 /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
 		FAD2D7A6DA08E73BAAAF9745 /* TrackingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingView.swift; sourceTree = "<group>"; };
-		"TEMP_65257A29-0F31-458D-BCB1-9E18440B9EC7" /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
+		"TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -77,12 +87,17 @@
 			isa = PBXGroup;
 			children = (
 				47EAE6A387447BC19755825F /* AppModel.swift */,
+				A9D40F66BB432B501A50A2FD /* AppModel+Cameras.swift */,
+				00632F528D19C31C910081C3 /* AppModel+Capture.swift */,
+				485E57828C3425AFFE9EC102 /* AppModel+Launch.swift */,
+				F00D3F1E10250818C81A01A4 /* AppModel+Library.swift */,
 				8751D52528FF8A9A654A5511 /* Assets.xcassets */,
 				5CCCE1A7B35863E94C044488 /* CamerasView.swift */,
 				04913A3949861A3C28CC5A08 /* CapturePose.swift */,
 				F5211350E554FBD316C969E7 /* CaptureView.swift */,
 				BE1DEFC0E47B6DA0C6C9FBD9 /* Info.plist */,
 				C90C1EFE368D846AFF933AAA /* LibraryView.swift */,
+				3C7C3DBC452750C21A6C475E /* LocalServer.swift */,
 				2DF108EC81C466479342F36E /* SplattwinApp.swift */,
 				66B9EE077D0EC7F68C7F4578 /* TrackingModel.swift */,
 				FAD2D7A6DA08E73BAAAF9745 /* TrackingView.swift */,
@@ -119,10 +134,10 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_E3AA6193-5C17-4856-A35D-0A33EE752321" /* app */ = {
+		"TEMP_73A7B584-035A-4832-8F00-209774E6BDCE" /* app */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_65257A29-0F31-458D-BCB1-9E18440B9EC7" /* Local.xcconfig */,
+				"TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -245,11 +260,16 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				A5FC3736B3C383CEB34D9E92 /* AppModel+Cameras.swift in Sources */,
+				9C830DB1C835085F0CBEEE94 /* AppModel+Capture.swift in Sources */,
+				B5F16CC96E8B5606C69E03B0 /* AppModel+Launch.swift in Sources */,
+				53CB7B62D11A310B9B53F2B8 /* AppModel+Library.swift in Sources */,
 				A5EB9726565E5136E321741A /* AppModel.swift in Sources */,
 				8110BE82F3BC4B464786C2F6 /* CamerasView.swift in Sources */,
 				A9CFF4FFD0B7A7EB6BB09FCE /* CapturePose.swift in Sources */,
 				6930CF02F32517CD714BD69C /* CaptureView.swift in Sources */,
 				7B5DF4138CD1D74A8CB7779B /* LibraryView.swift in Sources */,
+				252E73B8E231F9F72B2B14AB /* LocalServer.swift in Sources */,
 				5C5011F975AEC115D965FFE6 /* SplattwinApp.swift in Sources */,
 				C24469CEAB1E7CB005C354B5 /* TrackingModel.swift in Sources */,
 				14E57DC1313A7C9FF8224044 /* TrackingView.swift in Sources */,
@@ -261,7 +281,7 @@
 /* Begin XCBuildConfiguration section */
 		098EA5F2736977F06DF1B583 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_65257A29-0F31-458D-BCB1-9E18440B9EC7" /* Local.xcconfig */;
+			baseConfigurationReference = "TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -348,7 +368,7 @@
 		};
 		490DEEDE66F318509DC78C98 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_65257A29-0F31-458D-BCB1-9E18440B9EC7" /* Local.xcconfig */;
+			baseConfigurationReference = "TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
