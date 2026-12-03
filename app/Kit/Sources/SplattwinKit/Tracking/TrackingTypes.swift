@@ -1,8 +1,8 @@
 import Foundation
 
 // Gemeinsame Typen fuer das Live-Tracking in der App (Entscheidung 0012). Bewusst wie die Ausgabe von
-// MediaPipe im Browser-Prototyp (web/src/core/landmarks.ts, core/hands.ts, core/face.ts), damit die
-// portierte Logik aus web/src/core 1:1 uebernommen werden kann, egal welcher Detektor die Punkte liefert.
+// MediaPipe, damit die aus dem Browser-Prototyp portierte Logik (Git-Tag browser-prototyp) 1:1 gilt,
+// egal welcher Detektor die Punkte liefert.
 
 /** Ein Punkt wie bei MediaPipe. Bild: x, y in 0…1 (bezogen auf Breite, Hoehe), z relativ.
  *  Welt: Meter, Ursprung Mitte der Huefte, x rechts im Bild, y nach unten, z von der Kamera weg. */

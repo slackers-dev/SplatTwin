@@ -1,6 +1,6 @@
 import Foundation
 
-// Tracking pro Bild, Port der reinen Logik von web/src/tracking/tracker.ts (ohne Video und Erkennung):
+// Tracking pro Bild, Port der reinen Logik von tracker.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (ohne Video und Erkennung):
 // die App gibt die PoseFrames beider Kameras hinein (stepA, stepB), heraus kommt ein TrackFrame.
 //
 // Eine Kamera:   die Erkennung schaetzt die 3D-Pose, ein Kalman-Filter pro Gelenk glaettet.
@@ -22,7 +22,7 @@ public struct TrackSettings: Equatable, Sendable, Codable {
     /** adaptive Glaettung nach dem Filter, 0 = aus, 1 = sehr ruhig */
     public var smoothing: Double
 
-    /** Standardwerte wie die Regler auf tracking.html */
+    /** Standardwerte, uebernommen vom Browser-Prototyp */
     public init(sigmaA: Double = 8, sigmaZ: Double = 0.02, fingers: Bool = true, face: Bool = true, smoothing: Double = 0.5) {
         self.sigmaA = sigmaA
         self.sigmaZ = sigmaZ

@@ -1,7 +1,7 @@
 import Foundation
 
 // Zwei-Kamera-Geometrie (3DRecon 1-4): Kalibrierung der relativen Kamerapose
-// aus den Gelenkpunkten einer Person und Triangulation der Gelenke. Port von web/src/core/stereo.ts.
+// aus den Gelenkpunkten einer Person und Triangulation der Gelenke. Port von stereo.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
 // Konventionen
 // - Kamerakoordinaten: x nach rechts, y nach unten, z in Blickrichtung.

@@ -1,6 +1,6 @@
 import Foundation
 
-// Was ueber die beiden Kameras A und B bekannt ist, wie CameraSetup in web/src/tracking/cameras.ts:
+// Was ueber die beiden Kameras A und B bekannt ist:
 // Kameradaten (vom Geraet ueber die App oder aus der Schachbrett-Kalibrierung) oder, solange keine
 // da sind, der Oeffnungswinkel. Daraus entsteht das CameraModel, mit dem der Tracker rechnet.
 

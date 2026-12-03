@@ -109,7 +109,7 @@ def main() -> None:
     out = ROOT / "data" / "runs" / run
     out.mkdir(parents=True, exist_ok=True)
     shutil.copy(src, out / "splat.ply")
-    # skin.bin (alter Weg, von der Tracking-Seite vorgerechnet) passt nicht mehr zum neuen PLY
+    # skin.bin (alter Weg, im Browser vorgerechnet) passt nicht mehr zum neuen PLY
     (out / "skin.bin").unlink(missing_ok=True)
 
     _, props, table = read_ply(src)
@@ -144,7 +144,7 @@ def main() -> None:
     cv2.imwrite(str(out / "rig_render.jpg"), img)
 
     print(
-        f"Viewer: viewer.html?run={run}, Avatar: tracking.html?run={run} (Groesse {top - feet:.2f} m)"
+        f"Viewer: viewer.html?run={run}, Avatar: in der Mac-App unter Tracking waehlen (Groesse {top - feet:.2f} m)"
     )
 
 

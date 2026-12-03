@@ -1,7 +1,7 @@
 import Foundation
 
 // Von den Punkten der Koerpererkennung zur 3D-Messung, die der Filter bekommt.
-// Port von web/src/core/measure.ts.
+// Port von measure.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
 // Eine Kamera:   3D-Pose direkt aus MediaPipe, Position im Raum aus dem Lochkamera-Modell.
 // Zwei Kameras:  Gelenke, die beide sehen, werden trianguliert (gemessene Tiefe), die uebrigen
@@ -28,7 +28,7 @@ public struct CameraModel: Sendable {
     }
 
     /**
-     * Kalibrierte Kamera wie CameraSetup.normalize in web/src/tracking/cameras.ts:
+     * Kalibrierte Kamera:
      * fx, fy, cx, cy bezogen auf Bildbreite bzw. -hoehe (0..1), dist = OpenCV k1, k2, p1, p2, k3.
      * Brennweite in Bildhoehen = fy.
      */

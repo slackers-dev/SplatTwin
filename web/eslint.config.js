@@ -1,5 +1,5 @@
 // Lint fuer den Web-Teil. Die Regeln zu Importen setzen die Abhaengigkeiten aus
-// docs/architektur.md durch: core ist reine Mathematik, tracking und avatar kennen sich nicht,
+// docs/architektur.md durch: core ist reine Mathematik, live kennt den Avatar nicht,
 // nur die Seiten (pages) stecken alles zusammen.
 import js from '@eslint/js';
 import { defineConfig } from 'eslint/config';
@@ -29,23 +29,16 @@ export default defineConfig(
   {
     files: ['src/core/**/*.ts', 'src/contracts/**/*.ts'],
     rules: restrict(
-      [['three', 'three/*', '@mediapipe/*', '@sparkjsdev/*'], 'core ist reine Mathematik ohne Bibliotheken.'],
-      [['**/tracking/**', '**/avatar/**', '**/capture/**', '**/live/**', '**/slides/**', '**/ui/**', '**/pages/**'], 'core haengt von nichts ausser contracts ab.'],
-    ),
-  },
-  {
-    files: ['src/tracking/**/*.ts'],
-    rules: restrict(
-      [['three', 'three/*', '@sparkjsdev/*', '**/avatar/**'], 'tracking kennt den Avatar nicht (Punkte als Vec3).'],
-      PAGES,
+      [['three', 'three/*', '@sparkjsdev/*'], 'core ist reine Mathematik ohne Bibliotheken.'],
+      [['**/avatar/**', '**/live/**', '**/slides/**', '**/ui/**', '**/pages/**'], 'core haengt von nichts ausser contracts ab.'],
     ),
   },
   {
     files: ['src/avatar/**/*.ts'],
-    rules: restrict([['@mediapipe/*', '**/tracking/**', '**/capture/**'], 'avatar kennt das Tracking nicht.'], PAGES),
+    rules: restrict(PAGES),
   },
   {
-    files: ['src/capture/**/*.ts', 'src/live/**/*.ts', 'src/slides/**/*.ts', 'src/ui/**/*.ts'],
+    files: ['src/live/**/*.ts', 'src/slides/**/*.ts', 'src/ui/**/*.ts'],
     rules: restrict([['three', 'three/*', '@sparkjsdev/*', '**/avatar/**'], 'Ohne three.js: das ist Sache von avatar.'], PAGES),
   },
 );

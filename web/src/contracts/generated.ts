@@ -1,7 +1,7 @@
 // Erzeugt aus contracts/*.schema.json mit `npm run gen:contracts`. Nicht von Hand aendern.
 
 /**
- * Metadatei einer Aufnahme: data/captures/<name>.json. Schreiben: capture.html und die Mac-App. Lesen: splattwin process. Alle Zeiten in Sekunden im Video der Kamera a.
+ * Metadatei einer Aufnahme: data/captures/<name>.json. Schreiben: die Mac-App. Lesen: splattwin process. Alle Zeiten in Sekunden im Video der Kamera a.
  */
 export interface Capture {
   name: string;
@@ -31,7 +31,7 @@ export interface Capture {
   };
   notes: string[];
   /**
-   * Format des Browser-Rekorders (nur capture.html).
+   * Format des Browser-Rekorders (nur alte Aufnahmen aus dem Browser-Prototyp).
    */
   mime?: string;
   /**

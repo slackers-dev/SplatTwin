@@ -17,7 +17,7 @@ struct LibraryView: View {
                         if item.hasSplat { Image(systemName: "cube.fill").foregroundStyle(.green).help("Splat vorhanden") }
                         if model.pipelineRunning, model.pipelineName == item.name { ProgressView().controlSize(.small) }
                     }
-                    Text(item.date.formatted(date: .abbreviated, time: .shortened) + (item.fromApp ? "" : " · aus dem Browser"))
+                    Text(item.date.formatted(date: .abbreviated, time: .shortened) + (item.fromApp ? "" : " · ohne Kameradaten"))
                         .font(.caption).foregroundStyle(.secondary)
                 }
                 .tag(item.name)
@@ -62,7 +62,12 @@ private struct CaptureDetail: View {
                         .disabled(model.pipelineRunning)
                 }
                 Button("Splat ansehen") { model.openPage("viewer.html?run=\(entry.name)") }.disabled(!entry.hasSplat)
-                Button("Avatar testen") { model.openPage("tracking.html?run=\(entry.name)") }.disabled(!entry.hasSplat)
+                Button("Als Avatar verwenden") {
+                    model.tracking.run = entry.name
+                    model.section = .tracking
+                }
+                .disabled(!entry.hasSplat)
+                .help("Wählt diesen Lauf im Tracking: Dort die Kameras starten und die Bühne öffnen.")
                 Menu {
                     Button("Exportieren …") { model.export(entry.name) }
                     Button("Im Finder zeigen") { model.reveal(entry.name) }
@@ -73,7 +78,7 @@ private struct CaptureDetail: View {
             }
             if let report = model.reports[entry.name] { ReportView(report: report) }
             if let meta = entry.meta { facts(meta) } else {
-                Text("Aufnahme aus capture.html: nur die Zeiten sind bekannt, keine Kameradaten.").foregroundStyle(.secondary)
+                Text("Alte Aufnahme aus dem Browser-Prototyp: nur die Zeiten sind bekannt, keine Kameradaten.").foregroundStyle(.secondary)
             }
             if isCurrent {
                 LogView(text: model.pipelineLog)

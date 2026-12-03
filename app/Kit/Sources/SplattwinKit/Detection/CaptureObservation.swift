@@ -2,7 +2,7 @@ import Foundation
 import simd
 
 // Was die gefuehrte Aufnahme aus einem erkannten Bild braucht (M-5): ist jemand da, steht die Person gut
-// im Bild, wohin schaut sie. Die Pruefungen sind dieselben wie frueher in pose.html und capture.html
+// im Bild, wohin schaut sie. Die Pruefungen sind dieselben wie frueher im Browser-Prototyp
 // (Entscheidung 0016), gerechnet aus dem PoseFrame der nativen Erkennung.
 
 extension PoseObservation {

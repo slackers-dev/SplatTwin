@@ -33,24 +33,21 @@ enum Pane: String, CaseIterable, Identifiable {
 
 struct ContentView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var section: Pane? = .cameras
 
     var body: some View {
         NavigationSplitView {
-            List(Pane.allCases, selection: $section) { item in
+            List(Pane.allCases, selection: Binding(get: { model.section }, set: { model.section = $0 ?? .cameras })) { item in
                 Label(item.rawValue, systemImage: item.icon).tag(item)
             }
             .navigationSplitViewColumnWidth(min: 150, ideal: 170, max: 220)
         } detail: {
-            switch section ?? .cameras {
+            switch model.section {
             case .cameras: CamerasView()
             case .capture: CaptureView()
             case .library: LibraryView()
             case .tracking: TrackingView()
             }
         }
-        // Die Koerpererkennung der Aufnahme rechnet nur, solange diese Seite zu sehen ist.
-        .onChange(of: section, initial: true) { _, pane in model.captureVisible = pane == .capture }
         .alert("Hinweis", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") { model.message = nil }
         } message: {

@@ -1,7 +1,7 @@
 import Foundation
 
 // Kalman-Filter mit Constant-Velocity-Modell fuer einen 3D-Punkt (SW09 Tracking),
-// Port von web/src/core/kalman.ts.
+// Port von kalman.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
 // Zustand pro Achse:  x = [Position, Geschwindigkeit]
 // Systemmodell:       F = [[1, dt], [0, 1]], Prozessrauschen aus zufaelliger Beschleunigung (sigmaA)

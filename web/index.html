@@ -15,17 +15,17 @@
   a.card { display: block; margin: 10px 0; padding: 14px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; color: var(--text); text-decoration: none; }
   a.card:hover { border-color: var(--accent); }
   a.card span { display: block; color: var(--dim); font-size: 13px; }
+  p.note { margin-top: 24px; font-size: 13px; }
 </style>
 </head>
 <body>
 <main>
   <h1><img src="/logo.svg" alt="">Splattwin</h1>
   <p>Eine Person als Gaussian Splat aufnehmen und live per Kamera-Tracking bewegen.</p>
-  <a class="card" href="/tracking.html">Live-Avatar<span>Webcam oder Video: Körper- und Handtracking, Kalman-Filter, Stereo mit zwei Kameras</span></a>
-  <a class="card" href="/capture.html">Aufnahme<span>Geführte Aufnahme für den Splat: leerer Raum, Pose, Drehung, Gesichtsscan</span></a>
   <a class="card" href="/viewer.html">Splat ansehen<span>Ergebnis der Pipeline, mit ?run=&lt;lauf&gt;</span></a>
   <a class="card" href="/live.html">Bühne<span>Live-Präsentation: zwei Presenter als Splat und die Folien in einem 3D-Raum, für alle Zuschauer</span></a>
   <a class="card" href="/control.html">Regie<span>Folien als PDF hochladen und umschalten, sehen, wer live ist</span></a>
+  <p class="note">Aufnahme und Live-Tracking laufen in der Mac-App (<code>app/</code>): Sie sendet die Bewegung an die Bühne.</p>
 </main>
 </body>
 </html>

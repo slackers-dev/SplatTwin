@@ -1,6 +1,6 @@
 """Einstieg fuer alles auf der Kommandozeile: `uv run splattwin <befehl>`.
 
-serve       lokaler Server fuer die Seiten (Tracking, Aufnahme, Viewer, Buehne)
+serve       lokaler Server fuer die Seiten (Buehne, Regie, Viewer) und das Live-Tracking der Mac-App
 process     eine Aufnahme ganz durchrechnen (Splat, Kopf, Gelenke)
 splat       Video -> Splat (einzelner Schritt)
 merge-head  Kopf-Splat auf Koerper-Splat setzen (einzelner Schritt)

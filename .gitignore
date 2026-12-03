@@ -40,8 +40,6 @@ web/.tsbuild/
 *.tif
 *.tiff
 *.exr
-# Ausnahme: Kalibrier-Schachbrett wird von der Tracking-Seite gebraucht
-!/web/public/schachbrett.png
 # Ausnahme: App-Icons der Mac- und iPhone-App
 !/app/*/Assets.xcassets/**/*.png
 

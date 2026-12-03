@@ -4,8 +4,9 @@ Start:  uv run splattwin serve [port] [--lan] [--public]
 API-Doku im Browser: http://127.0.0.1:8931/api/docs
 
 Mit --lan ist der Server im lokalen Netz erreichbar. Wer darf was, steht in server/access.py:
-dieser Rechner alles, Presenter nach dem Login ueber present.<Adresse> tracken und Folien umschalten,
-alle anderen nur zuschauen (Buehne). --public: hinter einem Tunnel mit HTTPS (Cookie nur ueber HTTPS).
+dieser Rechner alles, Presenter nach dem Login ueber present.<Adresse> senden (Mac-App) und Folien
+umschalten (Regie), alle anderen nur zuschauen (Buehne). --public: hinter einem Tunnel mit HTTPS (Cookie nur
+ueber HTTPS).
 
 Dateien:  /runs/<lauf>/...  aus data/runs,  /stage/slides.pdf  aus data/stage,  alles andere aus
 web/dist (npm run build in web/).
@@ -22,7 +23,7 @@ from pathlib import Path
 from typing import Literal
 
 import cv2
-from fastapi import FastAPI, Query, Request, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, Request, WebSocket, WebSocketDisconnect
 from fastapi.concurrency import run_in_threadpool
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import HTMLResponse, JSONResponse, RedirectResponse
@@ -33,7 +34,7 @@ from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
 from splattwin.contracts import ContractError
 from splattwin.paths import RUNS, STAGE, WEB_DIST
-from splattwin.server import access, calibration, captures
+from splattwin.server import access, calibration
 from splattwin.server.network import lan_addresses
 from splattwin.server.stage import SLOTS, Stage, frame_ok, save_skin, skin_current
 
@@ -44,8 +45,6 @@ REMOTE_ALLOWED = re.compile(
     r"/(live\.html|logo\.svg|favicon\.ico|assets/[\w.-]+\.(js|css|wasm|mjs)|models/[\w.-]+\.glb"
     r"|runs/[\w-]+/(splat\.ply|splat\.json|rig\.json|skin\.bin|smplx\.json|smplx_skin\.bin)|stage/slides\.pdf|ws/stage|api/info)?"
 )
-# Was eingeloggte Presenter nicht duerfen (Aufnahmen speichern bleibt bei diesem Rechner).
-PRESENTER_BLOCKED = re.compile(r"/api/capture")
 # Nur auf der Presenter-Adresse, auch ohne Login.
 LOGIN_PATHS = ("/login.html", "/api/login", "/api/logout")
 
@@ -94,7 +93,7 @@ class Guard:
         if presenter == "local":
             allowed = True
         elif presenter:
-            allowed = not PRESENTER_BLOCKED.match(path)
+            allowed = True
         else:
             allowed = (method in ("GET", "HEAD") and bool(REMOTE_ALLOWED.fullmatch(path))) or (
                 access.is_presenter_host(headers) and path in LOGIN_PATHS
@@ -109,7 +108,7 @@ class Guard:
 
         if path == "/" and presenter != "local":
             if access.is_presenter_host(headers):
-                target = "/tracking.html" if presenter else "/login.html"
+                target = "/control.html" if presenter else "/login.html"
             else:
                 target = "/live.html"  # Zuschauer landen direkt auf der Buehne
             await RedirectResponse(target, status_code=302)(scope, receive, send)
@@ -238,7 +237,7 @@ def create_app(
 
     @app.websocket("/ws/send")
     async def stage_sender(ws: WebSocket, slot: str = "A") -> None:
-        """Tracking-Seite: Bilder binaer (web/src/live/protocol.ts), Name und Lauf als Text
+        """Tracking der Mac-App: Bilder binaer (web/src/live/protocol.ts), Name und Lauf als Text
         (contracts/stage-meta). Eingeloggte senden immer auf ihrem Platz, nur dieser Rechner waehlt."""
         who = presenter(ws)
         seat = who if who in SLOTS else slot
@@ -296,24 +295,6 @@ def create_app(
     @app.post("/api/calibrate", summary="Kameradaten aus den gesammelten Bildern (contracts/intrinsics)")
     async def calibrate(cam: Literal["A", "B"] = "A") -> dict:
         return await run_in_threadpool(calibration.calibrate, cam)
-
-    # ------------------------------------------------------------------ Aufnahmen
-    @app.post("/api/capture", summary="Aufnahme speichern: Video (wird nach MP4 umgewandelt) oder Metadatei")
-    async def capture(
-        request: Request,
-        name: str = "",
-        cam: str = "",
-        kind: str = "webm",
-        rot: str = Query("0", description="Grad, um die das Video aufgerichtet wird: 0, 90, 270"),
-    ) -> dict:
-        captures.check(name, cam, kind)
-        if kind == "json":
-            return captures.save_meta(name, await request.body())
-        raw = captures.raw_path(name, cam, kind)
-        with open(raw, "wb") as out:
-            async for chunk in request.stream():
-                out.write(chunk)
-        return await run_in_threadpool(captures.convert, name, cam, raw, rot)
 
     @app.api_route("/api/{rest:path}", methods=["GET", "POST", "PUT", "DELETE"], include_in_schema=False)
     async def unknown(rest: str) -> JSONResponse:

@@ -4,7 +4,7 @@ import './style.css';
 import type { StageSlides } from '../../contracts';
 import { SLOTS } from '../../live/protocol';
 import { connectStage } from '../../live/receiver';
-import { fetchLiveInfo } from '../../live/sender';
+import { fetchLiveInfo } from '../../live/info';
 import { drawPlaceholder, loadSlides, renderSlide } from '../../slides/slides';
 import { byId } from '../../ui/dom';
 

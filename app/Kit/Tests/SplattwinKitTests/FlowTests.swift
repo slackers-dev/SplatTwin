@@ -263,7 +263,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(((json["saved"] as? [String: Any])?["a"] as? [String: Any])?["saved"] as? String, "scan_a.mov")
         XCTAssertEqual(json["height"] as? Double, 1.82)
 
-        // Eine Aufnahme aus capture.html (ohne App-Teil) erscheint trotzdem in der Liste.
+        // Eine alte Aufnahme aus dem Browser-Prototyp (ohne App-Teil) erscheint trotzdem in der Liste.
         try Data(#"{"name":"alt","marks":{"turnStart":1},"offset":0,"saved":{"a":{"saved":"alt_a.mp4"}},"notes":[]}"#.utf8)
             .write(to: store.metaURL("alt"))
         try Data("{}".utf8).write(to: store.captures.appendingPathComponent("scan_a.frames.json"))

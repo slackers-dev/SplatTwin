@@ -6,7 +6,7 @@ import { defineConfig } from 'vite';
 // diese Pfade dorthin weiter, damit Seiten und Server wie ein einziger Server wirken.
 const API = 'http://127.0.0.1:8931';
 
-const pages = ['index', 'tracking', 'capture', 'viewer', 'live', 'control', 'login'];
+const pages = ['index', 'viewer', 'live', 'control', 'login'];
 
 export default defineConfig({
   server: {

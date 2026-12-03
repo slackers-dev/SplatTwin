@@ -1,7 +1,7 @@
 // Buehne (Zuschauerseite): zwei Presenter und die Folien in einem 3D-Raum, live fuer alle.
 //
 // Keine Kamera, keine Erkennung: Die Seite empfaengt ueber /ws/stage den Folienstand, Name und Lauf
-// je Platz und die Bilder der Tracking-Seiten (src/live). Die Presenter stehen als Splat oder Roboter
+// je Platz und die Bilder der Presenter aus der Mac-App (src/live). Die Presenter stehen als Splat oder Roboter
 // auf der Buehne (avatar/presenter), die Folien haengen als Leinwand an der Rueckwand (slides).
 // Laeuft auch auf Handy oder Tablet; ?q=hoch oder ?q=niedrig erzwingt eine Qualitaetsstufe,
 // ?splat=0 zeigt nur die Roboter.
@@ -10,14 +10,13 @@ import { Presenter } from '../../avatar/presenter';
 import { loadRobotTemplate } from '../../avatar/robot';
 import { createRoom, seatPosition, type ViewName } from '../../avatar/room';
 import type { StageSlides } from '../../contracts';
+import { fetchLiveInfo } from '../../live/info';
 import type { Slot } from '../../live/protocol';
 import { connectStage } from '../../live/receiver';
 import { drawPlaceholder, loadSlides, renderSlide } from '../../slides/slides';
 import { byId, params } from '../../ui/dom';
 
 const query = params();
-// ?embed: als Vorschau in der Tracking-Seite, deren Bedienfeld links liegt.
-if (query.has('embed')) document.body.classList.add('embed');
 const weakDevice = matchMedia('(pointer: coarse)').matches || (navigator.hardwareConcurrency || 8) <= 4;
 const quality = query.get('q');
 
@@ -104,8 +103,10 @@ room.renderer.setAnimationLoop((now: number) => room.frame(now)); // Raum schon 
 
 try {
   const template = await loadRobotTemplate();
+  // Presenter und dieser Rechner speichern den vorgerechneten Splat (skin.bin) fuer alle Zuschauer.
+  const mayUpload = fetchLiveInfo().then((info) => info.presenter, () => false);
   for (const slot of ['A', 'B'] as const) {
-    const p = new Presenter(slot, room.scene, room.renderer, template);
+    const p = new Presenter(slot, room.scene, room.renderer, template, mayUpload);
     p.setSplatOn(splatOn);
     presenters[slot] = p;
   }
@@ -133,7 +134,7 @@ room.renderer.setAnimationLoop((now: number) => {
     p.update(now);
     const chip = byId('chip' + p.slot);
     chip.classList.toggle('on', p.online);
-    // Bilder pro Sekunde je Presenter: zeigt sofort, wenn eine Tracking-Seite bremst.
+    // Bilder pro Sekunde je Presenter: zeigt sofort, wenn ein Tracking bremst.
     chip.textContent = `${p.slot} · ${p.name || (p.online ? 'live' : 'frei')}` + (p.online ? ` · ${p.rate} B/s` : '');
   }
   const live = list.filter((p) => p.online).length;

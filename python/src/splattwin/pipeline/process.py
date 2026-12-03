@@ -1,4 +1,4 @@
-"""Rechnet eine Aufnahme (capture.json von capture.html oder der Mac-App) vollstaendig durch.
+"""Rechnet eine Aufnahme (capture.json der Mac-App) vollstaendig durch.
 
 Liest die Zeiten aus data/captures/<name>.json und startet nacheinander:
   1. Koerper-Splat aus der Drehung (nur Kamera A, das Handy)
@@ -33,7 +33,7 @@ def capture_path(name_or_path: str) -> Path:
 
 
 def links(run: str) -> str:
-    return f"\nAnsehen: {VIEW}/viewer.html?run={run}\nAvatar:  {VIEW}/tracking.html?run={run}"
+    return f"\nAnsehen: {VIEW}/viewer.html?run={run}\nAvatar:  in der Mac-App unter «Tracking» den Lauf «{run}» waehlen"
 
 
 def run(name_or_path: str) -> None:

@@ -59,8 +59,10 @@ final class AppModel: ObservableObject {
     @Published var poses: [String: PoseObservation] = [:]
     @Published var poseReady = false
     @Published var poseError: String?
+    /// Gezeigte Seite der App.
+    @Published var section: Pane = .cameras { didSet { if (section == .capture) != (oldValue == .capture) { syncPose() } } }
     /// Ist die Seite «Aufnahme» zu sehen? Nur dann (und waehrend einer Aufnahme) rechnet die Koerpererkennung.
-    @Published var captureVisible = false { didSet { syncPose() } }
+    private var captureVisible: Bool { section == .capture }
     @Published var mainCameraID: String? { didSet { defaults.set(mainCameraID, forKey: "mainCamera") } }
     @Published var excluded: Set<String> = []
     @Published var setups: [Setup] = [] { didSet { save(setups, "setups") } }

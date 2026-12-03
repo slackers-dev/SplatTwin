@@ -10,7 +10,7 @@ Wahrheit:**
 
 | Schema | Wo | Schreibt | Liest |
 |---|---|---|---|
-| `capture.schema.json` | `data/captures/<name>.json` | `capture.html`, Mac-App | `splattwin process` |
+| `capture.schema.json` | `data/captures/<name>.json` | Mac-App | `splattwin process` |
 | `run-splat.schema.json` | `data/runs/<lauf>/splat.json` | Pipeline (Ausrichtung) | Viewer, Avatar, Rig |
 | `run-rig.schema.json` | `data/runs/<lauf>/rig.json` | Pipeline (Rig) | Splat-Avatar |
 | `run-smplx.schema.json` | `data/runs/<lauf>/smplx.json` (+ `smplx_skin.bin`) | `scripts/pod-do/lhm_zum_viewer.py` | Splat-Avatar |

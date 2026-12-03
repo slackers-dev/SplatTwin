@@ -55,7 +55,7 @@ describe('Ueberblendung zwischen Live-Bildern', () => {
     b.receive(frame(5000, 1), 0);
     b.receive(frame(5050, 2), 50);
     expect(b.sample(2000)!.pos[0]).toBe(2);
-    b.receive(frame(10, 7), 2100); // neue Tracking-Seite, Zeit von vorn
+    b.receive(frame(10, 7), 2100); // Sender neu gestartet, Zeit von vorn
     expect(b.sample(2100)!.pos[0]).toBe(7);
   });
 

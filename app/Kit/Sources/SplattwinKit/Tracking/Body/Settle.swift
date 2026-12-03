@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/settle.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von settle.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Bezugspunkt erst festlegen, wenn die Messung ruhig ist.
 //
 // Die ersten Bilder einer Person, die ins Bild laeuft, sind oft nur halb erkannt und liegen weit daneben

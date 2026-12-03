@@ -1,6 +1,6 @@
 import Foundation
 
-// Vektoren und 3x3-Matrizen, Port von web/src/core/vec.ts.
+// Vektoren und 3x3-Matrizen, Port von vec.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 // Vec3 ist SIMD3<Double> (Addition, Subtraktion und Skalierung elementweise wie im Original).
 // Skalarprodukt, Laenge und Matrixprodukte sind ausgeschrieben, damit die Rechenreihenfolge
 // genau der von vec.ts entspricht und gleiche Eingaben gleiche Zahlen ergeben.

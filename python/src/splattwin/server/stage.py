@@ -1,12 +1,12 @@
 """Buehne: bis zu zwei Presenter (Platz A und B) und die Folien, live fuer alle Zuschauer.
 
-Die Tracking-Seite schickt ueber einen WebSocket (/ws/send) pro Bild die Gelenkpunkte im Binaerformat
+Das Tracking (Mac-App) schickt ueber einen WebSocket (/ws/send) pro Bild die Gelenkpunkte im Binaerformat
 aus web/src/live/protocol.ts und bei Aenderung Name und Splat-Lauf (contracts/stage-meta). Bühne und
 Regie empfangen ueber /ws/stage alles: Folienstand (contracts/stage-slides), Platz-Infos und die Bilder
 mit einem Byte fuer den Platz davor. Der Server liest die Bilder nicht, er prueft nur die Laenge.
 
 Pro Kanal zaehlt nur der neueste Stand: ein langsamer Zuschauer bekommt weniger Bilder statt einer
-wachsenden Verzoegerung (wie server/live.py). Folien und Platz-Infos ueberleben einen Neustart
+wachsenden Verzoegerung. Folien und Platz-Infos ueberleben einen Neustart
 (data/stage/), damit die Buehne die Splats schon beim Oeffnen laden kann.
 """
 

@@ -5,8 +5,8 @@ import ImageIO
 import Vision
 
 // Native Erkennung mit Apple Vision (Entscheidung 0012). Liefert Koerper, Haende und Kopf im Format von
-// MediaPipe (siehe TrackingTypes.swift und web/src/core/landmarks.ts), damit die portierte Logik aus
-// web/src/core nicht wissen muss, welcher Detektor die Punkte liefert.
+// MediaPipe (siehe TrackingTypes.swift), damit das Tracking nicht wissen muss, welcher Detektor die
+// Punkte liefert.
 //
 // Ablauf pro Bild: JPEG dekodieren, dann 2D-Koerper, Haende und Gesichtsrahmen in EINEM
 // VNImageRequestHandler, auf einer eigenen seriellen Warteschlange pro Instanz. Danach die Lippen nur

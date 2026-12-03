@@ -30,7 +30,7 @@ Ergebnis: `data/lhm/<name>/avatar.ply` (T-Pose, SMPL-X). Die aufbereiteten Fotos
 `data/lhm/<name>/fotos/`. Fotos als JPG, PNG oder HEIC, höchstens 16. Danach kopiert
 `lhm_zum_viewer.py` den Avatar nach `data/runs/lhm-<name>/`, stellt ihn auf den Boden und schreibt das
 SMPL-X-Skelett mit den Gewichten von LHM++ (`smplx.json`, `smplx_skin.bin`; auf dem Pod mitgeschrieben von
-`lhm_export.py`). Ansehen mit `viewer.html?run=lhm-<name>`, bewegen mit `tracking.html?run=lhm-<name>`.
+`lhm_export.py`). Ansehen mit `viewer.html?run=lhm-<name>`, bewegen in der Mac-App unter «Tracking» (Lauf `lhm-<name>` wählen).
 Für den alten Weg über das Roboter-Skelett entsteht zusätzlich `rig.json` (Gelenke aus einem Render von
 vorne mit MediaPipe, Kontrolle in `rig_render.jpg`).
 

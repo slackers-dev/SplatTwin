@@ -1,6 +1,6 @@
 import Foundation
 
-// Kleine dichte Gleichungssysteme (Gauss mit Pivotsuche), Port von web/src/core/linalg.ts.
+// Kleine dichte Gleichungssysteme (Gauss mit Pivotsuche), Port von linalg.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 // Fuer EKF und Stereo-Kalibrierung, die Matrizen haben hoechstens 6 Zeilen.
 
 public enum LinAlg {
