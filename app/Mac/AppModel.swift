@@ -47,19 +47,20 @@ enum RunState: Equatable {
 @MainActor
 final class AppModel: ObservableObject {
     let hub = Hub()
-    let bridge = WebBridge()
-    private(set) var pose: PoseWorker?
+    private let pose = CapturePose()
     /// Live-Tracking in der App (Entscheidung 0012)
     let tracking: TrackingModel
 
     // Projekt
-    @Published var projectDir: URL { didSet { defaults.set(projectDir.path, forKey: "projectDir"); refreshCaptures() } }
+    @Published var projectDir: URL { didSet { defaults.set(projectDir.path, forKey: "projectDir"); refreshCaptures(); syncPose() } }
     var store: CaptureStore { CaptureStore(project: projectDir) }
 
     // Kameras
     @Published var poses: [String: PoseObservation] = [:]
     @Published var poseReady = false
     @Published var poseError: String?
+    /// Ist die Seite «Aufnahme» zu sehen? Nur dann (und waehrend einer Aufnahme) rechnet die Koerpererkennung.
+    @Published var captureVisible = false { didSet { syncPose() } }
     @Published var mainCameraID: String? { didSet { defaults.set(mainCameraID, forKey: "mainCamera") } }
     @Published var excluded: Set<String> = []
     @Published var setups: [Setup] = [] { didSet { save(setups, "setups") } }
@@ -72,7 +73,7 @@ final class AppModel: ObservableObject {
     @Published var mode = CaptureMode.body
     /// Im Modus Gesicht: die Koerper-Aufnahme, auf die der Kopf gesetzt wird.
     @Published var faceBody = ""
-    @Published var run = RunState.idle
+    @Published var run = RunState.idle { didSet { if run.isActive != oldValue.isActive { syncPose() } } }
     @Published var phaseTitle = "Bereit"
     @Published var phaseProgress = 0.0
     @Published var phaseGood = false
@@ -92,8 +93,6 @@ final class AppModel: ObservableObject {
     @Published var reports: [String: QualityReport] = [:]
 
     // Tracking
-    @Published var bridgeClients = 0
-    @Published var bridgeError: String?
     @Published var baseline: Double { didSet { defaults.set(baseline, forKey: "baseline") } }
     @Published var serverRunning = false
 
@@ -101,7 +100,11 @@ final class AppModel: ObservableObject {
     private let runner = PipelineRunner()
     private let speaker = AVSpeechSynthesizer()
     private var localNodes: [String: CameraNode] = [:]
-    private var taps: [String: UUID] = [:]
+    private var known: Set<String> = []
+    /// Erkennung immer rechnen (Start mit --auto oder --pose-log, ohne dass die Seite «Aufnahme» offen ist).
+    private var poseAlways = false
+    /// Keine Ansagen am Mac (Start mit --stumm, fuer Tests).
+    private var muted = false
     private var bag: Set<AnyCancellable> = []
     private var lastConfigs: [String: CameraConfig] = [:]
     private var engine: FlowEngine?
@@ -134,19 +137,10 @@ final class AppModel: ObservableObject {
         hub.$cameras.sink { [weak self] in self?.attach($0) }.store(in: &bag)
         hub.startBrowsing()
 
-        bridge.onClients = { [weak self] count in Task { @MainActor in self?.bridgeClients = count } }
-        do { try bridge.start() } catch { bridgeError = error.localizedDescription }
-
-        let pose = PoseWorker(port: bridge.port)
-        pose.onState = { [weak self] ready, error in
-            self?.poseReady = ready || (self?.poseReady ?? false) && error == nil
-            self?.poseError = error
-        }
         pose.onObservation = { [weak self] id, observation in self?.poses[id] = observation }
-        self.pose = pose
 
-        // Waehrend des Live-Trackings rechnet die eigene Koerpererkennung nicht mit (nur fuer die Aufnahme noetig).
-        tracking.pausePose = { [weak self] on in self?.pose?.setPaused(on) }
+        // Waehrend des Live-Trackings rechnet die Koerpererkennung der Aufnahme nicht mit.
+        tracking.pausePose = { [weak self] _ in self?.syncPose() }
         tracking.ensureServer = { [weak self] in await self?.ensureServer() ?? false }
         tracking.baseline = { [weak self] in self?.baseline ?? 0 }
         tracking.projectDir = { [weak self] in self?.projectDir ?? FileManager.default.homeDirectoryForCurrentUser }
@@ -186,21 +180,33 @@ final class AppModel: ObservableObject {
     func isLocal(_ camera: RemoteCamera) -> Bool { localNodes[camera.id] != nil }
 
     private func attach(_ cameras: [RemoteCamera]) {
-        for camera in cameras where taps[camera.id] == nil {
-            let id = camera.id, bridge = bridge
-            taps[id] = camera.frames.add { header, jpeg, hubTime in
-                bridge.push(id: id, header: header, jpeg: jpeg, hubTime: hubTime)
-            }
+        for camera in cameras where !known.contains(camera.id) {
+            known.insert(camera.id)
             // Einstellungen vom letzten Mal wiederverwenden (M-20).
-            if let config = lastConfigs[id] {
+            if let config = lastConfigs[camera.id] {
                 camera.config = config
                 camera.apply()
             }
         }
-        for id in taps.keys where !cameras.contains(where: { $0.id == id }) {
-            taps[id] = nil
+        for id in known where !cameras.contains(where: { $0.id == id }) {
+            known.remove(id)
             poses[id] = nil
         }
+        syncPose(cameras)
+    }
+
+    /// Koerpererkennung der Aufnahme an- oder abhaengen: sie rechnet nur, solange die Seite «Aufnahme» zu
+    /// sehen ist oder eine Aufnahme laeuft, und nie neben dem Live-Tracking.
+    private func syncPose(_ list: [RemoteCamera]? = nil) {
+        let wanted = (captureVisible || run.isActive || poseAlways) && !tracking.running
+        let url = projectDir.appendingPathComponent(MediaPipeLandmarker.defaultModelPath)
+        let exists = FileManager.default.fileExists(atPath: url.path)
+        pose.watch(wanted && exists ? (list ?? cameras) : [], model: exists ? url : nil)
+        if !wanted, !poses.isEmpty { poses = [:] }
+        let error = exists ? pose.error
+            : "Modell der Körpererkennung fehlt (\(MediaPipeLandmarker.defaultModelPath)): siehe scripts/mediapipe-coreml/README.md"
+        if poseError != error { poseError = error }
+        if poseReady != (error == nil) { poseReady = error == nil }
     }
 
     private func lens(of camera: RemoteCamera) -> LensInfo? {
@@ -471,16 +477,11 @@ final class AppModel: ObservableObject {
     }
 
     private func tick() {
-        let infos = cameras.filter(\.isConnected).map { camera -> WebBridge.CameraInfo in
-            let intrinsics = camera.status?.intrinsics
-            return WebBridge.CameraInfo(
-                id: camera.id, name: camera.name, lens: camera.status?.config.lens.label ?? "",
-                width: camera.stats.width, height: camera.stats.height, fps: camera.stats.fps.rounded(),
-                latencyMs: (camera.stats.latency * 200).rounded() * 5,
-                k: intrinsics.map { [$0.fx, $0.fy, $0.cx, $0.cy].map { ($0 * 1000).rounded() / 1000 } },
-                source: intrinsics?.source ?? "", distortion: intrinsics?.distortion ?? "unknown")
+        // Das Modell laedt beim ersten Bild: einen Fehler dabei melden.
+        if let error = pose.error, poseError != error {
+            poseError = error
+            poseReady = false
         }
-        bridge.publish(cameras: infos, baseline: baseline > 0 ? baseline : nil)
         if case .saving = run { objectWillChange.send() }
     }
 
@@ -619,13 +620,13 @@ final class AppModel: ObservableObject {
             // Im Gesichtsscan misst das Gesichtsmodell zusaetzlich die Kopfdrehung von Kamera A.
             if engine.faceMode != faceModel {
                 faceModel = engine.faceMode
-                pose?.setFaceCamera(faceModel ? main.id : nil)
+                pose.setFaceCamera(faceModel ? main.id : nil)
             }
             showPhase(engine, cameras)
             try? await Task.sleep(nanoseconds: 33_000_000)
         }
         faceModel = false
-        pose?.setFaceCamera(nil)
+        pose.setFaceCamera(nil)
         self.engine = nil
         poseStale = false
 
@@ -738,7 +739,7 @@ final class AppModel: ObservableObject {
     private func say(_ text: String, main: RemoteCamera) {
         // Ist Kamera A kein Handy, kann nur der Mac sprechen.
         let phone = !isLocal(main)
-        if announce != .phone || !phone {
+        if !muted, announce != .phone || !phone {
             let utterance = AVSpeechUtterance(string: text)
             utterance.voice = AVSpeechSynthesisVoice(language: "de-DE")
             speaker.speak(utterance)
@@ -894,7 +895,7 @@ final class AppModel: ObservableObject {
     }
 
     /// Fuer Tests ohne Kamera: `--video <Datei>` spielt ein Video als Kamera ab, `--testbild` zeigt ein Testbild,
-    /// `--auto` startet den Ablauf von selbst und schreibt den Verlauf ins Protokoll.
+    /// `--auto` startet den Ablauf von selbst und schreibt den Verlauf ins Protokoll, `--stumm` ohne Ansagen.
     private func handleLaunchArguments() {
         let arguments = CommandLine.arguments
         if let index = arguments.firstIndex(of: "--video"), index + 1 < arguments.count {
@@ -903,8 +904,10 @@ final class AppModel: ObservableObject {
         if arguments.contains("--testbild") { addTestPattern() }
         if let index = arguments.firstIndex(of: "--name"), index + 1 < arguments.count { captureName = arguments[index + 1] }
         if arguments.contains("--ohne-bewegung") { options.motion = false }
+        if arguments.contains("--stumm") { muted = true }
         if arguments.contains("--nur-gesicht") { options.background = false; mode = .face }
         if let index = arguments.firstIndex(of: "--pose-log"), index + 1 < arguments.count {
+            poseAlways = true
             // Jede Beobachtung von Kamera A in eine Datei: Zeit, Person da, Blickrichtung, Hinweise.
             FileManager.default.createFile(atPath: arguments[index + 1], contents: nil)
             let handle = FileHandle(forWritingAtPath: arguments[index + 1])
@@ -918,6 +921,8 @@ final class AppModel: ObservableObject {
                 handle?.write(Data(line.utf8))
             }.store(in: &bag)
         }
+        if arguments.contains("--auto") { poseAlways = true }
+        syncPose()
         guard arguments.contains("--auto") else { return }
         setvbuf(stdout, nil, _IOLBF, 0)
         Task {

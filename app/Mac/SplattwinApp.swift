@@ -1,6 +1,5 @@
 import SplattwinKit
 import SwiftUI
-import WebKit
 
 @main
 struct SplattwinApp: App {
@@ -50,22 +49,14 @@ struct ContentView: View {
             case .tracking: TrackingView()
             }
         }
-        // Die Koerpererkennung laeuft in einer Webansicht, die im Fenster haengen muss, damit sie nicht pausiert.
-        .background(alignment: .bottomTrailing) {
-            if let pose = model.pose { WebHost(view: pose.webView).frame(width: 4, height: 4).opacity(0.02) }
-        }
+        // Die Koerpererkennung der Aufnahme rechnet nur, solange diese Seite zu sehen ist.
+        .onChange(of: section, initial: true) { _, pane in model.captureVisible = pane == .capture }
         .alert("Hinweis", isPresented: Binding(get: { model.message != nil }, set: { if !$0 { model.message = nil } })) {
             Button("OK") { model.message = nil }
         } message: {
             Text(model.message ?? "")
         }
     }
-}
-
-struct WebHost: NSViewRepresentable {
-    let view: WKWebView
-    func makeNSView(context: Context) -> WKWebView { view }
-    func updateNSView(_ nsView: WKWebView, context: Context) {}
 }
 
 // MARK: - Livebild

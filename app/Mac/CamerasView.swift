@@ -119,7 +119,7 @@ struct CameraTile: View {
     var body: some View {
         let alerts = CameraText.alerts(camera)
         VStack(spacing: 0) {
-            LiveImage(camera: camera, pose: model.poses[camera.id])
+            LiveImage(camera: camera)
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 6) {
                         if let key = model.key(of: camera) {

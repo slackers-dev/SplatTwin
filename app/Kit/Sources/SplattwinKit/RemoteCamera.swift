@@ -20,7 +20,7 @@ public struct StreamStats: Equatable, Sendable {
     public init() {}
 }
 
-/// Verteilt die Livebilder an alle, die sie brauchen (Browser-Bruecke, Koerpererkennung),
+/// Verteilt die Livebilder an alle, die sie brauchen (Koerpererkennung der Aufnahme, Live-Tracking),
 /// ohne Umweg ueber die Bedienoberflaeche.
 public final class FrameTap: @unchecked Sendable {
     public typealias Handler = (_ header: FrameHeader, _ jpeg: Data, _ hubTime: Double) -> Void
