@@ -79,10 +79,11 @@ Hintergrund (Depth-Anything), Training (5 Epochen), Ansichten in Ruhehaltung. `e
 die Netze von ExAvatar einmal in der Ruhehaltung aus und schreibt `avatar.ply` und `skin.npz` im selben
 Format wie LHM++. `lhm_zum_viewer.py <name> exavatar` legt daraus `data/runs/exavatar-<name>/` an.
 
-Laut den Issues von ExAvatar dauert das 2 bis 3 Stunden auf einer 24-GB-Karte und braucht 17 bis 20 GB
-Speicher (nicht selbst gemessen). Die Umgebung (torch 2.1.2, mmcv 2.1, pytorch3d 0.7.5, 7.6 GB Archiv)
-ist eingerichtet und mit einem Probelauf geprüft. Das Fitting, das Training und der Export sind noch
-nicht getestet, weil die Körpermodelle fehlen.
+Die Umgebung (torch 2.1.2, mmcv 2.1, pytorch3d 0.7.5, 7.6 GB Archiv) ist eingerichtet. Gemessen mit
+kevatar (445 Bilder) auf einer L4: Fitting etwa 1.5 h, mit dem Training zusammen deutlich länger als die
+2 bis 3 Stunden aus den Issues, darum `max_hours = 12`. Läuft über Nacht; danach `pod-do attach` und
+`uv run python scripts/pod-do/lhm_zum_viewer.py <name> exavatar` (nach `attach` läuft dieser Schritt
+nicht von selbst).
 
 ## Als Docker-Image (optional)
 

@@ -2,6 +2,18 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 02.12.2026: Avatare aus der Aufnahme kevatar
+
+- Eigene Aufnahme (iPhone, 4K, HDR, Drehung aus der Ferne) mit drei Wegen gerechnet:
+  - **LHM++:** 10 Standbilder, auf die Person zugeschnitten und auf 750 × 1250 verkleinert (mit 4K
+    reicht der GPU-Speicher nicht). Guter Avatar, `data/runs/lhm-kevatar`.
+  - **Brush:** gescheitert, COLMAP verwechselt Vorder- und Rückseite. Befunde in
+    [`docs/notizen-smpl-avatar.md`](../docs/notizen-smpl-avatar.md) Abschnitt 5.
+  - **ExAvatar:** auf einer L4 über Nacht (Fitting etwa 1.5 h, danach Training), `data/runs/exavatar-kevatar`.
+    Der angepasste SMPL-X-Körper ist 1.78 m gross (echt 1.77 m).
+- `max_hours` für ExAvatar auf 12 h erhöht.
+- [`docs/spickzettel.md`](../docs/spickzettel.md): alle Befehle zum Starten, Rechnen und Tracken.
+
 ## 30.11.2026: MediaPipe auf einem Ausschnitt in der Mac-App
 
 - Der Körper wird in der Mac-App wieder mit MediaPipe (BlazePose heavy) erkannt, als CoreML-Modell auf
