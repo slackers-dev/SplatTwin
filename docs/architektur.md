@@ -190,17 +190,18 @@ ekf.ts» verweisen auf den Git-Tag `browser-prototyp`.
 
 | Paket | Aufgabe |
 |---|---|
-| `io/` | COLMAP-Modelle und PLY-Dateien lesen und schreiben, GLB lesen (Skelett, Netze, Blendshapes) |
+| `io/` | COLMAP-Modelle und PLY-Dateien lesen und schreiben, GLB lesen (Skelett, Netze, Blendshapes), Livebild im Binärformat schreiben (`live_frame`, wie `web/src/live/protocol.ts`) |
 | `geometry/` | Triangulation aus vielen Sehstrahlen, Umeyama, Quaternionen |
 | `vision/` | MediaPipe-Körperpunkte (in 3D trianguliert), Freistellen mit rembg und Hintergrundbild |
 | `pipeline/` | ein Modul pro Schritt: `frames`, `dataset`, `sfm`, `train`, `align`, `rig`, `merge_head`; `splat` und `process` setzen sie zusammen. `mesh_avatar` legt ein GLB als Lauf ab |
 | `server/` | `calibration`, `stage` (Bühne), `access` (Login, wer darf was), `network`, `app` (FastAPI) |
+| `mocap/` | Bewegung aus einer Datei abspielen (Versuch): `easymocap` liest das Ergebnis von EasyMocap, `track` rechnet aus SMPL-Parametern die Gelenke, `play` macht daraus Livebilder und schickt sie an `/ws/send` |
 | `contracts.py` | Prüfung gegen `contracts/` |
 | `paths.py` | Orte im Projektordner (`data/`, Tools) |
-| `cli.py` | `splattwin serve \| process \| splat \| merge-head \| rig \| avatar` |
+| `cli.py` | `splattwin serve \| process \| splat \| merge-head \| rig \| avatar \| play` |
 
-Abhängigkeiten nur in eine Richtung: `pipeline` und `server` benutzen `io`, `geometry` und `vision`, nie
-umgekehrt. Die Schritte der Pipeline importieren sich nicht gegenseitig. `process` startet jeden Schritt
+Abhängigkeiten nur in eine Richtung: `pipeline`, `server` und `mocap` benutzen `io`, `geometry` und
+`vision`, nie umgekehrt. Die Schritte der Pipeline importieren sich nicht gegenseitig. `process` startet jeden Schritt
 als eigenen Prozess (`python -m splattwin …`), damit ein fehlgeschlagener Kopf-Scan die Aufnahme nicht
 abbricht und der Speicher freigegeben wird.
 
@@ -213,7 +214,7 @@ zusammen mit der App ändern.
 | Teil | Wie | Befehl |
 |---|---|---|
 | `web/src/core`, `web/src/live`, `web/src/avatar` | Binärformat, Überblendung, Retargeting, SMPL-X-Skelett und Mesh-Avatar | `npm test` |
-| `python` | Geometrie, Ausrichtung, GLB und Mesh-Avatar, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
+| `python` | Geometrie, Ausrichtung, GLB und Mesh-Avatar, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge, Livebild im Binärformat gegen die Testdaten des Swift-Ports, Abspieler (SMPL-Gelenke, Umrechnung von EasyMocap, Senden an die Bühne) | `uv run pytest python` |
 | `contracts` | jedes Beispiel passt zu seinem Schema, in Web und Python | beide oben |
 | `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Stereo-Kalibrierung, EKF und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
 

@@ -101,6 +101,19 @@ Legt ein GLB von [Avaturn](https://avaturn.me) (Netz mit Skelett wie bei Mixamo)
 Avatar in der Mac-App unter «Tracking» den Lauf wählen. Die Bühne zeigt dann das Netz statt eines Splats.
 Der Mund öffnet sich nur, wenn das GLB den Blendshape `jawOpen` hat (der Befehl zeigt es an).
 
+### Bewegung aus einem Video mit EasyMocap (Versuch, RunPod)
+
+```sh
+pod-do run easymocap <video> [name]                      # rechnet auf dem Pod, Ergebnis in data/mocap/easymocap/<name>/
+uv run splattwin play <name> --slot A --run <lauf>       # spielt die Bewegung auf der Bühne ab (Server muss laufen)
+```
+
+[EasyMocap](https://github.com/zju3dv/EasyMocap) passt das Körpermodell SMPL an ein Video mit einer Kamera
+an, nur offline. `splattwin play` rechnet daraus die Gelenke und schickt sie als Livebilder an die Bühne,
+als kämen sie aus der Mac-App. So lässt sich dieselbe Bewegung neben dem Live-Tracking auf dem zweiten
+Platz ansehen. `--loop` wiederholt, `--still` hält die Figur an ihrem Platz. Einrichten und Grenzen:
+[`scripts/pod-do/README.md`](scripts/pod-do/README.md).
+
 ### Live-Präsentation (Bühne)
 
 Zwei Presenter als Splat (oder Roboter) und die Folien in einem 3D-Raum, live für alle Zuschauer im
