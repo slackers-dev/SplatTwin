@@ -2,6 +2,22 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
+
+- Frage: Macht das kleine GVHMR-Netz (40.9 Mio. Parameter) die Posen von MediaPipe allein natürlicher,
+  ohne die grossen Bildmodelle und damit ohne Pod? Aufgabe `gvhmr-lift`
+  (`scripts/pod-do/gvhmr_lift_sim.py`), Ergebnis in `data/gvhmr/beni-lift/bericht_lift.md`.
+- Gemessen gegen GVHMR offline, Fehler der Knochenrichtung (Ober- und Unterarm, Ober- und Unterschenkel)
+  bei D = 10: Weltpunkte von MediaPipe roh 18.4° (p95 42°), Jitter 11 m/s², Knochenlängen schwanken um
+  11 %. Netz mit MediaPipe-Punkten ohne Bildmerkmale 12.2° (p95 33°), Jitter 3.2. Netz mit
+  MediaPipe-Punkten und HMR2-Merkmalen 3.9°, voll (ViTPose und HMR2) 2.1°.
+- Ohne Bildmerkmale wird es ruhiger und hat feste Knochen, liegt aber weit hinter GVHMR mit HMR2. Die
+  Merkmale tragen die meiste Genauigkeit, ViTPose kaum: MediaPipe-Punkte mit HMR2 sind fast so gut.
+  Nullen als Merkmale sind deutlich besser als den Eingang wegzulassen (so wurde mit AMASS trainiert).
+- Das Netz braucht auf der CPU des Pods 27 ms pro Fenster mit 8 Strängen (GPU 5.6 ms in fp32).
+- Vorbehalt: Die Referenz ist GVHMR selbst, und MediaPipe misst Gelenke anders als SMPL-X. Verglichen
+  wurden die rohen Weltpunkte, nicht die Ausgabe des Trackers mit Filter, Körperregeln und Prior.
+
 ## 04.12.2026: Körper live mit GVHMR auf dem Pod
 
 - [Entscheidung 0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md): Die Mac-App schickt den

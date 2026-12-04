@@ -161,6 +161,15 @@ Misst GVHMR auf einem Fenster (mit und ohne Nachbearbeitung, nur Netz, mit `torc
 HMR2 (fp32, fp16, `torch.compile`) mit 1, 2 und 4 Bildern pro Aufruf, dazu ein Profil der teuersten
 Operationen. Die Nachbearbeitung von GVHMR (Fusskontakte, IK) geht nur mit einer Person pro Aufruf.
 
+Nur das kleine GVHMR-Netz, mit den Punkten von MediaPipe statt der grossen Bildmodelle (6 Varianten,
+dazu die Weltpunkte von MediaPipe selbst):
+
+```sh
+uv run python scripts/gvhmr-stream/mediapipe_punkte.py data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz
+poddo run --down gvhmr-lift data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz beni
+# Ergebnis in data/gvhmr/beni-lift/ (bericht_lift.md)
+```
+
 ## GVHMR live (Streaming-Server)
 
 Der Körper kommt live von GVHMR auf dem Pod, mit kurzer Verzögerung

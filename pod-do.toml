@@ -155,3 +155,24 @@ mkdir -p "$JOB/out"
 python "$JOB/gvhmr_server.py" --gvhmr "$G" --port 8765 2>&1 | tee "$JOB/out/server.log"
 '''
 download = { "out" = "data/gvhmr/server" }
+
+# Nur das GVHMR-Netz mit den Punkten von MediaPipe, ohne Bildmodelle (scripts/pod-do/gvhmr_lift_sim.py).
+# Punkte vorher lokal: uv run python scripts/gvhmr-stream/mediapipe_punkte.py <video> <npz>
+# poddo run --down gvhmr-lift data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz beni
+[task.gvhmr-lift]
+env = "gvhmr"
+args = ["video", "punkte", "name?"]
+defaults = { name = "{video.stem}" }
+upload = { "video.mp4" = "{video}", "mediapipe.npz" = "{punkte}", "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_lift_sim.py" = "scripts/pod-do/gvhmr_lift_sim.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+mkdir -p "$JOB/out"
+cd "$G"
+echo "==> GVHMR Vorverarbeitung (ViTPose, HMR2, YOLO)"
+python tools/demo/demo.py --video "$JOB/video.mp4" -s --output_root "$JOB/work"
+echo "==> Nur das Netz, verschiedene Eingaben"
+python "$JOB/gvhmr_lift_sim.py" --gvhmr "$G" --video "$JOB/video.mp4" --output-root "$JOB/work" --mediapipe "$JOB/mediapipe.npz" --out "$JOB/out"
+'''
+download = { "out" = "data/gvhmr/{name}-lift" }
