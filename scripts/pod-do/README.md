@@ -150,3 +150,13 @@ Ergebnis:
 
 Die Lizenz von GVHMR erlaubt nur Forschung und Lehre. Das Einrichten (`setup-gvhmr.sh`) lädt die
 Checkpoints aus dem Google-Drive-Ordner von GVHMR, bei Problemen von einer Kopie auf Hugging Face.
+
+Wo die Zeit hingeht, ohne Video:
+
+```sh
+poddo run --down gvhmr-tempo     # Ergebnis in data/gvhmr/tempo/ (tempo.md, profil.txt)
+```
+
+Misst GVHMR auf einem Fenster (mit und ohne Nachbearbeitung, nur Netz, mit `torch.compile`), ViTPose und
+HMR2 (fp32, fp16, `torch.compile`) mit 1, 2 und 4 Bildern pro Aufruf, dazu ein Profil der teuersten
+Operationen. Die Nachbearbeitung von GVHMR (Fusskontakte, IK) geht nur mit einer Person pro Aufruf.

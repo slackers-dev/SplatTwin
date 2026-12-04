@@ -123,3 +123,18 @@ echo "==> Live simulieren"
 python "$JOB/gvhmr_stream_sim.py" --gvhmr "$G" --video "$JOB/video.mp4" --output-root "$JOB/work" --out "$JOB/out"
 '''
 download = { "out" = "data/gvhmr/{name}" }
+
+# Wo die Zeit von GVHMR live hingeht und was sie senkt (scripts/pod-do/gvhmr_tempo.py). Ohne Video.
+# poddo run --down gvhmr-tempo   ->  data/gvhmr/tempo/
+[task.gvhmr-tempo]
+env = "gvhmr"
+upload = { "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_tempo.py" = "scripts/pod-do/gvhmr_tempo.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+mkdir -p "$JOB/out"
+nvidia-smi > "$JOB/out/nvidia-smi.txt"
+python "$JOB/gvhmr_tempo.py" --gvhmr "$G" --out "$JOB/out"
+'''
+download = { "out" = "data/gvhmr/tempo" }
