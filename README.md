@@ -90,6 +90,17 @@ Rechnet auf einem gemieteten GPU-Pod einen Avatar auf SMPL-X, Ergebnis in `data/
 Den Pod bedient [pod-do](https://github.com/slackers-dev/pod-do), die Aufgaben stehen in `pod-do.toml`.
 Auf RunPod getestet, etwa 5 Minuten und 6 Rappen pro Avatar. Einrichten und Hinweise: [`scripts/pod-do/README.md`](scripts/pod-do/README.md).
 
+### Mesh-Avatar von Avaturn (Versuch)
+
+```sh
+uv run splattwin avatar <datei.glb> <lauf>
+```
+
+Legt ein GLB von [Avaturn](https://avaturn.me) (Netz mit Skelett wie bei Mixamo) als Lauf ab:
+`data/runs/<lauf>/avatar.glb` und `rig.json` aus dem Skelett. Ansehen mit `viewer.html?run=<lauf>`, als
+Avatar in der Mac-App unter «Tracking» den Lauf wählen. Die Bühne zeigt dann das Netz statt eines Splats.
+Der Mund öffnet sich nur, wenn das GLB den Blendshape `jawOpen` hat (der Befehl zeigt es an).
+
 ### Live-Präsentation (Bühne)
 
 Zwei Presenter als Splat (oder Roboter) und die Folien in einem 3D-Raum, live für alle Zuschauer im

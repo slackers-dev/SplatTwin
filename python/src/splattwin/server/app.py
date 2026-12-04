@@ -43,7 +43,8 @@ MAX_BODY = 20 * 1024 * 1024
 # Was Zuschauer (nicht dieser Rechner, nicht eingeloggt) abrufen duerfen, nur mit GET oder HEAD.
 REMOTE_ALLOWED = re.compile(
     r"/(live\.html|logo\.svg|favicon\.ico|assets/[\w.-]+\.(js|css|wasm|mjs)|models/[\w.-]+\.glb"
-    r"|runs/[\w-]+/(splat\.ply|splat\.json|rig\.json|skin\.bin|smplx\.json|smplx_skin\.bin)|stage/slides\.pdf|ws/stage|api/info)?"
+    r"|runs/[\w-]+/(splat\.ply|splat\.json|rig\.json|skin\.bin|smplx\.json|smplx_skin\.bin|avatar\.glb)"
+    r"|stage/slides\.pdf|ws/stage|api/info)?"
 )
 # Nur auf der Presenter-Adresse, auch ohne Login.
 LOGIN_PATHS = ("/login.html", "/api/login", "/api/logout")
@@ -57,6 +58,8 @@ def cache_control(path: str, query: bytes) -> bytes:
         return b"no-store"
     if path.startswith("/assets/"):
         return b"public, max-age=31536000, immutable"  # Vite haengt einen Hash an den Namen
+    if path.startswith("/runs/"):
+        return b"no-cache"  # auch avatar.glb: ein Lauf kann neu geschrieben werden
     if path.endswith((".glb", ".png", ".jpg", ".task")) or (path == "/stage/slides.pdf" and b"v=" in query):
         return b"public, max-age=86400"
     return b"no-cache"

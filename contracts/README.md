@@ -12,7 +12,7 @@ Wahrheit:**
 |---|---|---|---|
 | `capture.schema.json` | `data/captures/<name>.json` | Mac-App | `splattwin process` |
 | `run-splat.schema.json` | `data/runs/<lauf>/splat.json` | Pipeline (Ausrichtung) | Viewer, Avatar, Rig |
-| `run-rig.schema.json` | `data/runs/<lauf>/rig.json` | Pipeline (Rig) | Splat-Avatar |
+| `run-rig.schema.json` | `data/runs/<lauf>/rig.json` | Pipeline (Rig), `splattwin avatar` | Splat-Avatar, Körperregeln der Mac-App |
 | `run-smplx.schema.json` | `data/runs/<lauf>/smplx.json` (+ `smplx_skin.bin`) | `scripts/pod-do/lhm_zum_viewer.py` | Splat-Avatar |
 | `intrinsics.schema.json` | `POST /api/calibrate` | Server | Tracking der Mac-App |
 | `live-frame.schema.json` | `/ws/send`, `/ws/stage`, binär (`web/src/live/protocol.ts`, `LiveProtocol.swift`) | Tracking der Mac-App | Bühne, Regie |
@@ -32,6 +32,7 @@ data/runs/<lauf>/
   rig.json           Gelenke der Person in Weltkoordinaten          (run-rig)
   smplx.json         SMPL-X-Skelett eines LHM-Avatars                (run-smplx)
   smplx_skin.bin     Gewichte jedes Klecks an den SMPL-X-Gelenken (Format in run-smplx)
+  avatar.glb         Mesh-Avatar mit Skelett wie bei Mixamo, z. B. von Avaturn (statt splat.ply, dann nur mit rig.json)
   skin.bin           Splat schon aufs Skelett gelegt, von der Bühne vorgerechnet (web/src/avatar/skin-cache.ts)
   splat_koerper.ply  Körper-Splat vor dem Aufsetzen des Kopfs (nur nach merge-head)
   head.json          Bericht von merge-head (nicht Teil des Vertrags)

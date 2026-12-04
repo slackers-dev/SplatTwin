@@ -93,7 +93,7 @@ Der Browser erkennt und trackt nichts: Er empfängt die Punkte und baut daraus d
 |---|---|---|
 | `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
 | `contracts/` | aus `contracts/*.schema.json` erzeugte Typen | – |
-| `avatar/` | three.js: Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++ und ExAvatar), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
+| `avatar/` | three.js: Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++ und ExAvatar), Mesh-Avatar (`avatar.glb`), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
 | `live/` | Binärformat der Live-Bilder, Empfang über WebSockets, `/api/info` | `core`, `contracts` |
 | `slides/` | Folien-PDF laden und Seiten zeichnen (pdf.js) | – |
 | `ui/` | kleine Helfer für die Seiten (DOM) | – |
@@ -115,6 +115,14 @@ und bekommt dieselben Punkte; die Bühne ruft weiter nur den Roboter auf. Ohne `
 Weg: Kleckse auf die Glieder des Roboters legen und dessen Gewichte übernehmen. Diese Zuordnung rechnet
 die Bühne einmal und speichert sie als `skin.bin` (`/api/skin`), wenn sie beim Server-Rechner oder einem
 eingeloggten Presenter offen ist. Welcher der beiden Wege bleibt, ist offen (Entscheidung 0007).
+
+**Mesh-Avatar.** Hat der Lauf ein `avatar.glb` (Netz mit Skelett wie bei Mixamo, z. B. von Avaturn),
+zeigt `avatar/mesh-avatar.ts` dieses Netz statt Splat und Roboter. Sein Skelett hängt wie das von SMPL-X
+als Mitläufer am Retargeter des Roboters; Ruhehaltung (T oder A) und Proportionen dürfen beliebig sein.
+Die Knochen am Ende der Finger, die Avaturn weglässt, werden ergänzt. Hat das Netz den Blendshape
+`jawOpen` (ARKit), öffnet `face.jaw` damit den Mund. Den Lauf legt `splattwin avatar <datei.glb> <lauf>`
+an, samt `rig.json` aus dem Skelett für die Körperregeln der Mac-App. Der Viewer zeigt das Netz in seiner
+Ruhehaltung.
 
 **Höhe.** Das Livebild trägt die Höhe der Hüfte relativ zum Stehen (`height`, gemessen in der App,
 Entscheidung 0011). `Retargeter.apply(P, hands, { height })` stellt die Figur auf diese Höhe und knickt die
@@ -182,14 +190,14 @@ ekf.ts» verweisen auf den Git-Tag `browser-prototyp`.
 
 | Paket | Aufgabe |
 |---|---|
-| `io/` | COLMAP-Modelle und PLY-Dateien lesen und schreiben |
+| `io/` | COLMAP-Modelle und PLY-Dateien lesen und schreiben, GLB lesen (Skelett, Netze, Blendshapes) |
 | `geometry/` | Triangulation aus vielen Sehstrahlen, Umeyama, Quaternionen |
 | `vision/` | MediaPipe-Körperpunkte (in 3D trianguliert), Freistellen mit rembg und Hintergrundbild |
-| `pipeline/` | ein Modul pro Schritt: `frames`, `dataset`, `sfm`, `train`, `align`, `rig`, `merge_head`; `splat` und `process` setzen sie zusammen |
+| `pipeline/` | ein Modul pro Schritt: `frames`, `dataset`, `sfm`, `train`, `align`, `rig`, `merge_head`; `splat` und `process` setzen sie zusammen. `mesh_avatar` legt ein GLB als Lauf ab |
 | `server/` | `calibration`, `stage` (Bühne), `access` (Login, wer darf was), `network`, `app` (FastAPI) |
 | `contracts.py` | Prüfung gegen `contracts/` |
 | `paths.py` | Orte im Projektordner (`data/`, Tools) |
-| `cli.py` | `splattwin serve \| process \| splat \| merge-head \| rig` |
+| `cli.py` | `splattwin serve \| process \| splat \| merge-head \| rig \| avatar` |
 
 Abhängigkeiten nur in eine Richtung: `pipeline` und `server` benutzen `io`, `geometry` und `vision`, nie
 umgekehrt. Die Schritte der Pipeline importieren sich nicht gegenseitig. `process` startet jeden Schritt
@@ -204,8 +212,8 @@ zusammen mit der App ändern.
 
 | Teil | Wie | Befehl |
 |---|---|---|
-| `web/src/core`, `web/src/live`, `web/src/avatar` | Binärformat, Überblendung, Retargeting und SMPL-X-Skelett | `npm test` |
-| `python` | Geometrie, Ausrichtung, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
+| `web/src/core`, `web/src/live`, `web/src/avatar` | Binärformat, Überblendung, Retargeting, SMPL-X-Skelett und Mesh-Avatar | `npm test` |
+| `python` | Geometrie, Ausrichtung, GLB und Mesh-Avatar, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
 | `contracts` | jedes Beispiel passt zu seinem Schema, in Web und Python | beide oben |
 | `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Stereo-Kalibrierung, EKF und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
 

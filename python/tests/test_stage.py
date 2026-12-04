@@ -177,6 +177,7 @@ def test_cache_rules(dirs):
     assert c.get("/api/info").headers["cache-control"] == "no-store"
     assert server.cache_control("/assets/live-Ab12.js", b"") == b"public, max-age=31536000, immutable"
     assert server.cache_control("/models/Xbot.glb", b"") == b"public, max-age=86400"
+    assert server.cache_control("/runs/avaturn-1/avatar.glb", b"") == b"no-cache"  # Laeufe aendern sich
     assert server.cache_control("/stage/slides.pdf", b"v=17") == b"public, max-age=86400"
     assert server.cache_control("/stage/slides.pdf", b"") == b"no-cache"
 

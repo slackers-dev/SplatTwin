@@ -5,6 +5,7 @@ process     eine Aufnahme ganz durchrechnen (Splat, Kopf, Gelenke)
 splat       Video -> Splat (einzelner Schritt)
 merge-head  Kopf-Splat auf Koerper-Splat setzen (einzelner Schritt)
 rig         Gelenke im Splat bestimmen (einzelner Schritt)
+avatar      Mesh-Avatar (GLB, z. B. von Avaturn) als Lauf ablegen
 """
 
 import argparse
@@ -40,6 +41,10 @@ def main(argv: list[str] | None = None) -> None:
     p = sub.add_parser("rig", help="Gelenke im Splat bestimmen (rig.json)")
     p.add_argument("run", help="Lauf (Name oder Ordner)")
 
+    p = sub.add_parser("avatar", help="Mesh-Avatar (GLB) als Lauf ablegen (avatar.glb, rig.json)")
+    p.add_argument("glb", help="GLB mit Skelett wie bei Mixamo, z. B. von Avaturn")
+    p.add_argument("run", help="Lauf (Name oder Ordner)")
+
     args = ap.parse_args(argv)
     if args.command == "serve":
         from splattwin.server.app import serve
@@ -59,3 +64,9 @@ def main(argv: list[str] | None = None) -> None:
         from splattwin.pipeline import rig
 
         rig.run(paths.run_dir(args.run))
+    elif args.command == "avatar":
+        from pathlib import Path
+
+        from splattwin.pipeline import mesh_avatar
+
+        mesh_avatar.run(Path(args.glb), paths.run_dir(args.run))
