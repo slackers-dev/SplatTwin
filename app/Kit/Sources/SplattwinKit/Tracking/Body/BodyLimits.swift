@@ -44,9 +44,13 @@ public struct LimitReport: Equatable, Sendable {
     public var swaps: Int
     /** Knochen, die der Posen-Prior um mehr als 10 Grad gedreht hat */
     public var prior: Int
+    /** Fingergelenke, deren Winkel begrenzt wurde (HandRules) */
+    public var fingers: Int
+    /** Haende, die aus Rumpf, Kopf oder der anderen Hand geschoben wurden (HandRules) */
+    public var handsPushed: Int
 
     public init(pushed: Int = 0, knees: Int = 0, lengths: Int = 0, angles: Int = 0, jumps: Int = 0, swaps: Int = 0,
-                prior: Int = 0) {
+                prior: Int = 0, fingers: Int = 0, handsPushed: Int = 0) {
         self.pushed = pushed
         self.knees = knees
         self.lengths = lengths
@@ -54,6 +58,8 @@ public struct LimitReport: Equatable, Sendable {
         self.jumps = jumps
         self.swaps = swaps
         self.prior = prior
+        self.fingers = fingers
+        self.handsPushed = handsPushed
     }
 }
 
@@ -86,7 +92,7 @@ public func limitBody(_ points: [Vec3?]?, report: inout LimitReport) -> [Vec3?]?
 
     for (joint, children) in limitArms {
         guard let p = pt(P, joint) else { continue }
-        if let d = pushOutOfTorso(R, bottom, height, width, p) ?? pushOutOfHead(P, p) {
+        if let d = pushOutOfTorso(R, bottom, height, width, p, margin: limitMargin) ?? pushOutOfHead(P, p, margin: limitMargin) {
             move(&P, joint, children, d)
             report.pushed += 1
         }
@@ -103,12 +109,37 @@ public func limitBody(_ points: [Vec3?]?, report: inout LimitReport) -> [Vec3?]?
     return P
 }
 
+/** Rumpf und Kopf einer Pose, fuer Punkte, die nicht hinein sollen (Haende, HandRules). */
+struct BodyShape {
+    let P: [Vec3?]
+    let torso: (R: Mat3, bottom: Vec3, height: Double, width: Double)?
+
+    init(_ P: [Vec3?]) {
+        self.P = P
+        if let R = torsoBasis(P) {
+            let lSh = P[BodyJoint.lSh]!, rSh = P[BodyJoint.rSh]!
+            let lHip = P[BodyJoint.lHip]!, rHip = P[BodyJoint.rHip]!
+            let bottom = VecMath.scale(VecMath.add(lHip, rHip), 0.5)
+            let top = VecMath.scale(VecMath.add(lSh, rSh), 0.5)
+            torso = (R, bottom, VecMath.dot(VecMath.sub(top, bottom), Vec3(R[1], R[4], R[7])), VecMath.norm(VecMath.sub(lSh, rSh)))
+        } else {
+            torso = nil
+        }
+    }
+
+    /** Verschiebung, die p (mit Abstand margin) aus Rumpf oder Kopf holt, oder nil. */
+    func push(_ p: Vec3, margin: Double) -> Vec3? {
+        if let t = torso, let d = pushOutOfTorso(t.R, t.bottom, t.height, t.width, p, margin: margin) { return d }
+        return pushOutOfHead(P, p, margin: margin)
+    }
+}
+
 /** Verschiebung, die p aus dem Rumpf holt, oder nil. */
-private func pushOutOfTorso(_ R: Mat3, _ bottom: Vec3, _ height: Double, _ width: Double, _ p: Vec3) -> Vec3? {
+private func pushOutOfTorso(_ R: Mat3, _ bottom: Vec3, _ height: Double, _ width: Double, _ p: Vec3, margin: Double) -> Vec3? {
     let local = VecMath.mulMtV(R, VecMath.sub(p, bottom)) // x links, y oben, z vorne
     if local.y < -0.05 || local.y > height { return nil }
-    let a = torsoHalfWidth * width + limitMargin
-    let b = torsoHalfDepth * width + limitMargin
+    let a = torsoHalfWidth * width + margin
+    let b = torsoHalfDepth * width + margin
     let r = hypot(local.x / a, local.z / b)
     if r >= 1 { return nil }
     // Mitten im Rumpf (Richtung unklar): nach vorne.
@@ -117,10 +148,10 @@ private func pushOutOfTorso(_ R: Mat3, _ bottom: Vec3, _ height: Double, _ width
 }
 
 /** Verschiebung, die p aus dem Kopf holt, oder nil. */
-private func pushOutOfHead(_ P: [Vec3?], _ p: Vec3) -> Vec3? {
+private func pushOutOfHead(_ P: [Vec3?], _ p: Vec3, margin: Double) -> Vec3? {
     guard let lEar = pt(P, BodyJoint.lEar), let rEar = pt(P, BodyJoint.rEar) else { return nil }
     let c = VecMath.scale(VecMath.add(lEar, rEar), 0.5)
-    let radius = headRadius * VecMath.norm(VecMath.sub(lEar, rEar)) + headExtra + limitMargin
+    let radius = headRadius * VecMath.norm(VecMath.sub(lEar, rEar)) + headExtra + margin
     let v = VecMath.sub(p, c)
     let n = VecMath.norm(v)
     if n >= radius { return nil }

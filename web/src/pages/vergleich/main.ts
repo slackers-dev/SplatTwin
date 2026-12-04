@@ -88,10 +88,13 @@ function apply(side: Side, f: LiveFrame | null, dt: number): void {
 
 let last = 0;
 let sync = true;
+/** Kamera: ganzer Koerper oder nah am Oberkoerper (fuer die Haende) */
+let view = { y: 1.05, dist: 4.6, target: 0.9 };
 const api = {
   ready: true,
-  load(mediapipe: Recorded[], gvhmr: Recorded[], width: number, height: number, inSync = true) {
+  load(mediapipe: Recorded[], gvhmr: Recorded[], width: number, height: number, inSync = true, close = false) {
     sync = inSync;
+    view = close ? { y: 1.25, dist: 2.6, target: 1.05 } : { y: 1.05, dist: 4.6, target: 0.9 };
     sides[0]!.frames = mediapipe.map(decode);
     sides[1]!.frames = gvhmr.map(decode);
     byImage = new Map(sides[1]!.frames.filter((f) => f.image != null).map((f) => [f.image!, f.frame]));
@@ -114,8 +117,9 @@ const api = {
       sides.forEach((s, j) => (s.robot.model.parent!.visible = j === k));
       // Kamera folgt dem Roboter seitlich, damit er im Bild bleibt
       const x = side.robot.model.position.x;
-      camera.position.x = x;
-      camera.lookAt(x, 0.9, 0);
+      const z = side.robot.model.position.z;
+      camera.position.set(x, view.y, z + view.dist);
+      camera.lookAt(x, view.target, z);
       renderer.setViewport(k * w, 0, w, h);
       renderer.setScissor(k * w, 0, w, h);
       renderer.render(scene, camera);

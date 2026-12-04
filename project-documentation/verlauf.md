@@ -2,6 +2,13 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Regeln für die Hände
+
+- Hände kommen von Apple Vision nur in 2D. Neu: Tiefe der Finger aus ihrer gelernten Länge,
+  Gelenkgrenzen und kein Durchdringen von Rumpf, Kopf und der anderen Hand (Entscheidung 0018).
+- Prüfstand auf der Aufnahme von heute: Fingergelenke ausserhalb der Grenzen von 16 888 auf 668, Hand
+  im Körper von 37 auf 2. Vergleichsvideo in `data/gvhmr/vergleich/haende.mp4`.
+
 ## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
 
 - Frage: Macht das kleine GVHMR-Netz (40.9 Mio. Parameter) die Posen von MediaPipe allein natürlicher,
