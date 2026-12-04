@@ -217,6 +217,137 @@ final class LiveTrackingSessionTests: XCTestCase {
 
 // MARK: - Attrappen
 
+// MARK: GVHMR (Entscheidung 0017)
+
+final class GvhmrTests: XCTestCase {
+    private func world(_ v: Double) -> [Landmark] {
+        (0..<Landmarks.poseCount).map { _ in Landmark(x: v, y: v, z: v, visibility: 0.5) }
+    }
+
+    private func pose(t: Double, _ v: Double) -> GvhmrClient.Pose {
+        GvhmrClient.Pose(t: t, pts: Array(repeating: Vec3(v, v, v), count: 17), ms: 20)
+    }
+
+    func testBoxLikeGvhmr() throws {
+        // Person 200 x 800 px in einem Bild 1000 x 1000: Hoehe bestimmt, oben 8 % Platz, mal 1.2
+        let image = [Landmark(x: 0.4, y: 0.1, z: 0, visibility: 1), Landmark(x: 0.6, y: 0.1, z: 0, visibility: 1),
+                     Landmark(x: 0.4, y: 0.9, z: 0, visibility: 1), Landmark(x: 0.6, y: 0.9, z: 0, visibility: 1),
+                     Landmark(x: 0.0, y: 0.0, z: 0, visibility: 0.1)] // unsicher: zaehlt nicht
+        let box = try XCTUnwrap(GvhmrClient.box(image, width: 1000, height: 1000))
+        XCTAssertEqual(box[0], 500, accuracy: 1e-6)
+        XCTAssertEqual(box[1], (36 + 900) / 2, accuracy: 1e-6)
+        XCTAssertEqual(box[2], 864 * 1.2, accuracy: 1e-6)
+        XCTAssertNil(GvhmrClient.box(Array(image.prefix(3)), width: 1000, height: 1000))
+    }
+
+    func testRequestAndParse() throws {
+        let data = GvhmrClient.request(t: 12.5, box: [1, 2, 3], focal: nil, width: 1080, height: 1920, jpeg: Data([0xFF, 0xD8]))
+        let n = Int(data.prefix(4).withUnsafeBytes { $0.loadUnaligned(as: UInt32.self).littleEndian })
+        let header = try XCTUnwrap(JSONSerialization.jsonObject(with: data.subdata(in: 4..<(4 + n))) as? [String: Any])
+        XCTAssertEqual(header["t"] as? Double, 12.5)
+        XCTAssertTrue(header["f"] is NSNull)
+        XCTAssertEqual(data.suffix(2), Data([0xFF, 0xD8]))
+
+        // Beispiel aus dem Vertrag
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../contracts/examples/gvhmr-stream.json").standardized
+        let example = try String(contentsOf: url, encoding: .utf8)
+        guard case let .pose(p) = try XCTUnwrap(GvhmrClient.parse(example)) else { return XCTFail("keine Pose") }
+        XCTAssertEqual(p.pts.count, 17)
+        XCTAssertEqual(GvhmrClient.parse(#"{"type":"status","state":"ready","delay":10}"#), .status(state: "ready", message: nil))
+        XCTAssertNil(GvhmrClient.parse(#"{"type":"pose","t":1,"pts":[[0,0,0]]}"#))
+    }
+
+    func testMergeKeepsHandsAndFace() throws {
+        let merged = try XCTUnwrap(LiveTrackingSession.withGvhmrBody(world(0), pose(t: 0, 1)))
+        for i in GvhmrClient.bodyIndices { XCTAssertEqual(merged[i].x, 1) }
+        XCTAssertEqual(merged[1].x, 0) // Auge innen: bleibt von MediaPipe
+        XCTAssertEqual(merged[19].x, 0) // Zeigefinger links: bleibt
+    }
+
+    func testPreviewLiveAndGvhmrImageAndNoB() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: Sink(), clock: clock.read)
+        let last = SnapBox()
+        session.onSnapshot = { last.value = $0 }
+        session.setGvhmr(true)
+        let img = (0..<Landmarks.poseCount).map { _ in Landmark(x: 0.3, y: 0.4, z: 0, visibility: 1) }
+        clock.set(0)
+        session.pushGvhmr(GvhmrClient.Pose(t: -1000, pts: Array(repeating: Vec3(0, 0, 0), count: 17), ms: 20)) // kein Bild: ignoriert
+        for i in 0..<5 {
+            clock.set(Double(i) / 30)
+            session.pushA(PoseFrame(stamp: Double(i) / 30, width: 100, height: 100, image: img, world: world(0)))
+        }
+        // Antwort fuer Bild 0 mit Bildpunkten
+        let gimg = Array(repeating: (x: 0.6, y: 0.7), count: 17)
+        session.pushGvhmr(GvhmrClient.Pose(t: 0, pts: Array(repeating: Vec3(1, 1, 1), count: 17), ms: 20, img: gimg))
+        // Neues Bild 5 wartet: Vorschau zeigt trotzdem seine Punkte sofort
+        clock.set(5.0 / 30)
+        var img5 = img
+        img5[0].x = 0.9
+        session.pushA(PoseFrame(stamp: 5.0 / 30, width: 100, height: 100, image: img5, world: world(0)))
+        // B mit GVHMR: Vorschau ja, Tracking nein
+        session.pushB(PoseFrame(stamp: 5.0 / 30, width: 100, height: 100, image: img, world: world(0)))
+        // Bildpunkte von B kommen mit dem naechsten Snapshot von A
+        clock.set(6.0 / 30)
+        session.pushA(PoseFrame(stamp: 6.0 / 30, width: 100, height: 100, image: img5, world: world(0)))
+        session.flush()
+        let snap = last.value
+        XCTAssertEqual(snap?.imageA?[0].x, 0.9)
+        XCTAssertEqual(snap?.gvhmrActive, true)
+        XCTAssertEqual(snap?.gvhmrImage?[11].x, 0.6)
+        XCTAssertEqual(snap?.gvhmrImage?[1].visibility, 0) // Auge innen: nicht von GVHMR
+        XCTAssertEqual(snap?.imageB?[0].x, 0.3)
+        XCTAssertEqual(snap?.mode, .mono)
+
+        guard case let .pose(p) = GvhmrClient.parse(#"{"type":"pose","t":1,"ms":2,"pts":\#(Array(repeating: [0, 0, 0], count: 17)),"img":\#(Array(repeating: [0.5, 0.25], count: 17))}"#) else {
+            return XCTFail("keine Pose")
+        }
+        XCTAssertEqual(p.img?.first?.y, 0.25)
+    }
+
+    func testWaitsForGvhmrAndFallsBack() {
+        let clock = FakeClock()
+        let sink = Sink()
+        let session = LiveTrackingSession(sink: sink, clock: clock.read)
+        session.setGvhmr(true)
+        func push(_ i: Int) {
+            clock.set(Double(i) / 30)
+            session.pushA(PoseFrame(stamp: Double(i) / 30, width: 1080, height: 1920, image: nil, world: world(0)))
+        }
+        // Einlauf: ohne Antwort sofort mit MediaPipe
+        for i in 0..<5 { push(i) }
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 5)
+        // Erste Antwort (fuer Bild 3): ab jetzt warten die Bilder auf GVHMR
+        session.pushGvhmr(pose(t: 3.0 / 30 * 1000, 1))
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 6)
+        for i in 5..<10 { push(i) }
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 6) // warten
+        session.pushGvhmr(pose(t: 6.0 / 30 * 1000, 1)) // Bild 4 und 5 bekommen keine Antwort mehr
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 7)
+        // Ueber 1 s nichts: wieder MediaPipe ohne Verzoegerung
+        for i in 10..<50 { push(i) }
+        session.flush()
+        XCTAssertGreaterThan(sink.frames.count, 7 + 5)
+        session.setGvhmr(false)
+        push(50)
+        session.flush()
+    }
+}
+
+private final class SnapBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: LiveTrackingSnapshot?
+    var value: LiveTrackingSnapshot? {
+        get { lock.withLock { v } }
+        set { lock.withLock { v = newValue } }
+    }
+}
+
 private final class FakeClock: @unchecked Sendable {
     private let lock = NSLock()
     private var t = 0.0

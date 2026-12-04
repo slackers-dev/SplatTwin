@@ -47,6 +47,9 @@ private final class Wants: @unchecked Sendable {
     var hands: Bool { lock.withLock { _hands } }
     var face: Bool { lock.withLock { _face } }
     func set(hands: Bool, face: Bool) { lock.withLock { _hands = hands; _face = face } }
+    private var _gvhmr = false
+    var gvhmr: Bool { lock.withLock { _gvhmr } }
+    func set(gvhmr: Bool) { lock.withLock { _gvhmr = gvhmr } }
 }
 
 /// Generation der Bild-Rueckrufe: nach einem Kamerawechsel kommen Ergebnisse der alten Kamera, die noch in der
@@ -98,6 +101,14 @@ final class TrackingModel: ObservableObject {
         didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
     }
 
+    /// Koerper von GVHMR auf dem Pod statt MediaPipe (Entscheidung 0017)
+    @Published var gvhmr: Bool { didSet { defaults.set(gvhmr, forKey: "tracking.gvhmr"); gvhmrChanged() } }
+    /// Adresse des GVHMR-Servers, leer = ws://127.0.0.1:8765 (SSH-Tunnel, scripts/pod-do/gvhmr_tunnel.py)
+    @Published var gvhmrServer: String { didSet { defaults.set(gvhmrServer, forKey: "tracking.gvhmrServer"); gvhmrChanged() } }
+    /// Verzoegerung in Bildern, die GVHMR in die Zukunft schauen darf
+    @Published var gvhmrDelay: Int { didSet { defaults.set(gvhmrDelay, forKey: "tracking.gvhmrDelay"); gvhmrChanged() } }
+    @Published private(set) var gvhmrStatus = "aus"
+
     // Zustand
     @Published private(set) var running = false
     @Published private(set) var senderStatus = ""
@@ -121,6 +132,7 @@ final class TrackingModel: ObservableObject {
     private let sender: LiveSender
     private let session: LiveTrackingSession
     private let wants = Wants()
+    private let gvhmrClient = GvhmrClient()
     private let generation = Generation()
     private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
     private var detectors: [CameraPoseDetector] = []
@@ -156,6 +168,9 @@ final class TrackingModel: ObservableObject {
         server = storedServer
         priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
         stereo = TrackingStore().stereo
+        gvhmr = defaults.bool(forKey: "tracking.gvhmr")
+        gvhmrServer = defaults.string(forKey: "tracking.gvhmrServer") ?? ""
+        gvhmrDelay = defaults.object(forKey: "tracking.gvhmrDelay") as? Int ?? 10
 
         let status = Box()
         sender = LiveSender(server: Self.serverURL(storedServer)) { text in Task { @MainActor in status.model?.senderStatus = text } }
@@ -182,6 +197,9 @@ final class TrackingModel: ObservableObject {
         session.setPriorStrength(priorStrength)
         wants.set(hands: settings.track.fingers, face: settings.track.face)
         metaChanged()
+        let session = session
+        gvhmrClient.onPose = { session.pushGvhmr($0) }
+        gvhmrClient.onStatus = { [weak self] text in Task { @MainActor in self?.gvhmrStatus = text } }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -288,6 +306,7 @@ final class TrackingModel: ObservableObject {
         session.setBaseline(baseline())
         syncIntrinsics()
         attachTaps()
+        gvhmrChanged()
         sendingChanged()
         Task {
             // Den Server auf diesem Rechner startet die App selbst, einen anderen nicht.
@@ -302,6 +321,8 @@ final class TrackingModel: ObservableObject {
         running = false
         cancelCalibration()
         detachTaps()
+        gvhmrClient.stop()
+        session.setGvhmr(false)
         sender.stop()
         session.reset()
         live.snapshot = LiveTrackingSnapshot()
@@ -320,10 +341,12 @@ final class TrackingModel: ObservableObject {
             // Verbindung gelten fuer die neue nicht.
             let detector = CameraPoseDetector(label: cam.rawValue, options: .init(landmarkerModel: model))
             detectors.append(detector)
-            let session = session, wants = wants
+            let session = session, wants = wants, gvhmrClient = gvhmrClient
             let id = camera.frames.add { _, jpeg, hubTime in
                 // hubTime: Aufnahmezeit auf der Mac-Uhr (Uhrabgleich mit dem Geraet)
                 detector.submit(jpeg: jpeg, stamp: hubTime, wantHands: wants.hands, wantFace: cam == .a && wants.face) { frame in
+                    // Kamera A: Ausschnitt an GVHMR, bevor das Bild in der Sitzung auf den Koerper wartet
+                    if cam == .a, wants.gvhmr { gvhmrClient.submit(jpeg: jpeg, frame: frame) }
                     generation.run(current) {
                         if cam == .a { session.pushA(frame) } else { session.pushB(frame) }
                     }
@@ -395,6 +418,14 @@ final class TrackingModel: ObservableObject {
     func recenter() { session.recenter() }
 
     func resetSettings() { settings = LiveTrackingSettings() }
+
+    /// GVHMR ein- oder ausschalten bzw. neu verbinden (Adresse, Verzoegerung). Nur waehrend das Tracking laeuft.
+    private func gvhmrChanged() {
+        let on = gvhmr && running
+        wants.set(gvhmr: on)
+        session.setGvhmr(on)
+        if on { gvhmrClient.start(base: gvhmrServer, delay: gvhmrDelay) } else { gvhmrClient.stop() }
+    }
 
     // MARK: Kameradaten und Stereo
 

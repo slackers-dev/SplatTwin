@@ -94,8 +94,12 @@ after = "uv run python scripts/pod-do/lhm_zum_viewer.py \"$NAME\" exavatar"
 [env.gvhmr]
 image = "runpod/pytorch:2.2.0-py3.10-cuda12.1.1-devel-ubuntu22.04"
 min_vram = 16
-gpus = ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA L4", "NVIDIA RTX 4000 Ada Generation",
-        "NVIDIA RTX A4500", "NVIDIA RTX A6000", "NVIDIA A40", "NVIDIA L40S", "NVIDIA GeForce RTX 3090"]
+# Nur Karten, die den Live-Server mit 30 Bildern pro Sekunde schaffen (A5000 gemessen: 28.7 ms pro Bild);
+# langsamere wie RTX 4000 Ada, A4500 oder L4 nicht, auch wenn sie in Europa frei waeren.
+gpus = ["NVIDIA GeForce RTX 4090", "NVIDIA GeForce RTX 5090", "NVIDIA L40S", "NVIDIA RTX 6000 Ada Generation",
+        "NVIDIA L40", "NVIDIA RTX A6000", "NVIDIA A40", "NVIDIA GeForce RTX 3090", "NVIDIA RTX A5000"]
+# Live-Server: zuerst Europa (weniger Weg zur Mac-App, Montreal etwa 100 ms hin und zurueck), sonst ueberall
+regions = ["EUROPE"]
 cuda = "12.1"
 disk = 60
 # python3-tk: GVHMR importiert in body_model.py versehentlich turtle (braucht tkinter)
@@ -138,3 +142,41 @@ nvidia-smi > "$JOB/out/nvidia-smi.txt"
 python "$JOB/gvhmr_tempo.py" --gvhmr "$G" --out "$JOB/out"
 '''
 download = { "out" = "data/gvhmr/tempo" }
+
+# GVHMR live (Entscheidung 0017): Streaming-Server, laeuft bis zum Abbruch. Zugang nur ueber SSH-Tunnel.
+#   poddo run --detach gvhmr-server
+#   ~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py
+#   poddo down gvhmr        (Pod weg, sonst laeuft er weiter und kostet)
+[task.gvhmr-server]
+env = "gvhmr"
+upload = { "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_server.py" = "scripts/pod-do/gvhmr_server.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+python -c "import websockets" 2>/dev/null || uv pip install -q websockets
+mkdir -p "$JOB/out"
+python "$JOB/gvhmr_server.py" --gvhmr "$G" --port 8765 2>&1 | tee "$JOB/out/server.log"
+'''
+download = { "out" = "data/gvhmr/server" }
+
+# Nur das GVHMR-Netz mit den Punkten von MediaPipe, ohne Bildmodelle (scripts/pod-do/gvhmr_lift_sim.py).
+# Punkte vorher lokal: uv run python scripts/gvhmr-stream/mediapipe_punkte.py <video> <npz>
+# poddo run --down gvhmr-lift data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz beni
+[task.gvhmr-lift]
+env = "gvhmr"
+args = ["video", "punkte", "name?"]
+defaults = { name = "{video.stem}" }
+upload = { "video.mp4" = "{video}", "mediapipe.npz" = "{punkte}", "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_lift_sim.py" = "scripts/pod-do/gvhmr_lift_sim.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+mkdir -p "$JOB/out"
+cd "$G"
+echo "==> GVHMR Vorverarbeitung (ViTPose, HMR2, YOLO)"
+python tools/demo/demo.py --video "$JOB/video.mp4" -s --output_root "$JOB/work"
+echo "==> Nur das Netz, verschiedene Eingaben"
+python "$JOB/gvhmr_lift_sim.py" --gvhmr "$G" --video "$JOB/video.mp4" --output-root "$JOB/work" --mediapipe "$JOB/mediapipe.npz" --out "$JOB/out"
+'''
+download = { "out" = "data/gvhmr/{name}-lift" }

@@ -2,6 +2,35 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
+
+- Frage: Macht das kleine GVHMR-Netz (40.9 Mio. Parameter) die Posen von MediaPipe allein natürlicher,
+  ohne die grossen Bildmodelle und damit ohne Pod? Aufgabe `gvhmr-lift`
+  (`scripts/pod-do/gvhmr_lift_sim.py`), Ergebnis in `data/gvhmr/beni-lift/bericht_lift.md`.
+- Gemessen gegen GVHMR offline, Fehler der Knochenrichtung (Ober- und Unterarm, Ober- und Unterschenkel)
+  bei D = 10: Weltpunkte von MediaPipe roh 18.4° (p95 42°), Jitter 11 m/s², Knochenlängen schwanken um
+  11 %. Netz mit MediaPipe-Punkten ohne Bildmerkmale 12.2° (p95 33°), Jitter 3.2. Netz mit
+  MediaPipe-Punkten und HMR2-Merkmalen 3.9°, voll (ViTPose und HMR2) 2.1°.
+- Ohne Bildmerkmale wird es ruhiger und hat feste Knochen, liegt aber weit hinter GVHMR mit HMR2. Die
+  Merkmale tragen die meiste Genauigkeit, ViTPose kaum: MediaPipe-Punkte mit HMR2 sind fast so gut.
+  Nullen als Merkmale sind deutlich besser als den Eingang wegzulassen (so wurde mit AMASS trainiert).
+- Das Netz braucht auf der CPU des Pods 27 ms pro Fenster mit 8 Strängen (GPU 5.6 ms in fp32).
+- Vorbehalt: Die Referenz ist GVHMR selbst, und MediaPipe misst Gelenke anders als SMPL-X. Verglichen
+  wurden die rohen Weltpunkte, nicht die Ausgabe des Trackers mit Filter, Körperregeln und Prior.
+
+## 04.12.2026: Körper live mit GVHMR auf dem Pod
+
+- [Entscheidung 0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md): Die Mac-App schickt den
+  Ausschnitt der Person an einen GVHMR-Server auf dem Pod (SSH-Tunnel, Vertrag `gvhmr-stream`) und setzt
+  den Körper mit 10 Bildern Verzögerung mit Händen und Gesicht aus MediaPipe zusammen. Bühne und
+  `live-frame` bleiben gleich.
+- Server (`scripts/pod-do/gvhmr_server.py`, RTX A5000): 28.7 ms pro Bild, Verzögerung bis zur Antwort
+  etwa 530 ms (Montréal). Abweichung zur Simulation: Gelenkwinkel 4.2°, Ausrichtung 2.3°. Dekodieren und
+  SMPL-X für ein Bild laufen auf der CPU (unter 1 ms statt 14 ms auf der GPU).
+- Mac-App: Wahl «Körper: MediaPipe | GVHMR (Pod)», Rückfall auf MediaPipe nach 1 s ohne Antwort. Test
+  `GvhmrLiveTests` gegen den Pod: 500 von 598 Livebildern mit dem Körper von GVHMR.
+- Offen: Test mit Kamera und Bühne, GPU und Region des Pods.
+
 ## 04.12.2026: GVHMR live simuliert
 
 - [GVHMR](https://github.com/zju3dv/GVHMR) (SIGGRAPH Asia 2024) schätzt aus einem Video SMPL-X-Posen

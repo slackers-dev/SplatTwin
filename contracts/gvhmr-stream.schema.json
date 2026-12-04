@@ -1,0 +1,193 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "gvhmr-stream.schema.json",
+  "title": "GvhmrStream",
+  "description": "Nachrichten zwischen Tracking (Mac-App, Test-Client scripts/gvhmr-stream/) und dem GVHMR-Server auf dem Pod (scripts/pod-do/gvhmr_server.py, Entscheidung 0017), WebSocket ws://<host>:8765/?delay=<bilder>. Anfrage: binär, u32 Länge des Kopfs (Little Endian), Kopf als JSON (request), danach der Ausschnitt als JPEG (256 x 256, RGB). Antwort: Text, JSON (pose oder status). Koordinaten der Punkte wie die Weltpunkte von MediaPipe: Meter, Ursprung Mitte der Hüfte, x nach rechts im Bild, y nach unten, z von der Kamera weg.",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/pose"
+    },
+    {
+      "$ref": "#/$defs/status"
+    }
+  ],
+  "$defs": {
+    "xyz": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "request": {
+      "type": "object",
+      "description": "Kopf eines Bildes vom Tracking an den Server.",
+      "required": [
+        "t",
+        "box",
+        "f",
+        "size"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "type": "number",
+          "description": "Aufnahmezeit beim Sender in ms (fortlaufende Uhr, nur Abstände zählen). Die Antwort trägt dieselbe Zahl."
+        },
+        "box": {
+          "type": "array",
+          "description": "Quadrat des Ausschnitts im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln, wie bbx_xys von GVHMR.",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "f": {
+          "type": [
+            "number",
+            "null"
+          ],
+          "description": "Brennweite in Pixeln des ganzen Bildes, null = aus der Diagonale schätzen wie GVHMR."
+        },
+        "size": {
+          "type": "array",
+          "description": "Breite und Höhe des ganzen Bildes in Pixeln.",
+          "items": {
+            "type": "integer"
+          },
+          "minItems": 2,
+          "maxItems": 2
+        }
+      }
+    },
+    "pose": {
+      "type": "object",
+      "description": "Körper eines Bildes vom Server an das Tracking, delay Bilder nach dessen Anfrage.",
+      "required": [
+        "type",
+        "t",
+        "pts",
+        "smplx",
+        "ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pose"
+        },
+        "t": {
+          "type": "number",
+          "description": "t der Anfrage dieses Bildes."
+        },
+        "pts": {
+          "type": "array",
+          "description": "17 Punkte in der Reihenfolge von BODY (web/src/live/protocol.ts): MediaPipe 0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32.",
+          "items": {
+            "$ref": "#/$defs/xyz"
+          },
+          "minItems": 17,
+          "maxItems": 17
+        },
+        "img": {
+          "type": "array",
+          "description": "Dieselben 17 Punkte ins ganze Bild projiziert, x und y 0..1 von oben links wie die Bildpunkte von MediaPipe (für die Vorschau der App).",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 17,
+          "maxItems": 17
+        },
+        "smplx": {
+          "type": "object",
+          "description": "SMPL-X im Kamerasystem (Achse-Winkel), für später (Drehungen direkt an die Bühne).",
+          "required": [
+            "global_orient",
+            "body_pose",
+            "betas",
+            "transl"
+          ],
+          "additionalProperties": false,
+          "properties": {
+            "global_orient": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 3,
+              "maxItems": 3
+            },
+            "body_pose": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 63,
+              "maxItems": 63
+            },
+            "betas": {
+              "type": "array",
+              "items": {
+                "type": "number"
+              },
+              "minItems": 10,
+              "maxItems": 10
+            },
+            "transl": {
+              "$ref": "#/$defs/xyz"
+            }
+          }
+        },
+        "ms": {
+          "type": "number",
+          "description": "Rechenzeit des Servers für das letzte Bild in ms."
+        },
+        "parts": {
+          "type": "object",
+          "description": "Aufteilung von ms nach Schritten (jpeg, vitpose, hmr2, punkte, netz, dekodieren, smplx), zur Diagnose.",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      }
+    },
+    "status": {
+      "type": "object",
+      "description": "Meldung des Servers: bereit (nach dem Verbinden), Einlaufen (Puffer noch kürzer als delay) oder Fehler.",
+      "required": [
+        "type",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "status"
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "warmup",
+            "error"
+          ]
+        },
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 60
+        },
+        "message": {
+          "type": "string"
+        }
+      }
+    }
+  }
+}
