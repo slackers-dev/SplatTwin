@@ -2,6 +2,21 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: GVHMR live simuliert
+
+- [GVHMR](https://github.com/zju3dv/GVHMR) (SIGGRAPH Asia 2024) schätzt aus einem Video SMPL-X-Posen
+  (nur Körper). Es rechnet offline, das Netz schaut aber nur etwa ±60 Bilder weit. Frage: Geht es live mit
+  kurzer Verzögerung D? Neue poddo-Aufgabe `gvhmr` (siehe [`scripts/pod-do/README.md`](../scripts/pod-do/README.md)).
+- Test mit `data/exavatar/beni/video.mp4` (60 s, RTX 4090), Abweichung vom vollen Offline-Ergebnis:
+  D = 0: 25 mm, D = 5 (167 ms): 20 mm, D = 10 (333 ms): 18 mm, D = 15 (500 ms): 17 mm, D = 30: 14 mm.
+  Ausrichtung des Körpers bei D = 10 im Mittel 3.3°. Die ersten etwa 2.5 s liegen bei allen D 10 bis 20 cm
+  daneben (Einlaufzeit).
+- Rechenzeit, noch nicht live-tauglich: ViTPose 40 ms und HMR2-Merkmale 52 ms pro Bild, GVHMR mit
+  Nachbearbeitung 355 ms pro Fenster (offline 1.6 s für das ganze Video). fp16 und Flip ändern nichts, die
+  Zeit geht also nicht ans Rechnen selbst (vermutlich Aufrufe, Python-Schleifen). Noch nicht untersucht.
+- OnlineHMR (CVPR 2026) als Alternative angesehen: nur SMPL, keine Lizenzdatei, laut Paper etwa 3 fps und
+  ungenauer als GVHMR. Nicht weiter verfolgt.
+
 ## 03.12.2026: Aufgeräumt, ein Weg statt zwei
 
 - Aufnahme und Live-Tracking laufen nur noch in der Mac-App, der Browser zeigt Bühne, Regie und Viewer.

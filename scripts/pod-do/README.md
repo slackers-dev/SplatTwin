@@ -125,3 +125,28 @@ pod-do gpus --min-vram 8
 
 LHM++ steht unter Apache-2.0. Die mitgeladenen SMPL-X-Modelldateien sind nur für Forschung und Studium
 freigegeben, dafür braucht es ein eigenes Konto auf https://smpl-x.is.tue.mpg.de.
+
+## GVHMR live simulieren
+
+[GVHMR](https://github.com/zju3dv/GVHMR) schätzt aus einem Video mit einer Kamera SMPL-X-Posen (nur
+Körper, 21 Gelenke, ohne Hände und Gesicht). Es rechnet offline über das ganze Video. Die Aufgabe prüft,
+wie gut es **live mit kurzer Verzögerung** wäre: Jedes Bild t sieht nur die letzten Bilder bis t+D
+(höchstens 120), verglichen wird mit dem vollen Offline-Ergebnis.
+
+```sh
+poddo run --down gvhmr data/exavatar/beni/video.mp4 beni   # Ergebnis in data/gvhmr/beni/
+```
+
+Das Video als SDR-MP4 mit 30 fps, Kamera fest (wie bei ExAvatar vorbereitet). Mit gehen nur
+`models_smplx_v1_1.zip` und `SMPL_python_v.1.1.0.zip` aus `data/models/mpi/`.
+
+Ergebnis:
+- `bericht.md`, `bericht.json`: Abweichung von offline pro Verzögerung (0, 5, 10, 15, 30 Bilder), Jitter,
+  Rechenzeit des Netzes pro Bild und der Vorverarbeitung (ViTPose, HMR2-Merkmale) mit Batch 1
+- `fehler.png`: Abweichung über die Zeit
+- `posen_offline.npz`, `posen_d<D>.npz`: SMPL-X-Parameter pro Bild, im Kamerasystem (`incam_*`) und in
+  Weltkoordinaten (`global_*`)
+- Kontrollvideos von GVHMR (`1_incam.mp4`, `2_global.mp4`) und `hmr4d_results.pt`
+
+Die Lizenz von GVHMR erlaubt nur Forschung und Lehre. Das Einrichten (`setup-gvhmr.sh`) lädt die
+Checkpoints aus dem Google-Drive-Ordner von GVHMR, bei Problemen von einer Kopie auf Hugging Face.

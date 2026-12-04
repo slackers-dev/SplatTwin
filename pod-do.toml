@@ -86,3 +86,40 @@ cp "$X/avatar/output/model_dump/$NAME/snapshot_4.pth" "$JOB/out/"
 '''
 download = { "out" = "data/exavatar/{name}/avatar" }
 after = "uv run python scripts/pod-do/lhm_zum_viewer.py \"$NAME\" exavatar"
+
+# GVHMR: SMPL-X-Posen aus einem Video (eine Kamera, fest). Hier als Simulation, wie gut GVHMR live mit
+# kurzer Verzoegerung waere (scripts/pod-do/gvhmr_stream_sim.py). Ohne DPVO. Vorverarbeitung mit zwei
+# ViT-H-Modellen (ViTPose, HMR2), darum ab 16 GB. RTX 4090 zuerst: damit sind die Zeiten mit dem Paper
+# vergleichbar.
+[env.gvhmr]
+image = "runpod/pytorch:2.2.0-py3.10-cuda12.1.1-devel-ubuntu22.04"
+min_vram = 16
+gpus = ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA L4", "NVIDIA RTX 4000 Ada Generation",
+        "NVIDIA RTX A4500", "NVIDIA RTX A6000", "NVIDIA A40", "NVIDIA L40S", "NVIDIA GeForce RTX 3090"]
+cuda = "12.1"
+disk = 60
+# python3-tk: GVHMR importiert in body_model.py versehentlich turtle (braucht tkinter)
+boot = "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git unzip libgl1 libglib2.0-0 ffmpeg python3-tk >/dev/null"
+setup_file = "scripts/pod-do/setup-gvhmr.sh"
+vars = { PYTHONUNBUFFERED = "1" }
+
+# Video als SDR-MP4 mit 30 fps (demo.py schreibt jedes Bild als 1/30 s, ohne umzurechnen).
+# poddo run gvhmr data/exavatar/beni/video.mp4 beni   ->  data/gvhmr/beni/
+[task.gvhmr]
+env = "gvhmr"
+args = ["video", "name?"]
+defaults = { name = "{video.stem}" }
+upload = { "video.mp4" = "{video}", "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_stream_sim.py" = "scripts/pod-do/gvhmr_stream_sim.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+mkdir -p "$JOB/out"
+cd "$G"
+echo "==> GVHMR offline (Vorverarbeitung und Kontrollvideos)"
+python tools/demo/demo.py --video "$JOB/video.mp4" -s --output_root "$JOB/work"
+cp "$JOB"/work/video/*.mp4 "$JOB/work/video/hmr4d_results.pt" "$JOB/out/"
+echo "==> Live simulieren"
+python "$JOB/gvhmr_stream_sim.py" --gvhmr "$G" --video "$JOB/video.mp4" --output-root "$JOB/work" --out "$JOB/out"
+'''
+download = { "out" = "data/gvhmr/{name}" }
