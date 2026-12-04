@@ -28,7 +28,13 @@ Neue Regeln in `HandRules` (App, nach `limitBody`, nur mit Körperregeln):
 
    Ein Knick darüber hinaus (zur Seite oder nach hinten) wird nicht weggeschnitten. Er wird mit gleichem
    Gesamtwinkel zur Handfläche hin umgelegt, denn in 2D ist er meist eine schräg gesehene Beugung.
-3. **Kein Durchdringen:**
+3. **Neutrale Hand als Grundhaltung:**
+   - Ohne Fingermessung folgt die Hand auf der Bühne dem Unterarm, und die Finger sind locker gekrümmt
+     (`retarget.ts`): Grundgelenk 20°, Mittelgelenk 30°, Endgelenk 15°, der Daumen weniger.
+   - Das ist der Standard: In der App ist «Finger tracken» aus.
+   - Mit «Finger tracken» kommen die Finger nur, wenn die Seite der Handfläche sicher ist. Gegen Flackern
+     gibt es eine Hysterese: Die Finger kommen nach 3 sicheren Bildern und gehen nach 5 unsicheren.
+4. **Kein Durchdringen:**
    - Die ganze Hand wird, am Handgelenk angesetzt, aus Rumpf und Kopf geschoben.
    - Die beiden Hände halten 1,5 cm Abstand.
 
@@ -41,12 +47,12 @@ Aufnahme vom 04.12.2026, 1350 Bilder, 2521 Hände:
 
 | | vorher | nachher |
 |---|---|---|
-| Fingergelenke ausserhalb der Grenzen | 16 888 | 668 |
+| Fingergelenke ausserhalb der Grenzen | 16 888 | 0 |
 | Hand in Rumpf oder Kopf | 37 | 2 |
 | Hände ineinander | 1 | 0 |
 
-Die übrigen Verstösse stammen von Händen, die fast seitlich zur Kamera stehen: Dort ist die Seite der
-Handfläche unsicher, und die Regeln lassen die Finger in Ruhe.
+66 der 2521 Hände (2,6 %) standen fast seitlich zur Kamera, und die Seite der Handfläche war unsicher:
+Dort zeigt die Bühne die neutrale Hand.
 
 ## Betrachtete Alternativen
 
@@ -59,6 +65,8 @@ Handfläche unsicher, und die Regeln lassen die Finger in Ruhe.
 
 - Rumpf und Kopf sind vereinfacht (Zylinder, Kugel). Leichtes Clipping am Mesh bleibt möglich.
 - Die Ausrichtung der Hand gegenüber dem Unterarm begrenzt weiterhin das Retargeting der Bühne.
+- Die Drehung des Unterarms um seine eigene Achse (Handfläche nach oben oder unten) sieht man an Ellbogen
+  und Handgelenk nicht. Die neutrale Hand nimmt dafür die Ruhedrehung des Modells.
 
 ## Quellen
 

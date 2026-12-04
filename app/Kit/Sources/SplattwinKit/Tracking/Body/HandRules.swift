@@ -12,7 +12,10 @@ import Foundation
 // 2. Fingergelenke: Grundgelenk beugt hoechstens 90 Grad, Mittelgelenk 110, Endgelenk 80; nach hinten nur
 //    wenig; seitlich spreizen nur am Grundgelenk (etwa 20 Grad). Daumen: Grund- und Endgelenk beugen
 //    hoechstens 80 Grad. Gilt auch fuer echte 3D-Haende.
-// 3. Durchdringen: Die ganze Hand (alle 21 Punkte, am Handgelenk der Pose angesetzt) bleibt aus Rumpf und
+// 3. Nur sichere Haende: Ist die Seite der Handflaeche unsicher (Hand fast seitlich zur Kamera, 2D), gibt es
+//    keine Finger, und die Buehne zeigt die neutrale Hand (folgt dem Unterarm, Finger locker gekruemmt,
+//    retarget.ts). Mit Hysterese, damit es nicht flackert: an nach 3 sicheren Bildern, aus nach 5 unsicheren.
+// 4. Durchdringen: Die ganze Hand (alle 21 Punkte, am Handgelenk der Pose angesetzt) bleibt aus Rumpf und
 //    Kopf (BodyShape), und die Haende nicht ineinander. Sonst wird das Handgelenk verschoben, wie es
 //    BodyLimits fuer das Handgelenk allein schon tut.
 //
@@ -45,6 +48,9 @@ private let handMargin = 0.01 // m
 private let handGap = 0.015 // m
 /** Handflaeche gilt als sicher von vorne oder hinten gesehen ab diesem Anteil (Flaeche des Dreiecks) */
 private let palmFacing = 0.35
+/** Sichere bzw. unsichere Bilder in Folge, bis die Finger an- bzw. ausgehen */
+private let trustOn = 3
+private let trustOff = 5
 /** So viele Bilder lang wird die Laenge eines Glieds gemerkt */
 private let lengthWindow = 120
 
@@ -96,32 +102,54 @@ private func setDirection(_ H: inout [Vec3], chain: [Int], at k: Int, dir: Vec3)
 /** Haende: Tiefe aus der Laenge, Gelenkgrenzen, kein Durchdringen. Zustand: gelernte Laengen je Hand. */
 public final class HandRules {
     private var proportions: [HandSide: HandProportions] = [.left: HandProportions(), .right: HandProportions()]
+    /** Finger der Hand gelten als sicher (Hysterese), dazu sichere bzw. unsichere Bilder in Folge */
+    private var trusted: [HandSide: Bool] = [.left: false, .right: false]
+    private var streak: [HandSide: Int] = [.left: 0, .right: 0]
 
     public init() {}
 
-    public func reset() { proportions.values.forEach { $0.reset() } }
+    public func reset() {
+        proportions.values.forEach { $0.reset() }
+        trusted = [.left: false, .right: false]
+        streak = [.left: 0, .right: 0]
+    }
+
+    /** Zaehlt sichere und unsichere Bilder; gibt zurueck, ob die Finger dieser Hand gezeigt werden. */
+    private func trust(_ side: HandSide, sure: Bool) -> Bool {
+        let s = streak[side]!
+        streak[side] = sure ? max(s, 0) + 1 : min(s, 0) - 1
+        if sure, streak[side]! >= trustOn { trusted[side] = true }
+        if !sure, -streak[side]! >= trustOff { trusted[side] = false }
+        return trusted[side]!
+    }
 
     /** Wendet alle Regeln an: Finger der Haende, dazu die Handgelenke in body (verschoben, wenn die Hand stoert). */
     public func apply(body: inout [Vec3?]?, hands: inout HandPair<[Vec3]>, report: inout LimitReport) {
         for side in HandSide.allCases {
-            guard let H = hands[side], H.count == 21 else { continue }
+            guard let H = hands[side], H.count == 21 else {
+                hands[side] = nil
+                _ = trust(side, sure: false)
+                continue
+            }
             hands[side] = fingers(H, side: side, report: &report)
         }
         if body != nil { pushHands(&body!, hands: hands, report: &report) }
     }
 
-    /** Tiefe (nur fuer 2D-Haende) und Gelenkgrenzen einer Hand. */
-    func fingers(_ input: [Vec3], side: HandSide, report: inout LimitReport) -> [Vec3] {
+    /** Tiefe (nur fuer 2D-Haende) und Gelenkgrenzen einer Hand; nil, wenn sie nicht sicher ist (neutrale Hand). */
+    func fingers(_ input: [Vec3], side: HandSide, report: inout LimitReport) -> [Vec3]? {
         var H = input
         let flat = H.allSatisfy { abs($0.z) < 1e-9 }
         let props = proportions[side]!
         if flat { props.observe(H) }
-        guard let palmar = palmSide(H, side: side) else { return H }
-        if flat {
-            // Dreieck der Handflaeche im Verhaeltnis zum Quadrat ihrer Laenge: offen etwa 0.25, seitlich 0
-            let palm = (H[9] - H[0]).norm
-            let area = (H[5] - H[0]).cross(H[17] - H[0]).norm
-            guard palm > 1e-6, area / (palm * palm) > palmFacing * 0.25 else { return H }
+        let palmar = palmSide(H, side: side)
+        // Dreieck der Handflaeche im Verhaeltnis zum Quadrat ihrer Laenge: offen etwa 0.25, seitlich 0
+        let palm = (H[9] - H[0]).norm
+        let area = (H[5] - H[0]).cross(H[17] - H[0]).norm
+        let facing = palm > 1e-6 && area / (palm * palm) > palmFacing * 0.25
+        let sure = palmar != nil && (facing || !flat)
+        guard trust(side, sure: sure), let palmar else { return nil }
+        if flat && facing {
             let toward: Double = palmar.z >= 0 ? 1 : -1 // Handflaeche zur Kamera: Finger beugen zur Kamera
             for chain in longFingers + [thumb] {
                 var prev = H[chain[0]]

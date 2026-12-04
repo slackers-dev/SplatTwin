@@ -20,7 +20,7 @@ final class HandRulesPruefstand: XCTestCase {
         var before = HandCheck(), after = HandCheck()
         var report = LimitReport()
         var withRules: [[String: Any]] = []
-        var handsSeen = 0
+        var handsSeen = 0, handsShown = 0
         for (i, entry) in frames.enumerated() {
             guard let b64 = entry["b64"] as? String, let bytes = Data(base64Encoded: b64) else { continue }
             var f = try LiveProtocol.decode(bytes)
@@ -30,12 +30,13 @@ final class HandRulesPruefstand: XCTestCase {
             before.count(body: body, hands: hands)
             rules.apply(body: &body, hands: &hands, report: &report)
             after.count(body: body, hands: hands)
+            handsShown += (hands.left == nil ? 0 : 1) + (hands.right == nil ? 0 : 1)
             f.pts = body ?? f.pts
             f.hands = LiveHands(left: hands.left, right: hands.right)
             withRules.append(["time": entry["time"] as Any, "b64": LiveProtocol.encode(f).base64EncodedString(), "frame": i])
         }
         print("""
-        Handregeln auf \(frames.count) Bildern, \(handsSeen) Haende:
+        Handregeln auf \(frames.count) Bildern, \(handsSeen) Haende, davon \(handsShown) mit Fingern (sonst neutral):
           Gelenke ausserhalb der Grenzen: vorher \(before.joints), nachher \(after.joints)
           Hand in Rumpf oder Kopf:        vorher \(before.inside), nachher \(after.inside)
           Haende ineinander:              vorher \(before.overlap), nachher \(after.overlap)

@@ -26,6 +26,36 @@ final class HandRulesTests: XCTestCase {
         return H
     }
 
+    /** Dieselbe Hand ein paar Bilder lang (Hysterese), Ergebnis des letzten; report nur vom letzten. */
+    private func warm(_ H: [Vec3], side: HandSide = .right, report: inout LimitReport) throws -> [Vec3] {
+        let rules = HandRules()
+        var ignore = LimitReport()
+        for _ in 0..<5 { _ = rules.fingers(H, side: side, report: &ignore) }
+        return try XCTUnwrap(rules.fingers(H, side: side, report: &report))
+    }
+
+    /** apply nach ein paar gleichen Bildern (Hysterese der Finger); report nur vom letzten. */
+    private func applyWarm(body: inout [Vec3?]?, hands: inout HandPair<[Vec3]>, report: inout LimitReport) {
+        let rules = HandRules()
+        for _ in 0..<3 {
+            var b = body, h = hands, ignore = LimitReport()
+            rules.apply(body: &b, hands: &h, report: &ignore)
+        }
+        rules.apply(body: &body, hands: &hands, report: &report)
+    }
+
+    func testEdgeOnHandBecomesNeutral() {
+        let rules = HandRules()
+        var report = LimitReport()
+        // Finger erst nach 3 sicheren Bildern
+        for k in 0..<5 { XCTAssertEqual(rules.fingers(Self.openRight(), side: .right, report: &report) == nil, k < 2) }
+        // Hand seitlich zur Kamera: alle Punkte fast auf einer Linie
+        let edge = Self.openRight().map { Vec3($0.x * 0.02, $0.y, 0) }
+        // Erst nach 5 unsicheren Bildern neutral (nil), danach erst nach 3 sicheren wieder Finger
+        for k in 0..<5 { XCTAssertEqual(rules.fingers(edge, side: .right, report: &report) == nil, k == 4) }
+        for k in 0..<3 { XCTAssertEqual(rules.fingers(Self.openRight(), side: .right, report: &report) != nil, k == 2) }
+    }
+
     func testPalmSide() throws {
         XCTAssertGreaterThan(try XCTUnwrap(palmSide(Self.openRight(), side: .right)).z, 0.9)
         XCTAssertGreaterThan(try XCTUnwrap(palmSide(Self.mirrored(Self.openRight()), side: .left)).z, 0.9)
@@ -33,28 +63,28 @@ final class HandRulesTests: XCTestCase {
         XCTAssertLessThan(try XCTUnwrap(palmSide(Self.mirrored(Self.openRight()), side: .right)).z, -0.9)
     }
 
-    func testShortFingerCurlsTowardPalm() {
+    func testShortFingerCurlsTowardPalm() throws {
         let rules = HandRules()
         var report = LimitReport()
         for _ in 0..<10 { _ = rules.fingers(Self.openRight(), side: .right, report: &report) }
         // Zeigefinger im Bild halb so lang: er beugt sich zur Kamera (Handflaeche zur Kamera)
         var H = Self.openRight()
         for i in 6...8 { H[i] = H[5] + (H[i] - H[5]) * 0.5 }
-        let out = rules.fingers(H, side: .right, report: &report)
+        let out = try XCTUnwrap(rules.fingers(H, side: .right, report: &report))
         XCTAssertGreaterThan(out[8].z, 0.02)
         XCTAssertEqual((out[6] - out[5]).norm, (Self.openRight()[6] - Self.openRight()[5]).norm, accuracy: 0.002)
         // Die anderen Finger bleiben in der Ebene
         XCTAssertEqual(out[12].z, 0, accuracy: 1e-9)
     }
 
-    func testPalmAwayCurlsAwayFromCamera() {
+    func testPalmAwayCurlsAwayFromCamera() throws {
         let rules = HandRules()
         var report = LimitReport()
         let back = Self.mirrored(Self.openRight()) // rechte Hand, Handruecken zur Kamera
         for _ in 0..<10 { _ = rules.fingers(back, side: .right, report: &report) }
         var H = back
         for i in 10...12 { H[i] = H[9] + (H[i] - H[9]) * 0.4 }
-        XCTAssertLessThan(rules.fingers(H, side: .right, report: &report)[12].z, -0.02)
+        XCTAssertLessThan(try XCTUnwrap(rules.fingers(H, side: .right, report: &report))[12].z, -0.02)
     }
 
     func testBentBackwardIsLimited() throws {
@@ -63,7 +93,7 @@ final class HandRulesTests: XCTestCase {
         let palmar = try XCTUnwrap(palmSide(H, side: .right))
         XCTAssertGreaterThan(HandCheck.violations(H, palmar: palmar, tolerance: 0), 0)
         var report = LimitReport()
-        let out = HandRules().fingers(H, side: .right, report: &report)
+        let out = try warm(H, report: &report)
         XCTAssertEqual(HandCheck.violations(out, palmar: palmar, tolerance: 1e-6), 0)
         XCTAssertGreaterThan(report.fingers, 0)
         XCTAssertEqual((out[8] - out[7]).norm, (H[8] - H[7]).norm, accuracy: 1e-9)
@@ -78,14 +108,14 @@ final class HandRulesTests: XCTestCase {
         let palmar = try XCTUnwrap(palmSide(H, side: .right))
         XCTAssertGreaterThan(HandCheck.violations(H, palmar: palmar, tolerance: 0), 0)
         var report = LimitReport()
-        let out = HandRules().fingers(H, side: .right, report: &report)
+        let out = try warm(H, report: &report)
         XCTAssertEqual(HandCheck.violations(out, palmar: palmar, tolerance: 1e-6), 0)
     }
 
     func testNormalFingersStay() throws {
         let H = Self.open3D()
         var report = LimitReport()
-        let out = HandRules().fingers(H, side: .right, report: &report)
+        let out = try warm(H, report: &report)
         XCTAssertEqual(report.fingers, 0)
         for (a, b) in zip(H, out) { XCTAssertEqual((a - b).norm, 0, accuracy: 1e-9) }
     }
@@ -99,7 +129,7 @@ final class HandRulesTests: XCTestCase {
         before.count(body: body, hands: hands)
         XCTAssertEqual(before.inside, 1)
         var report = LimitReport()
-        HandRules().apply(body: &body, hands: &hands, report: &report)
+        applyWarm(body: &body, hands: &hands, report: &report)
         var after = HandCheck()
         after.count(body: body, hands: hands)
         XCTAssertEqual(after.inside, 0)
@@ -117,7 +147,7 @@ final class HandRulesTests: XCTestCase {
         before.count(body: body, hands: hands)
         XCTAssertEqual(before.overlap, 1)
         var report = LimitReport()
-        HandRules().apply(body: &body, hands: &hands, report: &report)
+        applyWarm(body: &body, hands: &hands, report: &report)
         var after = HandCheck()
         after.count(body: body, hands: hands)
         XCTAssertEqual(after.overlap, 0)

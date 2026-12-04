@@ -8,6 +8,8 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   Gelenkgrenzen und kein Durchdringen von Rumpf, Kopf und der anderen Hand (Entscheidung 0018).
 - Prüfstand auf der Aufnahme von heute: Fingergelenke ausserhalb der Grenzen von 16 888 auf 668, Hand
   im Körper von 37 auf 2. Vergleichsvideo in `data/gvhmr/vergleich/haende.mp4`.
+- Neutrale Hand als Grundhaltung: Die Hand folgt dem Unterarm, die Finger sind locker gekrümmt. Getrackte
+  Finger nur auf Wunsch und nur bei sicherer Erkennung, dann 0 Gelenke ausserhalb der Grenzen.
 
 ## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
 

@@ -23,7 +23,7 @@ public struct TrackSettings: Equatable, Sendable, Codable {
     public var smoothing: Double
 
     /** Standardwerte, uebernommen vom Browser-Prototyp */
-    public init(sigmaA: Double = 8, sigmaZ: Double = 0.02, fingers: Bool = true, face: Bool = true, smoothing: Double = 0.5) {
+    public init(sigmaA: Double = 8, sigmaZ: Double = 0.02, fingers: Bool = false, face: Bool = true, smoothing: Double = 0.5) {
         self.sigmaA = sigmaA
         self.sigmaZ = sigmaZ
         self.fingers = fingers

@@ -234,7 +234,7 @@ private struct TrackingContent: View {
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
                     .disabled(!tracking.settings.output.useFilter)
                 Divider()
-                Toggle("Finger", isOn: $tracking.settings.track.fingers)
+                Toggle("Finger tracken (sonst neutrale Hand, folgt dem Unterarm)", isOn: $tracking.settings.track.fingers)
                 Toggle("Gesicht (Kopf und Mund, Kamera A)", isOn: Binding(
                     get: { tracking.settings.track.face && tracking.settings.output.face },
                     set: { tracking.settings.track.face = $0; tracking.settings.output.face = $0 }))
