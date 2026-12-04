@@ -2,6 +2,13 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Avatare von Avaturn auf der Bühne
+
+- Modelle mit Mixamo-Skelett als `data/runs/<name>/avatar.glb`: Die Bühne stellt sie statt Roboter oder
+  Splat auf den Platz und bewegt sie mit demselben Retargeting, die neutrale Hand inklusive.
+- Drei Exporte von Avaturn geprüft (`avaturn-1` bis `-3`): 1 und 3 laufen, 2 ist ohne Outfit exportiert
+  und zeigt nur Kopf, Arme und Füsse.
+
 ## 04.12.2026: Regeln für die Hände
 
 - Hände kommen von Apple Vision nur in 2D. Neu: Tiefe der Finger aus ihrer gelernten Länge,
