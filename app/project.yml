@@ -53,11 +53,7 @@ targets:
   Splattwin:
     type: application
     platform: macOS
-    sources:
-      - path: Mac
-        excludes: ["Resources/**"]
-      - path: Mac/Resources
-        buildPhase: resources
+    sources: [Mac]
     dependencies:
       - package: SplattwinKit
     settings:

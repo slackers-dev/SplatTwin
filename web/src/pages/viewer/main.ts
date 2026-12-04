@@ -10,7 +10,6 @@ import { byId, params } from '../../ui/dom';
 
 const run = params().get('run');
 const status = byId('status');
-const avatarLink = byId<HTMLAnchorElement>('avatarLink');
 
 const renderer = new THREE.WebGLRenderer({ antialias: false });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
@@ -36,7 +35,6 @@ renderer.setAnimationLoop(() => {
 if (!run) {
   status.textContent = 'Kein Lauf gewählt: viewer.html?run=<lauf> (Ordner in data/runs/)';
 } else {
-  avatarLink.href = `/tracking.html?run=${encodeURIComponent(run)}`;
   try {
     const base = runUrl(run);
     // splat.json stellt den Splat aufrecht, auf den Boden und auf Koerpergroesse.

@@ -1,6 +1,9 @@
 # 0012: Live-Tracking in der Mac-App, Chrome nur noch für die Bühne
 
-- **Status:** angenommen
+- **Status:** angenommen; in zwei Punkten ersetzt: Den Körper erkennt seit
+  [0013](0013-mediapipe-auf-ausschnitt-in-der-app.md) MediaPipe statt Apple Vision, und `tracking.html`
+  bleibt nicht als Prototyp, sondern ist mit [0016](0016-ein-weg-statt-zwei.md) entfernt (doppelter Code,
+  der auseinanderlief).
 - **Datum:** 28.11.2026
 - **Beteiligt:** Beni, Claude
 

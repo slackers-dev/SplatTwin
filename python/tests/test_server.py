@@ -1,15 +1,10 @@
-import json
-
 import cv2
 import numpy as np
 import pytest
 from fastapi.testclient import TestClient
 
-from splattwin.paths import CONTRACTS
 from splattwin.server import app as server
-from splattwin.server import captures
 
-CAPTURE = (CONTRACTS / "examples" / "capture.json").read_bytes()
 HERE = ("127.0.0.1", 50000)  # dieser Rechner
 LAN = ("192.168.1.23", 50000)  # ein Geraet im WLAN
 PASSWORDS = {"A": "pw-a", "B": "pw-b"}
@@ -24,9 +19,8 @@ def dirs(tmp_path, monkeypatch):
     dist.mkdir()
     (dist / "index.html").write_text("<h1>Start</h1>")
     (dist / "live.html").write_text("<h1>Live</h1>")
-    (dist / "tracking.html").write_text("<h1>Tracking</h1>")
+    (dist / "control.html").write_text("<h1>Regie</h1>")
     (tmp_path / "geheim.txt").write_text("nein")
-    monkeypatch.setattr(captures, "CAPTURES", tmp_path / "captures")
     return dist, runs
 
 
@@ -70,16 +64,6 @@ def test_chessboard_view(dirs):
     assert res.json() == {"found": False, "accepted": False, "count": 0}
 
 
-def test_capture_metadata_is_checked(dirs, tmp_path):
-    c = client(dirs)
-    assert c.post("/api/capture?name=scan-1&cam=a&kind=json", content=CAPTURE).json() == {"saved": "scan-1.json"}
-    assert json.loads((tmp_path / "captures" / "scan-1.json").read_bytes())["name"] == "scan-1209"
-    assert c.post("/api/capture?name=scan-2&cam=a&kind=json", content=b'{"name": "x"}').status_code == 400
-    assert c.post("/api/capture?name=../x&cam=a&kind=json", content=CAPTURE).json() == {
-        "error": "ungueltige Angaben zur Aufnahme"
-    }
-
-
 def test_info(dirs):
     assert client(dirs).get("/api/info").json() == {
         "lan": False,
@@ -96,7 +80,7 @@ def test_devices_in_the_network_may_only_watch(dirs):
     assert c.get("/").headers["location"] == "/live.html"
     assert c.get("/live.html").text == "<h1>Live</h1>"
     assert c.get("/runs/lauf1/splat.json").status_code == 200
-    assert c.get("/tracking.html").status_code == 403
+    assert c.get("/control.html").status_code == 403
     assert c.get("/runs/lauf1/frames/a_0000.png").status_code == 403
     assert c.post("/api/slide", content=b'{"page": 2}').status_code == 403
     assert c.post("/api/login", content=b"{}").status_code == 403  # Login nur ueber present.…
@@ -110,7 +94,7 @@ def test_devices_in_the_network_may_only_watch(dirs):
         ("/runs/scan-1/splat.ply", True), ("/runs/scan-1/skin.bin", True), ("/stage/slides.pdf", True),
         ("/runs/ex-1/smplx.json", True), ("/runs/ex-1/smplx_skin.bin", True),
         ("/ws/stage", True), ("/api/info", True), ("/", True),
-        ("/tracking.html", False), ("/control.html", False), ("/api/calibrate", False), ("/ws/send", False),
+        ("/index.html", False), ("/control.html", False), ("/api/calibrate", False), ("/ws/send", False),
         ("/api/slide", False), ("/stage/slides.json", False), ("/runs/scan-1/frames/a_0001.png", False),
         ("/runs/../data/x", False),
     ],

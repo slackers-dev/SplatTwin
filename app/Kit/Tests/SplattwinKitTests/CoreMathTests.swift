@@ -2,11 +2,11 @@ import Foundation
 import XCTest
 @testable import SplattwinKit
 
-// Tests fuer Tracking/Core: die Tests aus web/src/core/*.test.ts nach XCTest portiert, dazu
-// Golden-Tests gegen Ergebnisse des TypeScript-Codes (Fixtures/core-math/core-math.json,
-// erzeugt mit app/Kit/Tests/fixtures-gen/core-math.ts).
+// Tests fuer Tracking/Core: die Tests des Browser-Prototyps nach XCTest portiert, dazu Golden-Tests
+// gegen Ergebnisse seines TypeScript-Codes (Fixtures/core-math/core-math.json). Der Prototyp und der
+// Generator der Fixtures liegen im Git-Tag browser-prototyp, siehe Tests/fixtures-gen/README.md.
 
-// MARK: - Hilfen wie web/src/core/testing.ts
+// MARK: - Hilfen wie testing.ts im Prototyp
 
 /** Zufallszahlen mit festem Startwert (mulberry32), gleiche Folge wie testing.ts. */
 struct Mulberry32 {

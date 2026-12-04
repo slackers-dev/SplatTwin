@@ -263,7 +263,7 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(((json["saved"] as? [String: Any])?["a"] as? [String: Any])?["saved"] as? String, "scan_a.mov")
         XCTAssertEqual(json["height"] as? Double, 1.82)
 
-        // Eine Aufnahme aus capture.html (ohne App-Teil) erscheint trotzdem in der Liste.
+        // Eine alte Aufnahme aus dem Browser-Prototyp (ohne App-Teil) erscheint trotzdem in der Liste.
         try Data(#"{"name":"alt","marks":{"turnStart":1},"offset":0,"saved":{"a":{"saved":"alt_a.mp4"}},"notes":[]}"#.utf8)
             .write(to: store.metaURL("alt"))
         try Data("{}".utf8).write(to: store.captures.appendingPathComponent("scan_a.frames.json"))
@@ -297,76 +297,5 @@ final class StoreTests: XCTestCase {
         XCTAssertEqual(QualityReport(log: "Registriert: 80 von 120 Frames\nVideo a: 80 Frames, Kamerabahn 280 Grad Bogen").verdict, "brauchbar")
         XCTAssertEqual(QualityReport(log: "Koerper-Splat fehlgeschlagen.").verdict, "wiederholen")
         XCTAssertEqual(QualityReport(log: "").verdict, "unbekannt")
-    }
-}
-
-final class BridgeTests: XCTestCase {
-    func testOnlyLocalPagesMayConnect() {
-        XCTAssertTrue(WebBridge.allowed(origin: "http://127.0.0.1:8931"))
-        XCTAssertTrue(WebBridge.allowed(origin: "http://localhost:8931"))
-        XCTAssertTrue(WebBridge.allowed(origin: nil))
-        XCTAssertFalse(WebBridge.allowed(origin: "https://boese.example"))
-        XCTAssertFalse(WebBridge.allowed(origin: "http://127.0.0.1.boese.example"))
-        XCTAssertFalse(WebBridge.allowed(origin: "null"))
-    }
-
-    func testBrowserReceivesListAndFrames() async throws {
-        let bridge = WebBridge(port: 18932)
-        try bridge.start()
-        defer { bridge.stop() }
-        let info = WebBridge.CameraInfo(id: "iPhone", name: "iPhone", lens: "Hauptkamera 1×", width: 720, height: 1280, fps: 30,
-                                        latencyMs: 60, k: [1.4, 0.8, 0.5, 0.5], source: "device", distortion: "corrected")
-        bridge.publish(cameras: [info], baseline: 1.25)
-        try await Task.sleep(nanoseconds: 200_000_000)
-
-        var request = URLRequest(url: URL(string: "ws://127.0.0.1:18932/")!)
-        request.setValue("http://127.0.0.1:8931", forHTTPHeaderField: "Origin")
-        let socket = URLSession.shared.webSocketTask(with: request)
-        socket.resume()
-        defer { socket.cancel() }
-
-        guard case .string(let text) = try await socket.receive() else { return XCTFail("Liste erwartet") }
-        let listing = try JSONSerialization.jsonObject(with: Data(text.utf8)) as! [String: Any]
-        XCTAssertEqual(listing["baseline"] as? Double, 1.25)
-        XCTAssertEqual(((listing["cameras"] as? [[String: Any]])?.first)?["id"] as? String, "iPhone")
-
-        // Uhrenabgleich der Seite.
-        try await socket.send(.string(#"{"type":"ping","c":123.5}"#))
-        guard case .string(let pongText) = try await socket.receive() else { return XCTFail("Antwort erwartet") }
-        let pong = try JSONSerialization.jsonObject(with: Data(pongText.utf8)) as! [String: Any]
-        XCTAssertEqual(pong["c"] as? Double, 123.5)
-        XCTAssertEqual((pong["s"] as! Double) / 1000, Clock.now, accuracy: 0.5)
-
-        // Ohne Abo kommt kein Bild, mit Abo genau das abonnierte.
-        try await socket.send(.string(#"{"type":"subscribe","id":"iPhone","maxFps":30}"#))
-        try await Task.sleep(nanoseconds: 100_000_000)
-        let jpeg = Data([0xff, 0xd8, 1, 2, 3, 0xff, 0xd9])
-        bridge.push(id: "andere", header: FrameHeader(seq: 1, time: 0, width: 4, height: 4, k: nil), jpeg: jpeg, hubTime: 5)
-        bridge.push(id: "iPhone", header: FrameHeader(seq: 9, time: 0, width: 720, height: 1280, k: [1.4, 0.8, 0.5, 0.5]), jpeg: jpeg, hubTime: 7.25)
-        guard case .data(let frame) = try await socket.receive() else { return XCTFail("Bild erwartet") }
-        let count = Int(frame[0]) | Int(frame[1]) << 8 | Int(frame[2]) << 16 | Int(frame[3]) << 24
-        let head = try JSONSerialization.jsonObject(with: frame.subdata(in: 4 ..< 4 + count)) as! [String: Any]
-        XCTAssertEqual(head["id"] as? String, "iPhone")
-        XCTAssertEqual(head["seq"] as? Int, 9)
-        XCTAssertEqual(head["t"] as? Double, 7250)
-        XCTAssertEqual(head["k"] as? [Double], [1.4, 0.8, 0.5, 0.5])
-        XCTAssertEqual(frame.subdata(in: 4 + count ..< frame.count), jpeg)
-    }
-
-    func testForeignWebsiteIsRejected() async throws {
-        let bridge = WebBridge(port: 18933)
-        try bridge.start()
-        defer { bridge.stop() }
-        try await Task.sleep(nanoseconds: 200_000_000)
-        var request = URLRequest(url: URL(string: "ws://127.0.0.1:18933/")!)
-        request.setValue("https://boese.example", forHTTPHeaderField: "Origin")
-        request.timeoutInterval = 3
-        let socket = URLSession.shared.webSocketTask(with: request)
-        socket.resume()
-        defer { socket.cancel() }
-        do {
-            _ = try await socket.receive()
-            XCTFail("Fremde Seite haette abgewiesen werden muessen")
-        } catch {}
     }
 }

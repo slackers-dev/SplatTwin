@@ -1,10 +1,9 @@
 import Foundation
 
-// Vom TrackFrame zum Livebild fuer die Buehne, wie apply() und sender.send in
-// web/src/pages/tracking/main.ts: Punkte (gefiltert oder roh), Haende, Hoehe der Huefte, Kopf und
+// Vom TrackFrame zum Livebild fuer die Buehne: Punkte (gefiltert oder roh), Haende, Hoehe der Huefte, Kopf und
 // Position am Boden relativ zum Bezugspunkt, hoechstens so schnell wie ein Mensch rennt.
 
-/** Was die Seite tracking.html per Haekchen einstellt. */
+/** Was die Oberflaeche per Haekchen einstellt. */
 public struct LiveOutputSettings: Equatable, Sendable, Codable {
     /** gefilterte Punkte senden (Haekchen "Kalman-Filter"), sonst die Messung */
     public var useFilter: Bool

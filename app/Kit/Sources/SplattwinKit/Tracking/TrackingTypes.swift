@@ -1,8 +1,8 @@
 import Foundation
 
 // Gemeinsame Typen fuer das Live-Tracking in der App (Entscheidung 0012). Bewusst wie die Ausgabe von
-// MediaPipe im Browser-Prototyp (web/src/core/landmarks.ts, core/hands.ts, core/face.ts), damit die
-// portierte Logik aus web/src/core 1:1 uebernommen werden kann, egal welcher Detektor die Punkte liefert.
+// MediaPipe, damit die aus dem Browser-Prototyp portierte Logik (Git-Tag browser-prototyp) 1:1 gilt,
+// egal welcher Detektor die Punkte liefert.
 
 /** Ein Punkt wie bei MediaPipe. Bild: x, y in 0…1 (bezogen auf Breite, Hoehe), z relativ.
  *  Welt: Meter, Ursprung Mitte der Huefte, x rechts im Bild, y nach unten, z von der Kamera weg. */
@@ -19,16 +19,6 @@ public struct Landmark: Codable, Equatable, Sendable {
         self.z = z
         self.visibility = visibility
     }
-}
-
-/** Wer den Koerper erkennt (Haende und Gesicht rechnet immer Apple Vision). */
-public enum BodyModel: String, CaseIterable, Codable, Sendable {
-    /** Landmarkenmodell von MediaPipe auf einem Ausschnitt um die Person (33 Punkte mit Fuessen) */
-    case mediaPipe
-    /** Apple Vision im ganzen Bild (19 Punkte, Weltpunkte aus der langsamen 3D-Erkennung) */
-    case vision
-
-    public var title: String { self == .mediaPipe ? "MediaPipe (Ausschnitt)" : "Apple Vision" }
 }
 
 public enum PoseIndex {

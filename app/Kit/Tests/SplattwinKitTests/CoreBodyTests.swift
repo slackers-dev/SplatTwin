@@ -2,10 +2,10 @@ import Foundation
 import XCTest
 @testable import SplattwinKit
 
-// Tests fuer den Swift-Port von web/src/core (pose-hold, body-limits, height, settle, face, hands, turn):
-// 1. die Vitest-Tests aus web/src/core/*.test.ts, uebersetzt nach XCTest
-// 2. goldene Werte: der TypeScript-Code mit festen Eingaben (Generator app/Kit/Tests/fixtures-gen/core-body.ts),
-//    Swift muss auf 1e-9 dieselben Zahlen liefern.
+// Tests fuer den Swift-Port aus dem Browser-Prototyp (pose-hold, body-limits, height, settle, face, hands, turn):
+// 1. die Vitest-Tests des Prototyps, uebersetzt nach XCTest
+// 2. goldene Werte: der TypeScript-Code mit festen Eingaben, Swift muss auf 1e-9 dieselben Zahlen liefern.
+// Prototyp und Generator der Fixtures liegen im Git-Tag browser-prototyp, siehe Tests/fixtures-gen/README.md.
 
 private let tolerance = 1e-9
 

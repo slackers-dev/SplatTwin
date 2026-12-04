@@ -1,5 +1,5 @@
 // Presenter-Login: nur ueber eine Adresse, die mit present. beginnt (server/access.py). Danach geht es
-// zur Tracking-Seite, gesendet wird immer auf dem Platz des Logins.
+// zur Regie (Folien umschalten). Getrackt wird in der Mac-App, die sich mit demselben Passwort anmeldet.
 import './style.css';
 import { byId } from '../../ui/dom';
 
@@ -18,7 +18,7 @@ form.addEventListener('submit', async (e) => {
       msg.textContent = data.error ?? 'Login fehlgeschlagen';
       return;
     }
-    location.href = '/tracking.html';
+    location.href = '/control.html';
   } catch {
     msg.textContent = 'Server nicht erreichbar';
   }

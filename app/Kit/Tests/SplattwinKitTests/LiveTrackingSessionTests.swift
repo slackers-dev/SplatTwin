@@ -178,8 +178,8 @@ final class LiveTrackingSessionTests: XCTestCase {
         let count = 150 // 15 s: Kalibrierung dauert 12 s
         let a = try DetectionTests.frames(video: "aufnahme_a.mp4", start: start, count: count, step: step)
         let b = try DetectionTests.frames(video: "aufnahme_b.mp4", start: start, count: count, step: step)
-        let detA = VisionPoseDetector(label: "testA", options: .init(bodyPose3D: .everyNth(2)))
-        let detB = VisionPoseDetector(label: "testB", options: .init(bodyPose3D: .everyNth(2)))
+        let detA = try DetectionTests.detector("testA")
+        let detB = try DetectionTests.detector("testB")
 
         let clock = FakeClock()
         let sink = Sink()
@@ -205,7 +205,7 @@ final class LiveTrackingSessionTests: XCTestCase {
         XCTAssertEqual(sink.frames.count, count)
         XCTAssertTrue(last.value?.personSeen ?? false)
         XCTAssertEqual(modes[5], .mono)
-        // Vision kennt weniger Gesichtspunkte als MediaPipe; Rumpf, Arme und Beine muessen da sein
+        // Rumpf, Arme und Beine muessen da sein
         let pts = sink.frames.last!.pts
         for i in [11, 12, 13, 14, 23, 24] { XCTAssertNotNil(pts[i], "Gelenk \(i)") }
         let c = try XCTUnwrap(calibrated.value, "Kalibrierung: \(String(describing: last.value?.calibration))")

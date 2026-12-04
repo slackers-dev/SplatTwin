@@ -26,12 +26,18 @@ Wie der Code funktioniert, steht in [`../docs/`](../docs/).
 | [0007](entscheidungen/0007-avatar-weg.md) | Avatar-Weg: SMPL-X mit ExAvatar | offen | 20.11.2026 |
 | [0008](entscheidungen/0008-gpu-runner-pod-do.md) | GPU-Aufgaben mit pod-do auf RunPod | angenommen | 26.11.2026 |
 | [0009](entscheidungen/0009-genai-verfeinerung.md) | Avatar offline mit generativer KI verfeinern | offen | 26.11.2026 |
-| [0010](entscheidungen/0010-rektifizierung-als-messwerkzeug.md) | Rektifizierung als Messwerkzeug, kein dichtes Stereo | angenommen | 27.11.2026 |
+| [0010](entscheidungen/0010-rektifizierung-als-messwerkzeug.md) | Rektifizierung als Messwerkzeug, kein dichtes Stereo | angenommen, Werkzeug entfernt mit 0016 | 27.11.2026 |
+| [0011](entscheidungen/0011-hoehe-der-huefte-aus-dem-bild.md) | Höhe der Hüfte aus dem Kamerabild, Beine per IK | angenommen | 28.11.2026 |
+| [0012](entscheidungen/0012-tracking-in-der-mac-app.md) | Live-Tracking in der Mac-App, Chrome nur noch für die Bühne | angenommen, in Teilen ersetzt durch 0013 und 0016 | 28.11.2026 |
+| [0013](entscheidungen/0013-mediapipe-auf-ausschnitt-in-der-app.md) | Körper in der Mac-App mit MediaPipe auf einem Ausschnitt | angenommen, Umschalter entfernt mit 0016 | 30.11.2026 |
+| [0014](entscheidungen/0014-koerperregeln-nach-dem-avatar.md) | Körperregeln mit Knochenlängen vom Avatar | angenommen | 30.11.2026 |
+| [0015](entscheidungen/0015-gelernter-posen-prior.md) | Gelernter Posen-Prior aus der CMU-Bewegungsdatenbank | angenommen | 30.11.2026 |
+| [0016](entscheidungen/0016-ein-weg-statt-zwei.md) | Ein Weg statt zwei: Aufnahme und Tracking nur noch in der Mac-App | angenommen | 03.12.2026 |
 
 ## Eine Entscheidung festhalten
 
 1. [`entscheidungen/vorlage.md`](entscheidungen/vorlage.md) kopieren, nächste freie Nummer vergeben:
-   `entscheidungen/0008-kurzer-titel.md`
+   `entscheidungen/0017-kurzer-titel.md`
 2. Ausfüllen, Status `offen`, solange wir noch nicht entschieden haben
 3. In die Tabelle oben eintragen
 4. Ändert sich eine Entscheidung später, das alte Dokument nicht umschreiben: Status auf

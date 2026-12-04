@@ -1,9 +1,10 @@
 import XCTest
 @testable import SplattwinKit
 
-// Tests fuer LiveTracker (Port von web/src/tracking/tracker.ts), TrackerCameras und LiveFrameBuilder.
-// Golden: dieselbe Folge synthetischer Erkennungen wie im TypeScript-Tracker
-// (Generator app/Kit/Tests/fixtures-gen/tracker.ts), Ergebnis Bild fuer Bild verglichen.
+// Tests fuer LiveTracker (Port von tracker.ts aus dem Browser-Prototyp), TrackerCameras und LiveFrameBuilder.
+// Golden: dieselbe Folge synthetischer Erkennungen wie im TypeScript-Tracker, Ergebnis Bild fuer Bild
+// verglichen. Prototyp und Generator der Fixtures liegen im Git-Tag browser-prototyp, siehe
+// Tests/fixtures-gen/README.md.
 
 private let tolerance = 1e-9
 

@@ -8,9 +8,3 @@ export function byId<T extends HTMLElement = HTMLElement>(id: string): T {
 }
 
 export const params = (): URLSearchParams => new URLSearchParams(location.search);
-
-/** Zahl aus der Adresse, sonst fallback. */
-export function numberParam(key: string, fallback: number): number {
-  const v = params().get(key);
-  return v ? +v : fallback;
-}

@@ -9,7 +9,6 @@ struct TrackingView: View {
     var body: some View {
         TrackingContent(tracking: model.tracking)
             .navigationTitle("Tracking")
-            .task { await model.checkServer() }
     }
 }
 
@@ -21,6 +20,9 @@ private struct TrackingContent: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 16) {
                 controls
+                if let note = tracking.detectionNote {
+                    Label(note, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
+                }
                 HStack(alignment: .top, spacing: 12) {
                     TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .a)
                     TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .b)
@@ -98,13 +100,27 @@ private struct TrackingContent: View {
                 HStack {
                     TextField("Name auf der Bühne (leer = Platz \(tracking.slot.rawValue))", text: $tracking.name)
                         .textFieldStyle(.roundedBorder)
-                    Picker("Lauf", selection: $tracking.run) {
-                        Text("nur Roboter").tag("")
-                        ForEach(runChoices, id: \.self) { Text($0).tag($0) }
+                    if tracking.isRemote {
+                        // Die Läufe liegen auf dem anderen Rechner: Name des Ordners in data/runs dort.
+                        TextField("Lauf auf dem Server (leer = Roboter)", text: $tracking.run)
+                            .textFieldStyle(.roundedBorder).frame(width: 220)
+                    } else {
+                        Picker("Lauf", selection: $tracking.run) {
+                            Text("nur Roboter").tag("")
+                            ForEach(runChoices, id: \.self) { Text($0).tag($0) }
+                        }
+                        .frame(width: 220)
                     }
-                    .frame(width: 220)
                 }
-                Text("Chrome zeigt nur noch die Bühne (live.html). Erkennung und Tracking laufen in dieser App.")
+                HStack {
+                    TextField("Server (leer = dieser Rechner)", text: $tracking.server)
+                        .textFieldStyle(.roundedBorder)
+                    if tracking.isRemote {
+                        SecureField("Passwort für Platz \(tracking.slot.rawValue)", text: $tracking.password)
+                            .textFieldStyle(.roundedBorder).frame(width: 220)
+                    }
+                }
+                Text("Die Bühne läuft im Browser (live.html). Läuft der Server auf einem anderen Rechner: dessen Presenter-Adresse eintragen (beginnt mit «present.») und das Passwort des Platzes.")
                     .font(.caption).foregroundStyle(.secondary)
             }
             .padding(6)
@@ -194,13 +210,6 @@ private struct TrackingContent: View {
     private var settings: some View {
         GroupBox("Einstellungen") {
             VStack(alignment: .leading, spacing: 8) {
-                Picker("Körpererkennung", selection: $tracking.bodyModel) {
-                    ForEach(BodyModel.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
-                .help("MediaPipe rechnet auf einem Ausschnitt um die Person (33 Punkte mit Füssen, Weltpunkte in jedem Bild). Hände und Gesicht erkennt immer Apple Vision.")
-                if let note = tracking.bodyModelNote {
-                    Text(note).font(.caption).foregroundStyle(.orange)
-                }
                 LabeledSlider(title: "Menschliche Posen (Prior)", value: $tracking.priorStrength, range: 0...1, step: 0.05,
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
                     .help("Zieht das Skelett zur nächsten menschlichen Haltung, gelernt aus der CMU-Bewegungsdatenbank. Unsichere und verdeckte Glieder folgen dem Prior stärker. Höher = natürlicher, aber träger bei ungewöhnlichen Posen.")

@@ -1,6 +1,6 @@
 import Foundation
 
-// Schachbrett-Kalibrierung ueber den lokalen Server, wie web/src/tracking/calibration-api.ts: einzelne
+// Schachbrett-Kalibrierung ueber den Server auf diesem Rechner: einzelne
 // Livebilder an /api/chessboard, der Server sucht die Ecken mit OpenCV; nach genug Ansichten rechnet
 // /api/calibrate Kameramatrix und Verzeichnung (contracts/intrinsics).
 
@@ -37,7 +37,7 @@ public struct ChessboardError: LocalizedError, Equatable {
 }
 
 public struct ChessboardClient: Sendable {
-    /** So viele Ansichten wie im Browser */
+    /** So viele Ansichten braucht eine Kalibrierung */
     public static let views = 20
     /** Abstand zwischen zwei Bildern in s */
     public static let interval = 0.6

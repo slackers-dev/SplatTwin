@@ -3,7 +3,7 @@
   "private": true,
   "version": "0.1.0",
   "type": "module",
-  "description": "Splattwin im Browser: Tracking, Aufnahme, Splat-Viewer und Zuschauerseite",
+  "description": "Splattwin im Browser: Bühne, Regie und Splat-Viewer",
   "scripts": {
     "dev": "vite",
     "build": "tsc -b && vite build",
@@ -16,7 +16,6 @@
     "check:contracts": "node scripts/gen-contracts.mjs --check"
   },
   "dependencies": {
-    "@mediapipe/tasks-vision": "0.10.14",
     "@sparkjsdev/spark": "2.4.0",
     "pdfjs-dist": "^4.4.168",
     "three": "0.180.0"

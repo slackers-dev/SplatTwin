@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/face.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von face.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Kopf und Mund aus dem Gesichtsmodell (bei MediaPipe Face Landmarker: 4x4-Matrix vom Standardgesicht in
 // die Kamera und Blendshapes, darunter jawOpen = Mund offen, 0..1). Die Kamera des Gesichtsmodells hat
 // dieselben Achsen wie der Avatar (x = links der Person, y oben, z zum Betrachter); die Drehung der Matrix

@@ -2,12 +2,11 @@ import AVFoundation
 import CoreGraphics
 import ImageIO
 import UniformTypeIdentifiers
-import Vision
 import XCTest
 @testable import SplattwinKit
 
-// Tests der Vision-Erkennung. Die Videotests brauchen die Testaufnahmen (nicht im Repo) und werden
-// sonst uebersprungen. Pfad ueberschreibbar mit SPLATTWIN_CAPTURES.
+// Tests der Erkennung pro Kamera. Die Videotests brauchen die Testaufnahmen und das Landmarkenmodell
+// (beide nicht im Repo) und werden sonst uebersprungen. Pfad der Videos ueberschreibbar mit SPLATTWIN_CAPTURES.
 final class DetectionTests: XCTestCase {
     static let captures: URL = {
         if let env = ProcessInfo.processInfo.environment["SPLATTWIN_CAPTURES"] { return URL(fileURLWithPath: env) }
@@ -40,22 +39,6 @@ final class DetectionTests: XCTestCase {
         XCTAssertLessThan(nod.y, -0.4)
     }
 
-    func testCarryWorldFollowsImage() {
-        var last = [Landmark](repeating: Landmark(x: 0, y: 0, z: 0.1), count: PoseIndex.count)
-        var img = [Landmark](repeating: Landmark(x: 0.5, y: 0.5), count: PoseIndex.count)
-        // Rumpf 0.5 m in der Welt, 0.25 Bildhoehen im Bild -> 2 m pro Bildhoehe
-        last[11] = Landmark(x: 0.15, y: -0.5, z: 0); last[12] = Landmark(x: -0.15, y: -0.5, z: 0)
-        last[23] = Landmark(x: 0.1, y: 0, z: 0); last[24] = Landmark(x: -0.1, y: 0, z: 0)
-        img[11] = Landmark(x: 0.575, y: 0.25); img[12] = Landmark(x: 0.425, y: 0.25)
-        img[23] = Landmark(x: 0.55, y: 0.5); img[24] = Landmark(x: 0.45, y: 0.5)
-        var moved = img
-        moved[15] = Landmark(x: 0.5, y: 0.6) // Handgelenk 0.1 Bildhoehen nach unten
-        let out = try! XCTUnwrap(VisionMapping.carryWorld(last: last, lastImage: img, image: moved, aspect: 1))
-        XCTAssertEqual(out[15].y, 0.2, accuracy: 1e-9)
-        XCTAssertEqual(out[15].z, 0.1, accuracy: 1e-9)
-        XCTAssertEqual((out[23].x + out[24].x) / 2, 0, accuracy: 1e-9)
-    }
-
     /** Pose mit Rumpf: Welt 0.5 m Rumpf, Bild 0.25 Bildhoehen (2 m pro Bildhoehe) */
     private func torsoPose() -> (world: [Landmark], image: [Landmark]) {
         var world = [Landmark](repeating: Landmark(x: 0, y: 0, z: 0.1), count: PoseIndex.count)
@@ -67,46 +50,6 @@ final class DetectionTests: XCTestCase {
         img[23] = Landmark(x: 0.55, y: 0.5); img[24] = Landmark(x: 0.45, y: 0.5)
         img[15] = Landmark(x: 0.65, y: 0.4)
         return (world, img)
-    }
-
-    func testCarryWorldIgnoresPlaceholders() throws {
-        // Linke Huefte faellt im neuen Bild aus (Platzhalter (0, 0), visibility 0): darf nicht springen
-        let (world, img) = torsoPose()
-        var now = img
-        for i in now.indices where i != 23 { now[i].x += 0.05 } // Person 0.05 Bildhoehen nach rechts
-        now[23] = Landmark(x: 0, y: 0, z: 0, visibility: 0)
-        let out = try XCTUnwrap(VisionMapping.carryWorld(last: world, lastImage: img, image: now, aspect: 1))
-        // Huefte bleibt im Ursprung, Abstaende wie in der letzten 3D-Pose (alles um 0.1 m verschoben)
-        XCTAssertEqual((out[23].x + out[24].x) / 2, 0, accuracy: 1e-9)
-        XCTAssertEqual(out[11].x, world[11].x, accuracy: 1e-9)
-        XCTAssertEqual(out[15].x, world[15].x, accuracy: 1e-9)
-        XCTAssertEqual(out[23].visibility, 0)
-        // Fehlte die Huefte schon bei der Messung, gilt dasselbe
-        var lastImg = img
-        lastImg[24] = Landmark(x: 0, y: 0, z: 0, visibility: 0)
-        var lastWorld = world
-        lastWorld[24].visibility = 0
-        let back = try XCTUnwrap(VisionMapping.carryWorld(last: lastWorld, lastImage: lastImg, image: img, aspect: 1))
-        XCTAssertEqual(back[11].x, world[11].x, accuracy: 1e-9)
-        XCTAssertEqual(back[24].x, world[24].x, accuracy: 1e-9)
-        // Ohne gemeinsamen Rumpf kein Massstab
-        var none = img
-        for i in VisionMapping.core { none[i].visibility = 0 }
-        XCTAssertNil(VisionMapping.carryWorld(last: world, lastImage: img, image: none, aspect: 1))
-    }
-
-    func testHeadWorldGeometry() {
-        // Frontal: linke Schulter bei +x (rechts im Bild), oben = -y, Kamera bei -z
-        let c = SIMD3(0.0, -0.75, 0.0)
-        let head = VisionMapping.headWorld(center: c, top: SIMD3(0, -0.85, 0), lSh: SIMD3(0.2, -0.5, 0), rSh: SIMD3(-0.2, -0.5, 0))
-        XCTAssertEqual(head.count, 11)
-        XCTAssertLessThan(head[0].z, c.z - 0.05, "Nase vor der Kopfmitte (zur Kamera)")
-        XCTAssertGreaterThan(head[0].y, c.y, "Nase etwas unter der Kopfmitte")
-        XCTAssertEqual(head[7].x - head[8].x, 0.15, accuracy: 1e-9, "linkes Ohr bei +x, Kopfbreite 15 cm")
-        XCTAssertGreaterThan(head[2].x, head[5].x)
-        // Von hinten (Schultern vertauscht): Nase hinter der Kopfmitte
-        let back = VisionMapping.headWorld(center: c, top: SIMD3(0, -0.85, 0), lSh: SIMD3(-0.2, -0.5, 0), rSh: SIMD3(0.2, -0.5, 0))
-        XCTAssertGreaterThan(back[0].z, c.z + 0.05)
     }
 
     func testMissingHandPointsAreExtended() {
@@ -164,7 +107,7 @@ final class DetectionTests: XCTestCase {
 
     func testDropsWhileBusy() throws {
         let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 1)
-        let detector = VisionPoseDetector(label: "drop")
+        let detector = try Self.detector("drop")
         let done = expectation(description: "erstes Bild")
         let results = Counter()
         for i in 0 ..< 5 {
@@ -183,7 +126,7 @@ final class DetectionTests: XCTestCase {
 
     func testBodyOrientationOnVideo() throws {
         let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
-        let detector = VisionPoseDetector(label: "a", options: .init(bodyPose3D: .everyFrame))
+        let detector = try Self.detector("a")
         var found = 0, frontal = 0, leftRightOK = 0, worldOK = 0, worldCount = 0, handsSeen = 0, chiralityOK = 0, faces = 0
         var times: [Double] = []
         for (i, jpeg) in frames.enumerated() {
@@ -230,69 +173,20 @@ final class DetectionTests: XCTestCase {
         if handsSeen > 0 { XCTAssertGreaterThanOrEqual(chiralityOK * 10, handsSeen * 7) }
     }
 
-    func testAsync3DCarriesWorld() throws {
-        // Standardmodus: 3D auf eigener Warteschlange, die 2D-Bilder fuehren die letzte 3D-Pose weiter
-        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
-        let detector = VisionPoseDetector(label: "async")
-        var withWorld = 0
-        for (i, jpeg) in frames.enumerated() {
-            let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) / 30, wantHands: false, wantFace: false)
-            if i == 0 { detector.waitFor3D() }
-            guard let img = f.image, let w = f.world else { continue }
-            withWorld += 1
-            XCTAssertLessThan(w[11].y, -0.2, "Bild \(i): linke Schulter nicht oben")
-            XCTAssertGreaterThan(w[27].y, 0.3, "Bild \(i): Knoechel nicht unten")
-            XCTAssertGreaterThan((w[11].x - w[12].x) * (img[11].x - img[12].x), 0, "Bild \(i): Seiten vertauscht")
-        }
-        print("Async 3D: Welt in \(withWorld)/\(frames.count) Bildern")
-        XCTAssertGreaterThanOrEqual(withWorld, frames.count * 8 / 10)
-    }
-
-    func testPicksBodyMatching3D() throws {
-        // aufnahme_a 0.5-5 s: 2D findet auch die Spiegelung im Fenster (rechts, groesser, sicherer), 3D nur
-        // die echte Person am linken Rand. Bild- und Weltpunkte muessen von derselben Person kommen.
-        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 0.5, count: 30, step: 0.15)
-        let detector = VisionPoseDetector(label: "match", options: .init(bodyPose3D: .everyFrame))
-        var several = 0, checked = 0
-        for (i, jpeg) in frames.enumerated() {
-            let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) * 0.15, wantHands: false, wantFace: false)
-            // Vergleich direkt mit Vision
-            let body2D = VNDetectHumanBodyPoseRequest(), body3D = VNDetectHumanBodyPose3DRequest()
-            let decoded = try XCTUnwrap(VisionPoseDetector.decode(jpeg))
-            try VNImageRequestHandler(cgImage: decoded.image, orientation: decoded.orientation).perform([body2D, body3D])
-            if (body2D.results?.count ?? 0) > 1 { several += 1 }
-            guard let img = f.image, f.world != nil, let obs = body3D.results?.first,
-                  let ref = VisionMapping.imageReference(obs)
-            else { continue }
-            checked += 1
-            let aspect = Double(f.width) / Double(f.height)
-            // Dieselbe Person (die 3D-Pose verwechselt am Bildrand manchmal die Seiten)
-            XCTAssertLessThan(VisionMapping.coreDistance(img, ref, aspect: aspect, allowSwap: true), VisionPoseDetector.match3DDistance,
-                              "Bild \(i): 2D-Person passt nicht zur 3D-Person")
-            let hips = [23, 24].filter { img[$0].visibility > 0 }.map { img[$0].x }
-            XCTAssertLessThan(hips.reduce(0, +) / Double(max(hips.count, 1)), 0.45, "Bild \(i): Spiegelung gewaehlt")
-        }
-        print("Zuordnung 2D/3D: \(several) Bilder mit mehreren Personen, \(checked) mit Welt geprueft")
-        XCTAssertGreaterThan(several, 0)
-        XCTAssertGreaterThan(checked, 5)
-    }
-
     func testWorldSurvivesClockJumpAndReset() throws {
-        // Aufnahmezeit springt zurueck (Geraetezeit vor dem Uhrabgleich, danach Mac-Zeit): die Weltpunkte
-        // muessen nach der naechsten 3D-Messung wieder kommen
+        // Aufnahmezeit springt zurueck (Geraetezeit vor dem Uhrabgleich, danach Mac-Zeit): Bild- und
+        // Weltpunkte muessen weiter kommen (die Glaettung darf an der alten Zeit nicht haengen bleiben)
         let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
-        let detector = VisionPoseDetector(label: "jump")
+        let detector = try Self.detector("jump")
         for i in 0 ..< 10 {
             _ = detector.detectNow(jpeg: frames[i], stamp: 5000 + Double(i) / 30, wantHands: false, wantFace: false)
-            detector.waitFor3D()
         }
         var after = 0
         for i in 10 ..< 30 {
             let f = detector.detectNow(jpeg: frames[i], stamp: Double(i) / 30, wantHands: false, wantFace: false)
-            detector.waitFor3D()
-            if f.world != nil { after += 1 }
+            if let img = f.image, f.world != nil, img[0].y < img[23].y, !img[0].y.isNaN { after += 1 }
         }
-        print("Nach Zeitsprung: Welt in \(after)/20 Bildern")
+        print("Nach Zeitsprung: Person in \(after)/20 Bildern")
         XCTAssertGreaterThanOrEqual(after, 15)
 
         // reset(): eine laufende Erkennung liefert nichts mehr ab
@@ -306,11 +200,22 @@ final class DetectionTests: XCTestCase {
         wait(for: [done], timeout: 10)
     }
 
+    func testModelMissingGivesErrorAndNoPerson() throws {
+        let frames = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 1)
+        let missing = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("gibt-es-nicht.mlpackage")
+        let detector = CameraPoseDetector(label: "ohne", options: .init(landmarkerModel: missing))
+        let f = detector.detectNow(jpeg: frames[0], stamp: 0, wantHands: true, wantFace: true)
+        XCTAssertNil(f.image)
+        XCTAssertNil(f.world)
+        XCTAssertGreaterThan(f.width, 0)
+        XCTAssertNotNil(detector.landmarkerError)
+    }
+
     func testHandsAndFaceOnVideo() throws {
         // Haende: kein Fingerpunkt mehr auf dem Handgelenk. Gesicht: auch in der Ferne (Kopfausschnitt),
         // und immer das der getrackten Person (Nase im vergroesserten Gesichtsrahmen).
         let frames = try Self.frames(video: "aufnahme_a.mp4", start: 12, count: 29, step: 0.5)
-        let detector = VisionPoseDetector(label: "hands", options: .init(bodyPose3D: .off))
+        let detector = try Self.detector("hands")
         var hands = 0, collapsed = 0, withPerson = 0, faces = 0, headSure = 0
         for (i, jpeg) in frames.enumerated() {
             let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) * 0.5, wantHands: true, wantFace: true)
@@ -322,11 +227,16 @@ final class DetectionTests: XCTestCase {
             }
             guard let img = f.image else { continue }
             withPerson += 1
-            if img[0].visibility >= 0.5, img[7].visibility >= 0.5, img[8].visibility >= 0.5 { headSure += 1 }
-            if f.face != nil { faces += 1 }
+            // Der Kamera zugewandt (Schultern hoechstens 60 Grad gedreht): dann muss das Gesicht gefunden werden.
+            // Die Sichtbarkeit von Nase und Ohren taugt dafuer nicht, das Modell schaetzt sie auch von hinten.
+            let yaw = f.world.flatMap { shoulderYaw($0) }
+            if let yaw, abs(yaw) < 60 {
+                headSure += 1
+                if f.face != nil { faces += 1 }
+            }
         }
         print("Video a 12-26 s: Haende \(hands), Punkte auf dem Handgelenk \(collapsed); Person \(withPerson), "
-            + "Kopf sicher \(headSure), Gesicht \(faces)")
+            + "zugewandt \(headSure), davon mit Gesicht \(faces)")
         XCTAssertEqual(collapsed, 0)
         XCTAssertGreaterThan(hands, 0)
         XCTAssertGreaterThanOrEqual(faces, headSure * 8 / 10)
@@ -339,18 +249,11 @@ final class DetectionTests: XCTestCase {
         // roll: Augenlinie im Bild.
         var frames = try Self.frames(video: "aufnahme_a.mp4", start: 12, count: 62, step: 0.5)
         frames += try Self.frames(video: "aufnahme_b.mp4", start: 12, count: 62, step: 0.5)
-        let detector = VisionPoseDetector(label: "face", options: .init(bodyPose3D: .off))
+        let detector = try Self.detector("face")
         var yawAgree = 0, yawTotal = 0, rollAgree = 0, rollTotal = 0
-        var pitchPairs: [(look: Double, nose: Double)] = []
         for (i, jpeg) in frames.enumerated() {
             let f = detector.detectNow(jpeg: jpeg, stamp: Double(i), wantHands: false, wantFace: true)
             guard let img = f.image, let face = f.face, img[0].visibility > 0.3 else { continue }
-            if img[7].visibility > 0.3, img[8].visibility > 0.3 {
-                // Nase unter der Ohrlinie (Bild-y nach unten) gegen Blick nach unten (look.y < 0)
-                let span = hypot(img[7].x - img[8].x, img[7].y - img[8].y)
-                let q0 = simd_quatd(ix: face.q[0], iy: face.q[1], iz: face.q[2], r: face.q[3])
-                pitchPairs.append((q0.act(SIMD3(0, 0, 1)).y, (img[0].y - (img[7].y + img[8].y) / 2) / max(span, 1e-3)))
-            }
             let q = simd_quatd(ix: face.q[0], iy: face.q[1], iz: face.q[2], r: face.q[3])
             let look = q.act(SIMD3(0, 0, 1))
             let lEar = img[7].visibility > 0.3, rEar = img[8].visibility > 0.3
@@ -379,13 +282,9 @@ final class DetectionTests: XCTestCase {
                 }
             }
         }
-        // pitch: Streuung im Video zu klein fuer eine Korrelation; im Mittel filmt die Kamera von unten
-        // (Nase ueber der Ohrlinie), dann muss auch der Avatar-Blick im Mittel nach oben gehen.
-        let meanLook = pitchPairs.map(\.look).reduce(0, +) / Double(max(pitchPairs.count, 1))
-        let meanNose = pitchPairs.map(\.nose).reduce(0, +) / Double(max(pitchPairs.count, 1))
-        print("Gesicht: yaw stimmt \(yawAgree)/\(yawTotal), roll stimmt \(rollAgree)/\(rollTotal), "
-            + "pitch im Mittel: Blick-y \(String(format: "%.2f", meanLook)), Nase unter Ohrlinie \(String(format: "%.2f", meanNose))")
-        if pitchPairs.count >= 5, abs(meanNose) > 0.05 { XCTAssertEqual(meanLook > 0, meanNose < 0, "pitch-Vorzeichen") }
+        // pitch laesst sich aus den Koerperpunkten nicht pruefen: Nase und Ohren des Landmarkenmodells liegen
+        // auch bei geradem Blick nicht auf einer Hoehe, und der Kopf nickt im Video kaum.
+        print("Gesicht: yaw stimmt \(yawAgree)/\(yawTotal), roll stimmt \(rollAgree)/\(rollTotal)")
         XCTAssertGreaterThanOrEqual(yawTotal, 5)
         XCTAssertGreaterThanOrEqual(yawAgree * 10, yawTotal * 8)
         if rollTotal >= 5 { XCTAssertGreaterThanOrEqual(rollAgree * 10, rollTotal * 7) }
@@ -394,26 +293,20 @@ final class DetectionTests: XCTestCase {
     func testBenchmark() throws {
         let a = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
         let b = try Self.frames(video: "aufnahme_b.mp4", start: 15, count: 30)
-        func measure(_ name: String, options: VisionPoseDetector.Options, hands: Bool, face: Bool) -> Double {
-            let d = VisionPoseDetector(label: name, options: options)
+        func measure(_ name: String, hands: Bool, face: Bool) throws {
+            let d = try Self.detector(name)
             _ = d.detectNow(jpeg: a[0], stamp: 0, wantHands: hands, wantFace: face) // Modelle laden
             let t0 = CFAbsoluteTimeGetCurrent()
-            for (i, jpeg) in a.enumerated() { _ = d.detectNow(jpeg: jpeg, stamp: Double(i), wantHands: hands, wantFace: face) }
+            for (i, jpeg) in a.enumerated() { _ = d.detectNow(jpeg: jpeg, stamp: Double(i) / 30, wantHands: hands, wantFace: face) }
             let ms = (CFAbsoluteTimeGetCurrent() - t0) / Double(a.count) * 1000
             print("Benchmark \(name): \(String(format: "%.1f", ms)) ms pro Bild")
-            return ms
         }
-        _ = measure("nur 2D", options: .init(bodyPose3D: .off), hands: false, face: false)
-        _ = measure("nur 2D +Haende+Gesicht", options: .init(bodyPose3D: .off), hands: true, face: true)
-        _ = measure("2D+3D in jedem Bild", options: .init(bodyPose3D: .everyFrame), hands: false, face: false)
-        _ = measure("2D+3D in jedem Bild +Haende+Gesicht", options: .init(bodyPose3D: .everyFrame), hands: true, face: true)
-        _ = measure("3D jedes 3. Bild +Haende+Gesicht", options: .init(bodyPose3D: .everyNth(3)), hands: true, face: true)
-        _ = measure("Standard (3D parallel) ohne Haende/Gesicht", options: .init(), hands: false, face: false)
-        _ = measure("Standard (3D parallel) +Haende+Gesicht", options: .init(), hands: true, face: true)
+        try measure("nur Koerper", hands: false, face: false)
+        try measure("Koerper +Haende+Gesicht", hands: true, face: true)
 
         // Zwei Detektoren parallel auf zwei Videos
         for (label, hands) in [("ohne Haende/Gesicht", false), ("mit Haenden/Gesicht", true)] {
-            let da = VisionPoseDetector(label: "pa"), db = VisionPoseDetector(label: "pb")
+            let da = try Self.detector("pa"), db = try Self.detector("pb")
             _ = da.detectNow(jpeg: a[0], stamp: 0, wantHands: hands, wantFace: hands)
             _ = db.detectNow(jpeg: b[0], stamp: 0, wantHands: hands, wantFace: hands)
             let t0 = CFAbsoluteTimeGetCurrent()
@@ -429,6 +322,14 @@ final class DetectionTests: XCTestCase {
     }
 
     // MARK: - Hilfen
+
+    /** Erkennung mit dem Landmarkenmodell aus data/models, sonst XCTSkip */
+    static func detector(_ label: String) throws -> CameraPoseDetector {
+        guard FileManager.default.fileExists(atPath: MediaPipeTests.model.path) else {
+            throw XCTSkip("Modell der Koerpererkennung fehlt: \(MediaPipeTests.model.path) (scripts/mediapipe-coreml)")
+        }
+        return CameraPoseDetector(label: label, options: .init(landmarkerModel: MediaPipeTests.model))
+    }
 
     /** JPEGs aus einem Testvideo (Sekunde `start`, Abstand `step`), sonst XCTSkip */
     static func frames(video: String, start: Double, count: Int, step: Double = 1.0 / 30) throws -> [Data] {

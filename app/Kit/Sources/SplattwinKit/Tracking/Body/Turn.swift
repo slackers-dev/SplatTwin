@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/turn.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von turn.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Drehwinkel einer Person aus der Schulterlinie mitzaehlen (gefuehrte Aufnahme).
 
 /** Winkel auf -180..180 Grad (Rest wie % in JS, Vorzeichen des Dividenden). */

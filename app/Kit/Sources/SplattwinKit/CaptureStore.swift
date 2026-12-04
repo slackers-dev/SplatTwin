@@ -1,7 +1,7 @@
 import Foundation
 
-/// Die Metadatei einer Aufnahme (M-9). Die oberen Felder sind dieselben wie bei capture.html,
-/// damit `splattwin process` beide Arten von Aufnahmen gleich verarbeitet (Vertrag: contracts/capture.schema.json). Unter `app` steht
+/// Die Metadatei einer Aufnahme (M-9). Die oberen Felder liest `splattwin process`
+/// (Vertrag: contracts/capture.schema.json). Unter `app` steht
 /// alles Weitere, was die App weiss.
 public struct CaptureMeta: Codable, Equatable {
     public struct Saved: Codable, Equatable {
@@ -96,7 +96,7 @@ public struct CaptureEntry: Identifiable, Equatable {
     public let date: Date
     /// nil bei einer Aufnahme, deren Metadatei sich nicht lesen laesst.
     public let meta: CaptureMeta?
-    /// Aufnahmen aus capture.html haben keinen App-Teil, lassen sich aber genauso rechnen.
+    /// Alte Aufnahmen aus dem Browser-Prototyp haben keinen App-Teil, lassen sich aber genauso rechnen.
     public let fromApp: Bool
     public let hasSplat: Bool
 }

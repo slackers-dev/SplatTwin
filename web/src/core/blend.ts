@@ -1,11 +1,11 @@
-// Weiche Bewegung aus wenigen Bildern: Die Tracking-Seite schickt 10 bis 30 Bilder pro Sekunde, der
+// Weiche Bewegung aus wenigen Bildern: Das Tracking (Mac-App) schickt 10 bis 30 Bilder pro Sekunde, der
 // Bildschirm zeigt 60 oder mehr, und die Bilder kommen unregelmaessig an (Netz, Server, Browser: mal zwei
 // kurz nacheinander, mal eine Luecke).
 //
 // Darum ein kleiner Puffer wie bei Online-Spielen: Die Buehne spielt die Bilder mit kurzer Verzoegerung
 // genau im Takt ab, in dem der Sender sie erzeugt hat (Zeitstempel t), und blendet zwischen den beiden
-// Bildern, die den Abspielzeitpunkt einrahmen. So laeuft die Bewegung so gleichmaessig wie auf der
-// Tracking-Seite, und Geschwindigkeiten stimmen (wichtig fuer die Drehbegrenzung im Avatar). Die
+// Bildern, die den Abspielzeitpunkt einrahmen. So laeuft die Bewegung so gleichmaessig wie beim
+// Sender, und Geschwindigkeiten stimmen (wichtig fuer die Drehbegrenzung im Avatar). Die
 // Verzoegerung passt sich an: ein Bildabstand plus die groesste Schwankung der Laufzeit, 60 bis 250 ms.
 import type { LiveFrame } from '../contracts';
 import { mixFace } from './face';
@@ -26,7 +26,7 @@ export function mixPoints(a: Points | null | undefined, b: Points | null, k: num
 // Rumpf: Schultern und Hueften. Springt einer davon zwischen zwei Bildern weiter als TORSO_JUMP, wird nicht
 // uebergeblendet: Dreht sich die Person oder vertauscht die Erkennung links und rechts (von hinten
 // haeufig), fielen Schultern und Hueften im Zwischenbild fast auf einen Punkt. Daraus ist keine Richtung
-// mehr abzulesen, und der Avatar kippte auf der Buehne um (die Tracking-Seite blendet nicht ueber).
+// mehr abzulesen, und der Avatar kippte auf der Buehne um.
 const TORSO = [11, 12, 23, 24];
 const TORSO_JUMP = 0.15; // m
 

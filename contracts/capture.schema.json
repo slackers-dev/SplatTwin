@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "capture.schema.json",
   "title": "Capture",
-  "description": "Metadatei einer Aufnahme: data/captures/<name>.json. Schreiben: capture.html und die Mac-App. Lesen: splattwin process. Alle Zeiten in Sekunden im Video der Kamera a.",
+  "description": "Metadatei einer Aufnahme: data/captures/<name>.json. Schreiben: die Mac-App. Lesen: splattwin process. Alle Zeiten in Sekunden im Video der Kamera a.",
   "type": "object",
   "required": ["name", "marks", "offset", "saved", "notes"],
   "properties": {
@@ -30,7 +30,7 @@
       "additionalProperties": { "$ref": "#/$defs/savedVideo" }
     },
     "notes": { "type": "array", "items": { "type": "string" } },
-    "mime": { "type": "string", "description": "Format des Browser-Rekorders (nur capture.html)." },
+    "mime": { "type": "string", "description": "Format des Browser-Rekorders (nur alte Aufnahmen aus dem Browser-Prototyp)." },
     "height": { "type": "number", "exclusiveMinimum": 0, "description": "Körpergrösse in Metern, legt den Massstab des Splats fest (nur Mac-App)." },
     "body": { "type": "string", "description": "Nur beim Gesichtsscan als eigener Aufnahme: Name der Körper-Aufnahme, auf die der Kopf gehört." },
     "app": { "type": "object", "description": "Zusatzangaben der Mac-App (Kameras, Einstellungen), frei." }

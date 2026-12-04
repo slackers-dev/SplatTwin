@@ -1,7 +1,7 @@
 import Foundation
 
 // One-Euro-Filter (Casiez, Roussel, Vogel 2012): adaptive Glaettung fuer zitternde Messpunkte,
-// Port von web/src/core/one-euro.ts.
+// Port von one-euro.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
 // Ein Tiefpass, dessen Grenzfrequenz mit der Geschwindigkeit steigt:
 //   cutoff = minCutoff + beta * |Geschwindigkeit|

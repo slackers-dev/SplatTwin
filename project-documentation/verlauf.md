@@ -2,6 +2,23 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 03.12.2026: Aufgeräumt, ein Weg statt zwei
+
+- Aufnahme und Live-Tracking laufen nur noch in der Mac-App, der Browser zeigt Bühne, Regie und Viewer.
+  Begründung, Messungen und was offen ist: [Entscheidung 0016](entscheidungen/0016-ein-weg-statt-zwei.md).
+- **Aufnahme:** Die Körpererkennung rechnet nativ statt in einer unsichtbaren Webansicht. Gezählte Drehung
+  auf alten Aufnahmen wie damals im Browser (355°, −356°, 351° statt 355° am Videoende).
+- **Entfernt:** `tracking.html`, `capture.html` samt Erkennung und Mathematik im Web, die Brücke der App
+  zum Browser (Port 8932), `/api/capture`, Apple Vision als wählbare Körpererkennung. Der letzte Stand des
+  Prototyps liegt im Git-Tag `browser-prototyp`.
+- **Neu:** Im Tracking lässt sich die Adresse des Servers eintragen; mit dem Passwort des Platzes meldet
+  sich die App als Presenter an. So trackt der zweite Presenter von seinem eigenen Mac.
+- **App aufgeteilt:** `AppModel.swift` nach Themen, der Server auf diesem Rechner als `LocalServer`.
+- **Sackgasse:** Auf der alten Aufnahme `scan-2101` sprang die gezählte Drehung. Ein Medianfilter gegen
+  Ausreisser wurde ausprobiert und wieder verworfen, denn die Ursache liegt im Video: Die Kamera wechselt
+  bei 26,5 s mitten in der Drehung die Linse. Die Aufnahme taugt darum nicht als Test.
+- Noch nicht am echten Gerät geprüft: Aufnahme mit dem iPhone nach dem Umbau, Login von einem zweiten Mac.
+
 ## 02.12.2026: Avatare aus der Aufnahme kevatar
 
 - Eigene Aufnahme (iPhone, 4K, HDR, Drehung aus der Ferne) mit drei Wegen gerechnet:

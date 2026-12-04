@@ -1,5 +1,17 @@
 # Notizen: Zwei-Kamera-Tracking, Rektifizierung, ruhigeres und schnelleres Tracking
 
+> **In Teilen veraltet (03.12.2026).** Diese Notizen beschreiben das Tracking im Browser. Es ist seit
+> den Entscheidungen 0012 und 0016 durch das Tracking in der Mac-App ersetzt, weil der Hauptstrang von
+> Chrome der Engpass war und der Code doppelt gepflegt werden musste.
+>
+> - **Gilt weiter:** die Antwort in Kürze (Geometrie, Formel für den Tiefenfehler) und die Beobachtung zum
+>   Kalibrierfehler. Kalibrierung aus den Gelenken, EKF und One-Euro-Filter laufen heute in Swift
+>   (`app/Kit/Sources/SplattwinKit/Tracking/Core/Stereo.swift`, `EKF.swift`, `OneEuro.swift`).
+> - **Verworfen und entfernt:** die rektifizierte Ansicht mit Genauigkeitsanzeige (hing an der
+>   Tracking-Seite, als Messwerkzeug für die Präsentation gedacht, im Betrieb nicht gebraucht), die
+>   Erkennung in Hintergrund-Strängen des Browsers und die Brücke der Mac-App (Port 8932).
+> - Dateinamen wie `core/stereo.ts` oder `tracking/…` verweisen auf den Git-Tag `browser-prototyp`.
+
 Stand 27.11.2026. Erkenntnisse aus einer Sitzung zum Tracking mit Webcam (Kamera A) und iPhone
 (Kamera B). Die Entscheidung zur Rektifizierung steht in
 [Entscheidung 0010](../project-documentation/entscheidungen/0010-rektifizierung-als-messwerkzeug.md).
@@ -37,7 +49,7 @@ können?
   Browser; und bei kleinem Abstand gilt dieselbe Formel. Der passende Weg für genauere Gelenke aus
   mehreren Kameras wäre lernende Triangulation (Iskakov et al. 2019), braucht aber Training und GPU.
 
-## Was gebaut wurde
+## Was gebaut wurde (veraltet, nur noch im Tag `browser-prototyp`)
 
 | Teil | Wo | Was |
 |---|---|---|
@@ -59,7 +71,10 @@ die Streuung des Versatzes, /√2 die eines einzelnen Bildpunkts. Daraus rechnet
 `triangulationPrecision` die Unsicherheit des triangulierten Punkts. Weil die Kameras nicht gleichzeitig
 aufnehmen, wächst der Versatz bei Bewegung; für eine faire Messung kurz still stehen.
 
-## Messungen: Wo die Erkennung rechnen soll
+## Messungen: Wo die Erkennung rechnen soll (veraltet, betrifft nur Chrome)
+
+In der App rechnet jede Kamera ihre Erkennung auf einer eigenen Warteschlange, der Körper braucht etwa
+7 ms pro Bild (Entscheidung 0013). Die Messung unten war der Grund für den Umzug.
 
 Testvideo mit 30 Bildern/s (540p) als beide Kameras, Chrome ohne Fenster auf dem MacBook. Mehr als 30
 ist nicht möglich.
@@ -90,14 +105,17 @@ Modul), weil es seinen WebAssembly-Teil mit `importScripts` lädt. Mit echten Ka
   `splattwin serve 8932` belegt. Nach dessen Ende und einem Neustart der App ging es. Ursache im Code:
   `WebBridge.start()` (`app/Kit/Sources/SplattwinKit/WebBridge.swift`) setzt keinen
   `stateUpdateHandler`; scheitert der Listener erst nach dem Start, merkt die App es nicht. Also:
-  Port 8932 nie für den Server verwenden.
+  Port 8932 nie für den Server verwenden. *Erledigt: Die Brücke gibt es seit Entscheidung 0016 nicht mehr.*
 - **Die Mac-App rechnet mit.** Sie erkennt auf jedem verbundenen Handy selbst Körper und Gesicht (bis
   20 Bilder/s, für die geführte Aufnahme), auch beim Live-Tracking. Das kostet GPU, die Chrome fehlt.
+  *Erledigt: Die Erkennung der Aufnahme rechnet nur noch auf der Seite «Aufnahme» und nie neben dem Tracking.*
 
 ## Offen
 
-- Alles oben mit zwei echten Kameras prüfen (Bildrate, Glättung, Genauigkeitsanzeige).
-- Kamera A mit dem Schachbrett kalibrieren, Stereo neu.
-- Mac-App: Fehler der Brücke anzeigen und neu versuchen; eigene Körper- und Gesichtserkennung
-  pausieren, solange keine Aufnahme läuft.
+- ~~Alles oben mit zwei echten Kameras prüfen (Bildrate, Glättung, Genauigkeitsanzeige).~~ Hinfällig,
+  betrifft die Tracking-Seite.
+- Kamera A mit dem Schachbrett kalibrieren, Stereo neu (heute in der Mac-App unter «Kameradaten»).
+- ~~Mac-App: Fehler der Brücke anzeigen und neu versuchen; eigene Körper- und Gesichtserkennung
+  pausieren, solange keine Aufnahme läuft.~~ Erledigt mit Entscheidung 0016 (Brücke entfernt, Erkennung
+  pausiert).
 - Finger aus beiden Kameras echt fusionieren (heute nur Ersatz, wenn Kamera A eine Hand nicht sieht).

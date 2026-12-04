@@ -3,9 +3,9 @@ import Combine
 import Foundation
 import SplattwinKit
 
-// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kameras A und B -> je eine Vision-Erkennung
+// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kameras A und B -> je eine Erkennung
 // (parallel, eigene Warteschlangen) -> LiveTrackingSession (Tracker auf eigener serieller Warteschlange,
-// nicht auf dem MainActor) -> LiveSender an den Server. Chrome zeigt nur noch die Buehne (live.html).
+// nicht auf dem MainActor) -> LiveSender an den Server. Der Browser zeigt nur die Buehne (live.html).
 
 /// Was sich pro Bild aendert: eigenes Objekt, damit nur Livebild und Status neu zeichnen.
 @MainActor
@@ -88,13 +88,14 @@ final class TrackingModel: ObservableObject {
     @Published var name: String { didSet { defaults.set(name, forKey: "tracking.name"); metaChanged() } }
     @Published var run: String { didSet { defaults.set(run, forKey: "tracking.run"); metaChanged() } }
     @Published var sending: Bool { didSet { defaults.set(sending, forKey: "tracking.sending"); sendingChanged() } }
+    /// Adresse des Servers mit der Buehne; leer = dieser Rechner. Fuer einen Server auf einem anderen Rechner
+    /// die Presenter-Adresse (beginnt mit «present.»), dazu das Passwort des Platzes.
+    @Published var server: String { didSet { defaults.set(server, forKey: "tracking.server"); serverChanged() } }
+    /// Passwort des Platzes fuer die Anmeldung als Presenter. Wird nicht gespeichert.
+    @Published var password = "" { didSet { serverChanged() } }
     /// Staerke des gelernten Posen-Priors (0 = aus, 1 = stark)
     @Published var priorStrength: Double {
         didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
-    }
-    /// Wer den Koerper erkennt. Wechsel waehrend des Trackings haengt die Kameras neu an.
-    @Published var bodyModel: BodyModel {
-        didSet { defaults.set(bodyModel.rawValue, forKey: "tracking.bodyModel"); if running { attachTaps() } }
     }
 
     // Zustand
@@ -107,8 +108,8 @@ final class TrackingModel: ObservableObject {
     @Published private(set) var intrinsicsB: LensIntrinsics?
     @Published var chessboard: ChessboardRun?
     @Published var message: String?
-    /// Hinweis, wenn MediaPipe gewaehlt ist, aber nicht rechnet (Modell fehlt oder laedt nicht)
-    @Published private(set) var bodyModelNote: String?
+    /// Hinweis, wenn die Koerpererkennung nicht rechnet (Modell fehlt oder laedt nicht)
+    @Published private(set) var detectionNote: String?
     /// Laeufe der Splat-Pipeline (data/runs) fuer die Auswahl «Lauf», siehe `refreshRuns`.
     @Published private(set) var runs: [String] = []
 
@@ -122,7 +123,7 @@ final class TrackingModel: ObservableObject {
     private let wants = Wants()
     private let generation = Generation()
     private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
-    private var detectors: [VisionPoseDetector] = []
+    private var detectors: [CameraPoseDetector] = []
     private var chessTap: (camera: RemoteCamera, id: UUID)?
     private var chessTask: Task<Void, Never>?
     /// Kennung des laufenden Schachbrett-Laufs: ein spaeter Rueckruf eines alten Laufs beendet den neuen nicht.
@@ -133,7 +134,8 @@ final class TrackingModel: ObservableObject {
     private var timer: Timer?
 
     // Von der App
-    var pausePose: (Bool) -> Void = { _ in }
+    /// Das Tracking wurde gestartet oder gestoppt.
+    var runningChanged: () -> Void = {}
     var ensureServer: () async -> Bool = { true }
     var baseline: () -> Double = { 0 }
     var projectDir: () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
@@ -150,12 +152,13 @@ final class TrackingModel: ObservableObject {
         name = defaults.string(forKey: "tracking.name") ?? ""
         run = defaults.string(forKey: "tracking.run") ?? ""
         sending = defaults.object(forKey: "tracking.sending") as? Bool ?? true
-        bodyModel = BodyModel(rawValue: defaults.string(forKey: "tracking.bodyModel") ?? "") ?? .mediaPipe
+        let storedServer = defaults.string(forKey: "tracking.server") ?? ""
+        server = storedServer
         priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
         stereo = TrackingStore().stereo
 
         let status = Box()
-        sender = LiveSender { text in Task { @MainActor in status.model?.senderStatus = text } }
+        sender = LiveSender(server: Self.serverURL(storedServer)) { text in Task { @MainActor in status.model?.senderStatus = text } }
         session = LiveTrackingSession(sink: sender)
         status.model = self
 
@@ -250,15 +253,36 @@ final class TrackingModel: ObservableObject {
         syncIntrinsics()
     }
 
+    // MARK: Server
+
+    /// Adresse aus dem Eingabefeld: leer = dieser Rechner; ohne «http://» gilt https, ausser auf diesem Rechner.
+    static func serverURL(_ text: String) -> URL {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return LiveSender.defaultServer }
+        if trimmed.contains("://") { return URL(string: trimmed) ?? LiveSender.defaultServer }
+        let local = trimmed.hasPrefix("127.") || trimmed.hasPrefix("localhost") || trimmed.contains(".localhost")
+        return URL(string: (local ? "http://" : "https://") + trimmed) ?? LiveSender.defaultServer
+    }
+
+    var serverURL: URL { Self.serverURL(server) }
+    /// Laeuft die Buehne auf einem anderen Rechner? Dann meldet sich die App als Presenter an.
+    var isRemote: Bool { !LiveSender.isLocal(serverURL) }
+
+    private func serverChanged() {
+        sender.server = serverURL
+        sender.password = isRemote ? password : ""
+    }
+
     // MARK: Start und Stopp
 
     func start() {
         guard !running else { return }
         guard let a = camA, a.isConnected else { message = "Kamera A wählen und verbinden."; return }
         if let b = camB, b.id == a.id { message = "Kamera B muss eine andere Kamera sein als A."; return }
+        guard landmarkerModel() != nil else { message = detectionNote; return }
         running = true
         for camera in [camA, camB].compactMap({ $0 }) { prepareCamera(camera) }
-        pausePose(true)
+        runningChanged()
         refreshRuns()
         session.reset()
         session.setBaseline(baseline())
@@ -266,7 +290,8 @@ final class TrackingModel: ObservableObject {
         attachTaps()
         sendingChanged()
         Task {
-            if sending, !(await ensureServer()) {
+            // Den Server auf diesem Rechner startet die App selbst, einen anderen nicht.
+            if sending, !isRemote, !(await ensureServer()) {
                 message = "Der Server läuft nicht: die Bühne bekommt keine Bilder. Im Projektordner «make serve» starten."
             }
         }
@@ -280,20 +305,20 @@ final class TrackingModel: ObservableObject {
         sender.stop()
         session.reset()
         live.snapshot = LiveTrackingSnapshot()
-        pausePose(false)
+        runningChanged()
     }
 
     private func attachTaps() {
         detachTaps()
         // Neue Generation: Ergebnisse, die noch von den alten Taps unterwegs sind, werden verworfen.
         let current = generation.next(), generation = generation
-        let model = landmarkerModel()
         detectors = []
+        guard let model = landmarkerModel() else { return }
         for (cam, camera) in [(TrackCamera.a, camA), (.b, camB)] {
             guard let camera else { continue }
-            // Bei jedem Anhaengen ein neuer Detektor: die letzte 3D-Messung (und ihr Zeitstempel) der alten
-            // Kamera bzw. der alten Verbindung wuerde sonst mit den 2D-Punkten der neuen weitergefuehrt.
-            let detector = VisionPoseDetector(label: cam.rawValue, options: .init(landmarkerModel: model))
+            // Bei jedem Anhaengen ein neuer Detektor: Ausschnitt und Glaettung der alten Kamera bzw. der alten
+            // Verbindung gelten fuer die neue nicht.
+            let detector = CameraPoseDetector(label: cam.rawValue, options: .init(landmarkerModel: model))
             detectors.append(detector)
             let session = session, wants = wants
             let id = camera.frames.add { _, jpeg, hubTime in
@@ -308,16 +333,15 @@ final class TrackingModel: ObservableObject {
         }
     }
 
-    /// Modell fuer MediaPipe im Projektordner, nil fuer Vision oder wenn es fehlt (dann ein Hinweis).
+    /// Modell der Koerpererkennung im Projektordner; nil, wenn es fehlt (dann ein Hinweis).
     private func landmarkerModel() -> URL? {
-        bodyModelNote = nil
-        guard bodyModel == .mediaPipe else { return nil }
         let url = projectDir().appendingPathComponent(MediaPipeLandmarker.defaultModelPath)
         guard FileManager.default.fileExists(atPath: url.path) else {
-            bodyModelNote = "MediaPipe-Modell fehlt (\(MediaPipeLandmarker.defaultModelPath)), es rechnet Apple Vision. "
-                + "Erzeugen: siehe scripts/mediapipe-coreml/README.md."
+            detectionNote = "Modell der Körpererkennung fehlt (\(MediaPipeLandmarker.defaultModelPath)): "
+                + "siehe scripts/mediapipe-coreml/README.md."
             return nil
         }
+        detectionNote = nil
         return url
     }
 
@@ -335,7 +359,7 @@ final class TrackingModel: ObservableObject {
         wants.set(hands: settings.track.fingers, face: settings.track.face)
     }
 
-    /// Ohne Filter auch ohne Glaettung, wie das Haekchen «Kalman-Filter» auf tracking.html.
+    /// Ohne Filter auch ohne Glaettung, wie frueher das Haekchen «Kalman-Filter» im Browser-Prototyp.
     private var effective: LiveTrackingSettings {
         var s = settings
         if !s.output.useFilter { s.track.smoothing = 0 }
@@ -376,8 +400,8 @@ final class TrackingModel: ObservableObject {
 
     private func tick() {
         guard running else { return }
-        if let error = detectors.lazy.compactMap(\.landmarkerError).first, bodyModelNote != error {
-            bodyModelNote = error + " Es rechnet Apple Vision."
+        if let error = detectors.lazy.compactMap(\.landmarkerError).first, detectionNote != error {
+            detectionNote = error
         }
         syncIntrinsics()
         session.setBaseline(baseline())
@@ -565,11 +589,11 @@ final class TrackingModel: ObservableObject {
 
     func openStage() {
         Task {
-            guard await ensureServer() else {
+            if !isRemote, !(await ensureServer()) {
                 message = "Der Server lässt sich nicht starten. Im Projektordner «make serve» ausführen."
                 return
             }
-            if let url = URL(string: "http://127.0.0.1:8931/live.html") { NSWorkspace.shared.open(url) }
+            NSWorkspace.shared.open(serverURL.appendingPathComponent("live.html"))
         }
     }
 }

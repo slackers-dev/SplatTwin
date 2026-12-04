@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/hands.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von hands.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Haende der Koerperseite zuordnen: ueber den Abstand zum Handgelenk der Koerperpose
 // (robuster als das Links/Rechts-Label des Handmodells).
 

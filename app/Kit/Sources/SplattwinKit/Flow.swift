@@ -1,7 +1,7 @@
 import Foundation
 
-/// Was die Koerpererkennung in einem Bild einer Kamera sieht (M-5). Die Erkennung selbst
-/// laeuft auf dem Mac mit demselben Modell wie im Browser-Prototyp.
+/// Was die Koerpererkennung in einem Bild einer Kamera sieht (M-5). Gerechnet aus dem Ergebnis der
+/// nativen Erkennung, siehe Detection/CaptureObservation.swift.
 public struct PoseObservation: Codable, Equatable, Sendable {
     public var present = false
     /// Leer = fuer die Koerperaufnahme gut im Bild, sonst der Grund.
@@ -70,7 +70,7 @@ public struct FlowOptions: Codable, Equatable, Sendable {
     }
 }
 
-/// Der gefuehrte Ablauf aus capture.html als Zustandsmaschine: leerer Raum, Pose, Drehung,
+/// Der gefuehrte Ablauf als Zustandsmaschine: leerer Raum, Pose, Drehung,
 /// optional Gesichtsscan (M-4, M-6, M-7). Rechnet nur; Kameras und Ansagen haengen aussen dran.
 public final class FlowEngine {
     public enum Phase: String, Sendable { case idle, empty, poseBody, turnBody, motion, poseFace, turnFace, done }

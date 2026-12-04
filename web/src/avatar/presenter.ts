@@ -11,9 +11,8 @@ import { cloneRobot } from './robot';
 import { SEATS, seatPosition } from './room';
 import { loadSplatAvatar, type SplatAvatar } from './splat-avatar';
 
-// So lange ohne Bild gilt ein Presenter als offline. Grosszuegig: Laeuft die Tracking-Seite gedrosselt
-// (verdecktes Fenster), kommen die Bilder in Abstaenden von bis zu 2,5 s, der Presenter soll dann
-// stocken, aber nicht verschwinden.
+// So lange ohne Bild gilt ein Presenter als offline. Grosszuegig: Stockt das Senden kurz (Netz, Rechner
+// ausgelastet), soll der Presenter stocken, aber nicht verschwinden.
 const STALE_MS = 5000;
 const ROAM = 1.4; // so weit (m) darf ein Presenter von seinem Platz weglaufen
 
@@ -45,6 +44,8 @@ export class Presenter {
     private readonly scene: THREE.Scene,
     private readonly renderer: THREE.WebGLRenderer,
     template: THREE.Object3D,
+    /** Darf diese Seite den vorgerechneten Splat (skin.bin) hochladen? Nur Presenter und dieser Rechner. */
+    private readonly mayUpload: Promise<boolean> = Promise.resolve(false),
   ) {
     const seat = SEATS[slot];
     this.group.position.copy(seatPosition(slot));
@@ -112,7 +113,7 @@ export class Presenter {
       this.splat = null;
       this.loading = true;
       try {
-        this.splat = await loadSplatAvatar(this.scene, this.renderer, this.retargeter, run);
+        this.splat = await loadSplatAvatar(this.scene, this.renderer, this.retargeter, run, { upload: await this.mayUpload });
         this.splat.setVisible(this.splatOn && this.online);
       } catch (err) {
         console.warn(`Splat fuer Platz ${this.slot} nicht geladen, zeige den Roboter:`, err);

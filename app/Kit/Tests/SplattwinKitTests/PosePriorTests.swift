@@ -84,7 +84,7 @@ final class PosePriorTests: XCTestCase {
         guard FileManager.default.fileExists(atPath: MediaPipeTests.model.path) else { throw XCTSkip("MediaPipe-Modell fehlt") }
         let prior = try prior()
         let frames = try DetectionTests.frames(video: "aufnahme_a.mp4", start: 15, count: 90)
-        let detector = VisionPoseDetector(label: "mp", options: .init(landmarkerModel: MediaPipeTests.model))
+        let detector = CameraPoseDetector(label: "mp", options: .init(landmarkerModel: MediaPipeTests.model))
         var changes: [Double] = [], mahal: [Double] = [], times: [Double] = []
         for (i, jpeg) in frames.enumerated() {
             let f = detector.detectNow(jpeg: jpeg, stamp: Double(i) / 30, wantHands: false, wantFace: false)

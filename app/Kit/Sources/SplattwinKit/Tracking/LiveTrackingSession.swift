@@ -21,7 +21,7 @@ public protocol LiveFrameSink: AnyObject {
 
 extension LiveSender: LiveFrameSink {}
 
-/** Einstellungen des Live-Trackings, wie die Regler und Haekchen auf tracking.html. */
+/** Einstellungen des Live-Trackings (Regler und Haekchen der Oberflaeche). */
 public struct LiveTrackingSettings: Equatable, Sendable, Codable {
     public var track: TrackSettings
     public var output: LiveOutputSettings

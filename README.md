@@ -4,17 +4,17 @@ Projekt im Modul CVAI: eine Person als Gaussian Splat aufnehmen und live per Kam
 
 ```
 Aufnahme            Rekonstruktion                       Live-Avatar
-capture.html   ──►  splattwin process                ──►  tracking.html
-oder Mac-App        Video → Masken → COLMAP → Brush       Kamera → Pose → Filter → Skelett → Splat
-                    → splat.ply, splat.json, rig.json     live.html: Bühne mit zwei Presentern und Folien
+Mac-App        ──►  splattwin process                ──►  Mac-App: Kamera → Pose → Filter → Punkte
+und iPhone          Video → Masken → COLMAP → Brush       live.html: Bühne mit zwei Presentern und Folien
+                    → splat.ply, splat.json, rig.json     (Skelett → Splat im Browser)
 ```
 
 | Ordner | Inhalt |
 |---|---|
-| [`web/`](web/) | Seiten in TypeScript (Vite): Tracking, Aufnahme, Viewer, Bühne, Regie |
+| [`web/`](web/) | Seiten in TypeScript (Vite): Bühne, Regie, Viewer |
 | [`python/`](python/) | Paket `splattwin`: Pipeline (Video → Splat) und lokaler Server |
 | [`contracts/`](contracts/) | Datenformate zwischen den Teilen als JSON-Schema |
-| [`app/`](app/) | Mac- und iPhone-App für Aufnahme und Kameras, siehe [`app/README.md`](app/README.md) |
+| [`app/`](app/) | Mac- und iPhone-App: Kameras, geführte Aufnahme und Live-Tracking, siehe [`app/README.md`](app/README.md) |
 | [`docs/`](docs/) | [Spickzettel](docs/spickzettel.md), [Architektur](docs/architektur.md), [Konventionen](docs/konventionen.md), [Anforderungen an die App](docs/app-anforderungen.md), [Notizen zum SMPL-Avatar](docs/notizen-smpl-avatar.md), [Notizen zum Zwei-Kamera-Tracking](docs/notizen-stereo-tracking.md) |
 | [`project-documentation/`](project-documentation/) | Verlauf und Entscheidungen des Projekts |
 | `data/` | Aufnahmen, Läufe und Tools, **nicht im Repo** |
@@ -49,8 +49,13 @@ tar -xf brush-app-aarch64-apple-darwin.tar.xz
 xattr -dr com.apple.quarantine brush-app-aarch64-apple-darwin   # sonst blockiert macOS das Programm
 ```
 
-Das MediaPipe-Modell (`data/tools/pose_landmarker_heavy.task`) lädt die Pipeline beim ersten Gebrauch selbst.
-Mit `SPLATTWIN_DATA=<ordner>` liegt `data/` woanders.
+Das MediaPipe-Modell der Pipeline (`data/tools/pose_landmarker_heavy.task`) lädt sie beim ersten Gebrauch
+selbst. Mit `SPLATTWIN_DATA=<ordner>` liegt `data/` woanders.
+
+Die Mac-App braucht für Aufnahme und Tracking das Landmarkenmodell als CoreML-Modell in
+`data/models/PoseLandmarksHeavy.mlpackage`. Einmal erzeugen, siehe
+[`scripts/mediapipe-coreml/README.md`](scripts/mediapipe-coreml/README.md). Ohne das Modell startet beides
+nicht, und die App sagt, was fehlt.
 
 ## Starten
 
@@ -59,7 +64,10 @@ make serve        # Seiten bauen, Server starten: http://127.0.0.1:8931
 make dev          # zum Entwickeln: Server und Vite mit Neuladen (Adresse zeigt Vite)
 ```
 
-Die Startseite verlinkt alle Seiten. Die Kamera gibt Chrome nur über `127.0.0.1` oder `localhost` frei.
+Die Startseite verlinkt alle Seiten. Aufnahme und Live-Tracking laufen in der Mac-App
+([`app/README.md`](app/README.md)); sie startet den Server bei Bedarf selbst. Den früheren Weg im Browser
+(`tracking.html`, `capture.html`) gibt es seit [Entscheidung 0016](project-documentation/entscheidungen/0016-ein-weg-statt-zwei.md)
+nicht mehr, der letzte Stand liegt im Git-Tag `browser-prototyp`.
 
 ### Splat aus einem Video
 
@@ -68,8 +76,8 @@ uv run splattwin splat video.mov --bg-start 1 --bg-seconds 4 --start 8 --end 26 
 uv run splattwin rig video
 ```
 
-Ergebnis in `data/runs/video/`, ansehen mit `viewer.html?run=video`, als Avatar `tracking.html?run=video`.
-Eine Aufnahme aus `capture.html` oder der App rechnet `uv run splattwin process <name>` in einem Schritt
+Ergebnis in `data/runs/video/`, ansehen mit `viewer.html?run=video`, als Avatar in der Mac-App unter
+«Tracking» den Lauf `video` wählen. Eine Aufnahme der App rechnet `uv run splattwin process <name>` in einem Schritt
 (Splat, Kopf, Gelenke). Hinweise für gute Aufnahmen: [`docs/notizen-smpl-avatar.md`](docs/notizen-smpl-avatar.md).
 
 ### Avatar aus Fotos mit LHM++ (Versuch, RunPod)
@@ -94,21 +102,25 @@ SPLATTWIN_PW_A=… SPLATTWIN_PW_B=… uv run splattwin serve --lan   # ohne Pass
 | Seite | Wer | Wozu |
 |---|---|---|
 | `live.html` | alle | Bühne: Platz A (links, mint) und B (rechts, blau), Leinwand, Ansichten, «Folie gross» fürs Handy |
-| `login.html` | Presenter | Login für Platz A oder B, nur über eine Adresse, die mit `present.` beginnt |
-| `tracking.html` | Presenter | unter «Live senden» Name eintragen und «Auf die Bühne senden» einschalten |
+| `login.html` | Presenter | Login für Platz A oder B, nur über eine Adresse, die mit `present.` beginnt; danach die Regie |
 | `control.html` | Presenter | Regie: PDF hochladen, Folien umschalten (Pfeiltasten, Klicker), Bildrate pro Presenter |
+| Mac-App, «Tracking» | Presenter | Kameras starten, Platz, Name und Lauf wählen, «An die Bühne senden» |
 
 - **Am eigenen Rechner:** direkt über `127.0.0.1` darf man alles und wählt den Platz selbst. Den Login
   testen mit `http://present.localhost:8931/` (Chrome und Safari leiten `*.localhost` auf den eigenen Rechner).
 - **Im Internet:** zwei Hostnamen auf denselben Server, z. B. mit einem Cloudflare-Tunnel:
   `splattwin.<domain>` für Zuschauer, `present.splattwin.<domain>` für Presenter, Server mit `--public`.
-  Über HTTPS darf der Browser auf der Presenter-Adresse die Kamera benutzen, beide tracken vom eigenen Laptop.
+- **Zweiter Presenter am eigenen Mac:** in der Mac-App unter «Tracking» › «Bühne» bei «Server» die
+  Presenter-Adresse eintragen (`present.splattwin.<domain>`, im selben WLAN `http://present.<adresse>:8931`)
+  und das Passwort des Platzes. Die App meldet sich an und sendet auf diesem Platz. Der Lauf muss auf dem
+  Rechner des Servers in `data/runs/` liegen; sein Name wird von Hand eingetragen.
 - **Folien:** PowerPoint › Datei › Exportieren › PDF (Animationen gehen verloren). Liegt in `data/stage/`.
-- **Splat vorgerechnet:** Die Tracking-Seite rechnet die Zuordnung der Kleckse zum Skelett einmal und
-  speichert sie als `data/runs/<lauf>/skin.bin`; die Bühne lädt nur diese Datei (460 KB statt 2,7 MB PLY,
-  kein Rechnen auf dem Handy) und den Splat schon beim Öffnen.
-- **Ruckeln:** Bühne und Regie zeigen pro Presenter «B/s». Unter etwa 20: Tracking-Fenster sichtbar lassen
-  (Chrome bremst verdeckte Fenster), «Finger tracken» aus, «Sparmodus beim Senden» an.
+- **Splat vorgerechnet** (nur beim Weg über das Roboter-Skelett): Die Bühne rechnet die Zuordnung der
+  Kleckse zum Skelett einmal und speichert sie als `data/runs/<lauf>/skin.bin`, wenn sie auf dem Rechner
+  des Servers oder bei einem eingeloggten Presenter offen ist. Danach laden alle nur diese Datei (460 KB
+  statt 2,7 MB PLY, kein Rechnen auf dem Handy). Vor einer Vorführung also die Bühne einmal selbst öffnen.
+- **Ruckeln:** Bühne und Regie zeigen pro Presenter «B/s». Unter etwa 20: in der Mac-App unter «Tracking» ›
+  «Status» Bildrate und Rechenzeit der Kameras prüfen, die App als Release bauen.
 
 ## Entwickeln
 
@@ -123,5 +135,5 @@ Commits nach [Conventional Commits](https://www.conventionalcommits.org): `feat:
 
 ## Was nicht ins Repo kommt
 
-Siehe `.gitignore`: `data/` (Aufnahmen, Läufe, Tools), Bilder und Videos, `web/dist`, `node_modules`,
+Siehe `.gitignore`: `data/` (Aufnahmen, Läufe, Tools, Modelle), Bilder und Videos, `web/dist`, `node_modules`,
 `.venv` und Caches.

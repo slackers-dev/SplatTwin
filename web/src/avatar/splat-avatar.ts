@@ -9,8 +9,8 @@
 //   2. Jeder Klecks uebernimmt die Gewichte des naechsten Punktes auf dem Roboter.
 //   3. Pro Bild verformt Spark den Splat mit den Knochen (Dual-Quaternion-Skinning).
 // Schritte 1 und 2 dauern einige Sekunden und haengen nur vom Lauf ab: Mit upload rechnet die
-// Tracking-Seite sie einmal und speichert sie als skin.bin (skin-cache.ts), danach laden alle anderen
-// nur diese Datei.
+// Buehne eines Presenters sie einmal und speichert sie als skin.bin (skin-cache.ts), danach laden alle
+// anderen nur diese Datei.
 import { PackedSplats, SparkRenderer, SplatMesh, SplatSkinning } from '@sparkjsdev/spark';
 import * as THREE from 'three';
 import type { RunRig, RunSplat } from '../contracts';
@@ -26,7 +26,7 @@ export type { SplatAvatar, SplatView } from './splat-view';
 export interface SplatAvatarOptions {
   /** Jeden Koerperteil einfaerben, um die Zuteilung der Kleckse zu pruefen. */
   debugParts?: boolean;
-  /** Fehlt skin.bin, nach dem Rechnen hochladen (Tracking-Seite: Presenter und dieser Rechner). */
+  /** Fehlt skin.bin, nach dem Rechnen hochladen (Buehne von Presentern und auf diesem Rechner). */
   upload?: boolean;
   /** skin.bin nicht benutzen (passt nicht zum Modell): neu rechnen. */
   noSkin?: boolean;

@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/height.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von height.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Hoehe der Huefte relativ zum aufrechten Stehen: negativ in der Hocke, positiv im Sprung.
 //
 // Die Kamera misst die Hoehe nur relativ zu ihrer Bildmitte, und niemand weiss, wo sie steht. Bezug

@@ -35,7 +35,7 @@ public protocol FrameSource: AnyObject {
 }
 
 /// Verkleinert ein Bild und packt es als JPEG. Jedes Bild steht fuer sich: geht eines
-/// verloren, ist das naechste trotzdem vollstaendig, und der Browser kann es direkt lesen.
+/// verloren, ist das naechste trotzdem vollstaendig.
 public final class JPEGEncoder {
     private let context = CIContext(options: [.cacheIntermediates: false])
     private let colorSpace = CGColorSpace(name: CGColorSpace.sRGB)!

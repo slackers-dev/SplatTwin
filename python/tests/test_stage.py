@@ -9,7 +9,6 @@ from starlette.websockets import WebSocketDisconnect
 
 from splattwin import contracts
 from splattwin.server import app as server
-from splattwin.server import captures
 from splattwin.server.stage import Stage, frame_ok, save_skin, skin_current
 
 HERE = ("127.0.0.1", 50000)  # dieser Rechner (oder ein Tunnel, der auch von hier kommt)
@@ -32,9 +31,8 @@ def dirs(tmp_path, monkeypatch):
     (runs / "lauf1").mkdir(parents=True)
     (runs / "lauf1" / "splat.ply").write_bytes(b"ply")
     dist.mkdir()
-    for page in ("index", "live", "tracking", "control", "login"):
+    for page in ("index", "live", "control", "login"):
         (dist / f"{page}.html").write_text(f"<h1>{page}</h1>")
-    monkeypatch.setattr(captures, "CAPTURES", tmp_path / "captures")
     return dist, runs, tmp_path / "stage"
 
 
@@ -152,26 +150,25 @@ def test_presenter_login_only_on_present_address(dirs):
 
     c = client(dirs, host=PRESENT)
     assert c.get("/").headers["location"] == "/login.html"
-    assert c.get("/tracking.html").headers["location"] == "/login.html"
+    assert c.get("/control.html").headers["location"] == "/login.html"
     assert c.get("/login.html").status_code == 200
     assert login(c, password="falsch").status_code == 401
     res = login(c, "B")
     assert res.json() == {"slot": "B"} and "HttpOnly" in res.headers["set-cookie"]
-    assert c.get("/").headers["location"] == "/tracking.html"
-    assert c.get("/tracking.html").status_code == 200
+    assert c.get("/").headers["location"] == "/control.html"
+    assert c.get("/control.html").status_code == 200
     assert c.get("/api/info").json()["slot"] == "B"
-    assert c.post("/api/capture?name=x&cam=a&kind=json", content=b"{}").status_code == 403  # nur dieser Rechner
     c.post("/api/logout")
-    assert c.get("/tracking.html").headers["location"] == "/login.html"
+    assert c.get("/control.html").headers["location"] == "/login.html"
 
 
 def test_tunnel_is_not_this_computer(dirs):
     # Ein Tunnel kommt auch von 127.0.0.1, bringt aber einen fremden Namen und Weiterleitungs-Header mit.
     c = client(dirs, host="splattwin.example", headers={"x-forwarded-for": "8.8.8.8"})
-    assert c.get("/tracking.html").status_code == 403
+    assert c.get("/control.html").status_code == 403
     assert c.post("/api/slide", content=b'{"page": 2}').status_code == 403
     c = client(dirs, headers={"cf-connecting-ip": "8.8.8.8"})
-    assert c.get("/tracking.html").status_code == 403
+    assert c.get("/control.html").status_code == 403
 
 
 def test_cache_rules(dirs):

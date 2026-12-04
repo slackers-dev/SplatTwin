@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/pose-hold.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von pose-hold.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Einfrieren statt Springen: Verliert die Erkennung ein Gelenk (aus dem Bild, verdeckt, zu unsicher),
 // bleibt es an seiner letzten Stelle relativ zu seinem Elternglied und zum Rumpf. Dreht sich der
 // Koerper, dreht das eingefrorene Glied mit; bewegt sich der Ellbogen, kommt die eingefrorene Hand mit.

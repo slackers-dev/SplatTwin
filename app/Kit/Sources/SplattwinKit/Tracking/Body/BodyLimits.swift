@@ -1,6 +1,6 @@
 import Foundation
 
-// Port von web/src/core/body-limits.ts (1:1, gleiche Zahlen bei gleichen Eingaben).
+// Port von body-limits.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp) (1:1, gleiche Zahlen bei gleichen Eingaben).
 // Was ein Koerper nicht kann, kommt auch nicht im Avatar an:
 // - Haende und Ellbogen dringen nicht in Rumpf und Kopf ein. Liegt ein gemessener Punkt darin
 //   (Hand auf dem Bauch, Hand am Kopf, Rauschen), wird er an die Oberflaeche geschoben.

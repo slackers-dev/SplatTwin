@@ -1,7 +1,7 @@
 import Foundation
 
 // Extended Kalman Filter fuer die Fusion mehrerer Kameras (SW09 Tracking + 3DRecon),
-// Port von web/src/core/ekf.ts.
+// Port von ekf.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
 // Statt zuerst zu triangulieren und dann zu glaetten, haelt der Filter pro Gelenk
 // den 3D-Zustand  x = [Position (3), Geschwindigkeit (3)]  in Koordinaten von Kamera A.

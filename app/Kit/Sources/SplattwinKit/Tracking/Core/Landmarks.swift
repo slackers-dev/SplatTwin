@@ -1,7 +1,7 @@
 import Foundation
 
 // Koerperpunkte von MediaPipe Pose (33) und Hands (21) und die Umrechnung in die Achsen des Avatars,
-// Port von web/src/core/landmarks.ts. Landmark und PoseIndex stehen in TrackingTypes.swift.
+// Port von landmarks.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp). Landmark und PoseIndex stehen in TrackingTypes.swift.
 
 /** Indizes von MediaPipe Pose, die im Projekt gebraucht werden (LM in landmarks.ts). */
 public enum LM {
