@@ -111,6 +111,7 @@ Ergebnis in `data/mocap/easymocap/<name>/`:
 | `intri.yml`, `extri.yml` | die angenommene Kamera |
 | `smplmesh.mp4` | Kontrolle: das Modell über dem Video |
 | `meta.json` | Bildrate, Zahl der Bilder, Rechenzeiten |
+| `track.json` | die Bewegung im gemeinsamen Format (`contracts/track-smplx`): `global_orient`, `body_pose`, `transl` pro Bild und die Gelenke der Ruhehaltung. Schreibt `splattwin track <name>` nach dem Herunterladen, liest `splattwin play <name>` |
 
 Ablauf auf dem Pod (`easymocap_lauf.sh`): Bilder aus dem Video, 2D-Punkte mit MediaPipe Holistic,
 Startwert pro Bild mit SPIN, dann die Anpassung über alle Bilder gemeinsam (`apps/demo/mocap.py --mono`).
@@ -119,7 +120,7 @@ Drehungen, `smpl-fast` für schnelle Bewegung, `smpl-robust` bei unsicheren 2D-P
 
 **Grenzen:** Mit einer Kamera kann EasyMocap nur SMPL (Körper ohne Finger und Gesicht), nicht SMPL-X.
 `Rh` ist nicht `global_orient`: EasyMocap dreht um den Ursprung, SMPL um das Becken
-(`python/src/splattwin/mocap/easymocap.py` rechnet um). Die Kamera ist nicht kalibriert, EasyMocap nimmt
+(`python/src/splattwin/mocap/easymocap.py` rechnet für `track.json` um). Die Kamera ist nicht kalibriert, EasyMocap nimmt
 eine Brennweite von 1.2 × der kurzen Bildseite an. Im Testvideo lag das Modell im Bild gut auf der
 Person (Abstand zu den 2D-Punkten im Mittel 9 Pixel), in der Tiefe aber nicht: Die Knie waren dauernd
 rund 30° gebeugt, obwohl die Person gerade stand, und die ersten 25 Bilder begannen in der Hocke. Eine

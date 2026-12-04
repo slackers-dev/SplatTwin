@@ -105,11 +105,13 @@ Der Mund öffnet sich nur, wenn das GLB den Blendshape `jawOpen` hat (der Befehl
 
 ```sh
 pod-do run easymocap <video> [name]                      # rechnet auf dem Pod, Ergebnis in data/mocap/easymocap/<name>/
-uv run splattwin play <name> --slot A --run <lauf>       # spielt die Bewegung auf der Bühne ab (Server muss laufen)
+uv run splattwin play <name> --slot A --run <lauf>       # spielt track.json auf der Bühne ab (Server muss laufen)
 ```
 
 [EasyMocap](https://github.com/zju3dv/EasyMocap) passt das Körpermodell SMPL an ein Video mit einer Kamera
-an, nur offline. `splattwin play` rechnet daraus die Gelenke und schickt sie als Livebilder an die Bühne,
+an, nur offline. Die Bewegung liegt danach als `track.json` im gemeinsamen Format für Bewegung aus einem
+Video ([`contracts/track-smplx`](contracts/track-smplx.schema.json)), das auch andere Verfahren wie GVHMR
+schreiben können. `splattwin play` rechnet daraus die Gelenke und schickt sie als Livebilder an die Bühne,
 als kämen sie aus der Mac-App. So lässt sich dieselbe Bewegung neben dem Live-Tracking auf dem zweiten
 Platz ansehen. `--loop` wiederholt, `--still` hält die Figur an ihrem Platz. Einrichten und Grenzen:
 [`scripts/pod-do/README.md`](scripts/pod-do/README.md).

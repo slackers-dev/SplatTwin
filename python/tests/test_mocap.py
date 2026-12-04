@@ -7,8 +7,10 @@ import time
 import numpy as np
 import pytest
 
+from splattwin import contracts, paths
 from splattwin.io.live_frame import BODY
 from splattwin.mocap import easymocap, play
+from splattwin.mocap import track as tracks
 from splattwin.mocap.track import JOINTS, PARENTS, Track, forward, rotations
 from splattwin.server.stage import frame_ok
 
@@ -97,9 +99,57 @@ def test_easymocap_reads_the_result_folder(tmp_path):
     (tmp_path / "meta.json").write_text(json.dumps({"fps": "30000/1001"}))
     t = easymocap.read(tmp_path)
     assert len(t) == 3 and t.fps == pytest.approx(29.97, abs=0.01)
-    assert t.rest.shape == (22, 3)
+    assert t.rest.shape == (22, 3) and t.betas.shape == (10,)
     with pytest.raises(SystemExit):
         easymocap.read(tmp_path / "leer")
+    # splattwin track: als track.json nach Vertrag daneben, gleiche Gelenke
+    easymocap.run(tmp_path)
+    again = tracks.read(tmp_path / "track.json")
+    assert (again.source, again.model) == ("easymocap", "smpl")
+    assert np.allclose(forward(again)[0], forward(t)[0], atol=1e-4)
+
+
+def test_track_file_follows_the_contract(tmp_path):
+    rng = np.random.default_rng(2)
+    t = Track(
+        25,
+        rng.normal(0, 1, (4, 3)),
+        rng.normal(0, 0.4, (4, 63)),
+        rng.normal(0, 1, (4, 3)),
+        skeleton()[:22],
+        "gvhmr",
+        "smplx",
+    )
+    tracks.write(tmp_path / "track.json", t)
+    data = json.loads((tmp_path / "track.json").read_text())
+    assert "betas" not in data and len(data["body_pose"][0]) == 63
+    again = tracks.read(tmp_path / "track.json")
+    assert (again.fps, again.source, again.model, again.betas) == (25, "gvhmr", "smplx", None)
+    assert np.allclose(again.body_pose, t.body_pose, atol=1e-5)
+    # ungleich viele Bilder kann das Schema nicht ausdruecken, der Leser prueft es
+    data["transl"] = data["transl"][:-1]
+    (tmp_path / "kurz.json").write_text(json.dumps(data))
+    with pytest.raises(contracts.ContractError, match="ungleich viele Bilder"):
+        tracks.read(tmp_path / "kurz.json")
+    del data["rest"]
+    (tmp_path / "kurz.json").write_text(json.dumps(data))
+    with pytest.raises(contracts.ContractError, match="rest"):
+        tracks.read(tmp_path / "kurz.json")
+
+
+def test_track_is_found_by_file_folder_or_name(tmp_path, monkeypatch):
+    monkeypatch.setattr(paths, "MOCAP", tmp_path)
+    for source in ("easymocap", "gvhmr"):
+        (tmp_path / source / "tanz").mkdir(parents=True)
+    file = tmp_path / "easymocap" / "tanz" / "track.json"
+    file.write_text("{}")
+    assert tracks.locate(str(file)) == file and tracks.locate(str(file.parent)) == file
+    assert tracks.locate("tanz") == file
+    (tmp_path / "gvhmr" / "tanz" / "track.json").write_text("{}")
+    with pytest.raises(SystemExit, match="Mehrere"):
+        tracks.locate("tanz")
+    with pytest.raises(SystemExit, match="Keine Bewegung"):
+        tracks.locate("fehlt")
 
 
 def test_live_frame_of_a_person_facing_the_camera():

@@ -14,6 +14,7 @@ Wahrheit:**
 | `run-splat.schema.json` | `data/runs/<lauf>/splat.json` | Pipeline (Ausrichtung) | Viewer, Avatar, Rig |
 | `run-rig.schema.json` | `data/runs/<lauf>/rig.json` | Pipeline (Rig), `splattwin avatar` | Splat-Avatar, Körperregeln der Mac-App |
 | `run-smplx.schema.json` | `data/runs/<lauf>/smplx.json` (+ `smplx_skin.bin`) | `scripts/pod-do/lhm_zum_viewer.py` | Splat-Avatar |
+| `track-smplx.schema.json` | `data/mocap/<quelle>/<name>/track.json` | `splattwin track` (aus EasyMocap), später GVHMR | `splattwin play` |
 | `intrinsics.schema.json` | `POST /api/calibrate` | Server | Tracking der Mac-App |
 | `live-frame.schema.json` | `/ws/send`, `/ws/stage`, binär (`web/src/live/protocol.ts`, `LiveProtocol.swift`) | Tracking der Mac-App | Bühne, Regie |
 | `stage-meta.schema.json` | `/ws/send`, `/ws/stage`, `data/stage/seats.json` | Tracking der Mac-App | Bühne, Regie |

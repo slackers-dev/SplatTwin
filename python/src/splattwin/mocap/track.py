@@ -1,17 +1,19 @@
-"""Bewegung als SMPL-Parameter pro Bild und daraus die Gelenke im Raum.
+"""Bewegung als SMPL-Parameter pro Bild (contracts/track-smplx) und daraus die Gelenke im Raum.
 
-Der Aufbau ist ein Vorschlag fuer ein gemeinsames Format von EasyMocap und GVHMR (noch kein Vertrag in
-contracts/): Parameter wie bei SMPL-X ueblich (global_orient, body_pose, transl), dazu die Gelenke der
-Ruhehaltung. Mit ihnen lassen sich die Gelenke pro Bild ausrechnen, ohne das lizenzierte Koerpermodell
-und ohne torch.
+Das gemeinsame Format von EasyMocap und GVHMR: Parameter mit den Namen des Pakets smplx (global_orient,
+body_pose, transl), dazu die Gelenke der Ruhehaltung. Mit ihnen lassen sich die Gelenke pro Bild
+ausrechnen, ohne das lizenzierte Koerpermodell und ohne torch.
 
 Koordinaten der Bewegung: Kamera (x nach rechts, y nach unten, z in Blickrichtung), Meter. Ruhehaltung
 in den Achsen von SMPL (x links der Person, y oben, z nach vorn).
 """
 
 from dataclasses import dataclass
+from pathlib import Path
 
 import numpy as np
+
+from splattwin import contracts, paths
 
 # Die 22 Koerpergelenke, bei SMPL und SMPL-X gleich (SMPL hat danach zwei Handgelenke, SMPL-X Kiefer,
 # Augen und Finger)
@@ -32,7 +34,9 @@ class Track:
     body_pose: np.ndarray  # (N, 63) die 21 Gelenke nach dem Becken
     transl: np.ndarray  # (N, 3) Verschiebung; das Becken liegt bei rest[0] + transl
     rest: np.ndarray  # (22, 3) Gelenke der Ruhehaltung mit der Koerperform der Person
-    source: str = ""
+    source: str = ""  # Verfahren, z. B. easymocap
+    model: str = "smpl"  # smpl oder smplx
+    betas: np.ndarray | None = None  # Koerperform
 
     def __len__(self) -> int:
         return len(self.global_orient)
@@ -60,3 +64,41 @@ def forward(track: Track) -> tuple[np.ndarray, np.ndarray]:
         world[:, j] = world[:, parent] @ local[:, j]
         joints[:, j] = joints[:, parent] + world[:, parent] @ (track.rest[j] - track.rest[parent])
     return joints, world
+
+
+def read(path: Path) -> Track:
+    data = contracts.read(path, "track-smplx")
+    orient, body, transl = (np.array(data[key], dtype=float) for key in ("global_orient", "body_pose", "transl"))
+    if not len(orient) == len(body) == len(transl):
+        raise contracts.ContractError(f"track-smplx: ungleich viele Bilder ({len(orient)}, {len(body)}, {len(transl)})")
+    betas = np.array(data["betas"], dtype=float) if "betas" in data else None
+    return Track(
+        data["fps"], orient, body, transl, np.array(data["rest"], dtype=float), data["source"], data["model"], betas
+    )
+
+
+def write(path: Path, track: Track) -> None:
+    """Auf 0,01 mm und 0,00001 rad gerundet."""
+    data = {"source": track.source, "model": track.model, "fps": track.fps}
+    if track.betas is not None:
+        data["betas"] = np.round(track.betas, 5).tolist()
+    for key in ("rest", "global_orient", "body_pose", "transl"):
+        data[key] = np.round(getattr(track, key), 5).tolist()
+    contracts.write(path, "track-smplx", data, indent=None)
+
+
+def locate(track: str) -> Path:
+    """track.json zu einer Datei, einem Ordner oder einem Namen unter data/mocap/<quelle>/<name>/."""
+    path = Path(track)
+    if path.is_dir():
+        path = path / "track.json"
+    if path.is_file():
+        return path
+    found = sorted(paths.MOCAP.glob(f"*/{track}/track.json"))
+    if len(found) == 1:
+        return found[0]
+    if found:
+        raise SystemExit(
+            f"Mehrere Bewegungen heissen {track}, bitte den Ordner angeben: " + ", ".join(str(f.parent) for f in found)
+        )
+    raise SystemExit(f"Keine Bewegung {track} (track.json) unter {paths.MOCAP}")

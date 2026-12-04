@@ -1,0 +1,44 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "track-smplx.schema.json",
+  "title": "TrackSmplx",
+  "description": "data/mocap/<quelle>/<name>/track.json: Bewegung einer Person aus einem Video als Parameter von SMPL oder SMPL-X pro Bild, mit den Namen des Pakets smplx. Gemeinsames Format für alle Verfahren (EasyMocap, GVHMR). Bewegung in Kamerakoordinaten (x nach rechts, y nach unten, z in Blickrichtung), Meter. Drehungen als Achse mal Winkel in Radiant. global_orient, body_pose und transl haben gleich viele Bilder. Die Gelenke pro Bild folgen aus rest ohne das Körpermodell: Das Becken liegt bei rest[0] + transl, jedes weitere Gelenk beim Elterngelenk plus dessen Drehung im Raum mal (rest[j] − rest[Eltern]). Schreiben: splattwin track (aus EasyMocap). Lesen: splattwin play.",
+  "type": "object",
+  "required": ["source", "model", "fps", "rest", "global_orient", "body_pose", "transl"],
+  "properties": {
+    "source": { "type": "string", "minLength": 1, "description": "Verfahren, das die Bewegung gerechnet hat, z. B. easymocap oder gvhmr." },
+    "model": { "enum": ["smpl", "smplx"], "description": "Körpermodell, zu dem die Parameter gehören. Die 22 Körpergelenke und ihre Reihenfolge sind bei beiden gleich." },
+    "fps": { "type": "number", "exclusiveMinimum": 0, "description": "Bilder pro Sekunde." },
+    "betas": {
+      "description": "Körperform der Person (bei SMPL 10 Werte), für alle Bilder gleich. Nur nötig, wer das Netz des Modells rechnen will.",
+      "type": "array",
+      "items": { "type": "number" },
+      "minItems": 1
+    },
+    "rest": {
+      "description": "Die 22 Körpergelenke in der Ruhehaltung (alle Drehungen und transl null) mit der Körperform der Person, in den Achsen des Modells (x links der Person, y oben, z nach vorn). Reihenfolge: pelvis, left_hip, right_hip, spine1, left_knee, right_knee, spine2, left_ankle, right_ankle, spine3, left_foot, right_foot, neck, left_collar, right_collar, head, left_shoulder, right_shoulder, left_elbow, right_elbow, left_wrist, right_wrist. Mit dem Paket smplx: model(betas=betas).joints[0, :22].",
+      "type": "array",
+      "minItems": 22,
+      "maxItems": 22,
+      "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+    },
+    "global_orient": {
+      "description": "Pro Bild die Drehung der Wurzel um das Becken.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+    },
+    "body_pose": {
+      "description": "Pro Bild die Drehungen der 21 Gelenke nach dem Becken, jede relativ zum Elterngelenk (63 Werte).",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "array", "items": { "type": "number" }, "minItems": 63, "maxItems": 63 }
+    },
+    "transl": {
+      "description": "Pro Bild die Verschiebung des Modells.",
+      "type": "array",
+      "minItems": 1,
+      "items": { "type": "array", "items": { "type": "number" }, "minItems": 3, "maxItems": 3 }
+    }
+  }
+}

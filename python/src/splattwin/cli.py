@@ -6,7 +6,8 @@ splat       Video -> Splat (einzelner Schritt)
 merge-head  Kopf-Splat auf Koerper-Splat setzen (einzelner Schritt)
 rig         Gelenke im Splat bestimmen (einzelner Schritt)
 avatar      Mesh-Avatar (GLB, z. B. von Avaturn) als Lauf ablegen
-play        Bewegung aus einer Datei (EasyMocap) auf der Buehne abspielen
+track       Ergebnis von EasyMocap als track.json ablegen (gemeinsames Format fuer Bewegung)
+play        Bewegung aus einer track.json auf der Buehne abspielen
 """
 
 import argparse
@@ -46,11 +47,14 @@ def main(argv: list[str] | None = None) -> None:
     p.add_argument("glb", help="GLB mit Skelett wie bei Mixamo, z. B. von Avaturn")
     p.add_argument("run", help="Lauf (Name oder Ordner)")
 
+    p = sub.add_parser("track", help="Ergebnis von EasyMocap als track.json ablegen (contracts/track-smplx)")
+    p.add_argument("name", help="Name oder Ordner (data/mocap/easymocap/<name>)")
+
     p = sub.add_parser("play", help="Bewegung aus einer Datei auf der Buehne abspielen, wie live aus der Mac-App")
-    p.add_argument("track", help="Ergebnis von EasyMocap: Name oder Ordner (data/mocap/easymocap/<name>)")
+    p.add_argument("track", help="track.json, ihr Ordner oder der Name (data/mocap/<quelle>/<name>)")
     p.add_argument("--slot", choices=["A", "B"], default="A", help="Platz auf der Buehne")
     p.add_argument("--run", default="", help="Lauf fuer den Avatar, z. B. avaturn-kevin (sonst der Roboter)")
-    p.add_argument("--name", default="EasyMocap", help="Namensschild")
+    p.add_argument("--name", default="", help="Namensschild (sonst das Verfahren, z. B. easymocap)")
     p.add_argument("--port", type=int, default=8931, help="Port des Servers auf diesem Rechner")
     p.add_argument("--loop", action="store_true", help="wiederholen bis Ctrl-C")
     p.add_argument("--still", action="store_true", help="Figur bleibt an ihrem Platz")
@@ -80,18 +84,24 @@ def main(argv: list[str] | None = None) -> None:
         from splattwin.pipeline import mesh_avatar
 
         mesh_avatar.run(Path(args.glb), paths.run_dir(args.run))
-    elif args.command == "play":
-        import asyncio
+    elif args.command == "track":
         from pathlib import Path
 
-        from splattwin.mocap import easymocap, play
+        from splattwin.mocap import easymocap
 
-        folder = Path(args.track)
-        track = easymocap.read(folder if folder.exists() else paths.MOCAP / "easymocap" / args.track)
+        folder = Path(args.name)
+        easymocap.run(folder if folder.exists() else paths.MOCAP / "easymocap" / args.name)
+    elif args.command == "play":
+        import asyncio
+
+        from splattwin.mocap import play
+        from splattwin.mocap import track as tracks
+
+        track = tracks.read(tracks.locate(args.track))
         frames = play.live_frames(track, move=not args.still)
         print(f"{len(frames)} Bilder mit {track.fps:g} pro Sekunde auf Platz {args.slot}", flush=True)
         url = f"ws://127.0.0.1:{args.port}/ws/send?slot={args.slot}"
         try:
-            asyncio.run(play.send(frames, url, {"name": args.name, "run": args.run}, loop=args.loop))
+            asyncio.run(play.send(frames, url, {"name": args.name or track.source, "run": args.run}, loop=args.loop))
         except KeyboardInterrupt:
             pass

@@ -102,7 +102,7 @@ setup_file = "scripts/pod-do/setup-easymocap.sh"
 vars = { PYTHONUNBUFFERED = "1" }
 
 # pod-do run easymocap <video> [name] [mode]: Ergebnis in data/mocap/easymocap/<name>/ (smpl/<bild>.json,
-# smplmesh.mp4 zur Kontrolle, meta.json). mode ist der Weg von EasyMocap ohne «mono-», z. B. smpl-rotate.
+# smplmesh.mp4 zur Kontrolle, meta.json, track.json). mode ist der Weg von EasyMocap ohne «mono-», z. B. smpl-rotate.
 # Das Koerpermodell SMPL (lizenziert) liegt als ZIP in data/models/mpi/ und geht bei jedem Lauf mit.
 [task.easymocap]
 env = "easymocap"
@@ -112,3 +112,4 @@ before = "bash scripts/pod-do/video-vorbereiten.sh"
 upload = { "video.mp4" = "data/mocap/easymocap/{name}/video.mp4", "SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "easymocap_lauf.sh" = "scripts/pod-do/easymocap_lauf.sh", "easymocap_export.py" = "scripts/pod-do/easymocap_export.py" }
 run = 'bash "$JOB/easymocap_lauf.sh" "$NAME" "$MODE"'
 download = { "out" = "data/mocap/easymocap/{name}" }
+after = "uv run splattwin track \"$NAME\""   # -> track.json (contracts/track-smplx) fuer splattwin play
