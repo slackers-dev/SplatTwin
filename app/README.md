@@ -219,6 +219,7 @@ build/Build/Products/Debug/Splattwin.app/Contents/MacOS/Splattwin \
   --video <video einer Drehung> --auto --stumm --name apptest
 ```
 
-Schalter: `--video <Datei>` (Video als Kamera), `--testbild`, `--auto` (Aufnahme von selbst starten und
+Schalter: `--video <Datei>` (Video als Kamera), `--testbild`, `--mac-kamera` (Kamera des Macs gleich
+hinzufügen, wie der Knopf unter «Kameras»), `--auto` (Aufnahme von selbst starten und
 danach beenden), `--stumm` (keine Ansagen), `--name <Name>`, `--ohne-bewegung` (ohne den freien Teil),
 `--nur-gesicht`, `--pose-log <Datei>` (jede Beobachtung von Kamera A in eine Datei).

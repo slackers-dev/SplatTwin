@@ -5,6 +5,7 @@ import SplattwinKit
 // Startargumente fuer Tests ohne Kamera und ohne Bedienung.
 extension AppModel {
     /// Fuer Tests ohne Kamera: `--video <Datei>` spielt ein Video als Kamera ab, `--testbild` zeigt ein Testbild,
+    /// `--mac-kamera` fuegt die Kamera des Macs hinzu (wie der Knopf unter «Kameras»),
     /// `--auto` startet den Ablauf von selbst und schreibt den Verlauf ins Protokoll, `--stumm` ohne Ansagen.
     func handleLaunchArguments() {
         let arguments = CommandLine.arguments
@@ -12,6 +13,7 @@ extension AppModel {
             addVideoFile(URL(fileURLWithPath: arguments[index + 1]))
         }
         if arguments.contains("--testbild") { addTestPattern() }
+        if arguments.contains("--mac-kamera") { addMacCamera() }
         if let index = arguments.firstIndex(of: "--name"), index + 1 < arguments.count { captureName = arguments[index + 1] }
         if arguments.contains("--ohne-bewegung") { options.motion = false }
         if arguments.contains("--stumm") { muted = true }
