@@ -35,7 +35,17 @@ final class GvhmrLiveTests: XCTestCase {
         let session = LiveTrackingSession(sink: sink)
         let client = GvhmrClient()
         let poses = Counter(), status = Log()
-        client.onPose = { p in poses.add(); session.pushGvhmr(p) }
+        let withImage = Counter(), imageOff = Log()
+        client.onPose = { p in
+            poses.add()
+            if let img = p.img {
+                withImage.add()
+                // Schultern von GVHMR im Bild gegen die Mitte: grob plausibel (0..1)
+                let s = img[3]
+                if !(0 ... 1).contains(s.x) || !(0 ... 1).contains(s.y) { imageOff.add("\(s)") }
+            }
+            session.pushGvhmr(p)
+        }
         client.onStatus = { status.add($0) }
         let viaGvhmr = Counter(), viaMediaPipe = Counter()
         session.onSnapshot = { $0.gvhmrActive ? viaGvhmr.add() : viaMediaPipe.add() }
@@ -72,10 +82,13 @@ final class GvhmrLiveTests: XCTestCase {
 
         let answered = Double(poses.value) / Double(max(sentFrames, 1))
         print("GVHMR-Swift: \(frames.count) Bilder, \(sentFrames) mit Person, \(poses.value) Antworten "
-            + "(\(Int(answered * 100)) %), \(sink.count) Livebilder: \(viaGvhmr.value) mit GVHMR, \(viaMediaPipe.value) mit MediaPipe, "
+            + "(\(Int(answered * 100)) %), \(sink.count) Livebilder: Snapshots \(viaGvhmr.value) mit GVHMR, \(viaMediaPipe.value) mit MediaPipe, "
             + String(format: "%.1f Bilder/s. ", Double(frames.count) / -start.timeIntervalSinceNow)
             + "Status: \(status.lines.suffix(3))")
+        print("GVHMR-Swift: Bildpunkte in \(withImage.value) Antworten, ausserhalb des Bildes: \(imageOff.lines.count)")
         XCTAssertGreaterThan(answered, 0.7)
+        XCTAssertEqual(withImage.value, poses.value)
+        XCTAssertLessThan(imageOff.lines.count, poses.value / 20)
         XCTAssertGreaterThan(viaGvhmr.value, viaMediaPipe.value)
         XCTAssertGreaterThan(sink.count, frames.count / 2)
     }
