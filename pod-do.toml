@@ -86,3 +86,29 @@ cp "$X/avatar/output/model_dump/$NAME/snapshot_4.pth" "$JOB/out/"
 '''
 download = { "out" = "data/exavatar/{name}/avatar" }
 after = "uv run python scripts/pod-do/lhm_zum_viewer.py \"$NAME\" exavatar"
+
+# EasyMocap: Bewegung (SMPL-Parameter pro Bild) aus einem Video mit einer Kamera, nur offline.
+# Rechnet wenig auf der GPU (SPIN und die Anpassung), MediaPipe laeuft auf der CPU. Karten wie bei LHM++.
+[env.easymocap]
+image = "runpod/pytorch:2.2.0-py3.10-cuda12.1.1-devel-ubuntu22.04"
+min_vram = 8
+gpus = ["NVIDIA RTX 2000 Ada Generation", "NVIDIA RTX A4500", "NVIDIA RTX A4000", "NVIDIA RTX 4000 Ada Generation",
+        "NVIDIA RTX A5000", "NVIDIA L4", "NVIDIA A40", "NVIDIA GeForce RTX 4090"]
+cuda = "12.1"
+disk = 40
+max_hours = 2
+boot = "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git unzip libgl1 libglu1-mesa libegl1 libgles2 libosmesa6 libglib2.0-0 ffmpeg >/dev/null"
+setup_file = "scripts/pod-do/setup-easymocap.sh"
+vars = { PYTHONUNBUFFERED = "1" }
+
+# pod-do run easymocap <video> [name] [mode]: Ergebnis in data/mocap/easymocap/<name>/ (smpl/<bild>.json,
+# smplmesh.mp4 zur Kontrolle, meta.json). mode ist der Weg von EasyMocap ohne «mono-», z. B. smpl-rotate.
+# Das Koerpermodell SMPL (lizenziert) liegt als ZIP in data/models/mpi/ und geht bei jedem Lauf mit.
+[task.easymocap]
+env = "easymocap"
+args = ["video", "name?", "mode?"]
+defaults = { name = "{video.stem}", mode = "smpl" }
+before = "bash scripts/pod-do/video-vorbereiten.sh"
+upload = { "video.mp4" = "data/mocap/easymocap/{name}/video.mp4", "SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "easymocap_lauf.sh" = "scripts/pod-do/easymocap_lauf.sh", "easymocap_export.py" = "scripts/pod-do/easymocap_export.py" }
+run = 'bash "$JOB/easymocap_lauf.sh" "$NAME" "$MODE"'
+download = { "out" = "data/mocap/easymocap/{name}" }
