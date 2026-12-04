@@ -63,6 +63,12 @@ public struct LiveTrackingSnapshot: Sendable {
     public var rules = LimitReport()
     /** Knochenlaengen: aus dem Avatar (true) oder aus der Person gelernt */
     public var lengthsFromModel = false
+    /** Koerper kommt gerade von GVHMR (Entscheidung 0017); false = MediaPipe (aus, Einlauf oder Rueckfall) */
+    public var gvhmrActive = false
+    /** Rechenzeit des GVHMR-Servers pro Bild in ms (gleitender Mittelwert), 0 = noch keine Antwort */
+    public var gvhmrServerMs = 0.0
+    /** Bilder, die auf eine Antwort von GVHMR warten */
+    public var gvhmrPending = 0
 
     public init() {}
 }
@@ -91,6 +97,12 @@ public final class LiveTrackingSession: @unchecked Sendable {
     private var rulesSum = LimitReport()
     private var rulesStart = 0.0
     private var rateStampB = 0.0
+    // GVHMR (Entscheidung 0017), nur auf `queue`
+    private var gvhmrOn = false
+    /** Bilder von A, die auf den Koerper von GVHMR warten, nach Aufnahmezeit */
+    private var pending: [PoseFrame] = []
+    /** Uhr der Sitzung beim letzten Koerper von GVHMR (s), 0 = noch keiner */
+    private var gvhmrLast = 0.0
     /** Laufende Rechnungen der Stereo-Kalibrierung (flush wartet darauf) */
     private let solving = DispatchGroup()
     private let solveQueue = DispatchQueue(label: "splattwin.tracking.calibrate", qos: .userInitiated)
@@ -138,6 +150,52 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public func cancelCalibration() { queue.async { self.tracker.cancelCalibration(); self.snap.calibration = nil } }
     public func recenter() { queue.async { self.tracker.recenter() } }
 
+    /**
+     * Koerper von GVHMR (Entscheidung 0017). An: Jedes Bild von A wartet, bis pushGvhmr seinen Koerper
+     * bringt, und geht dann mit Haenden und Gesicht desselben Bildes durch den Tracker. Solange keine
+     * Antwort kommt oder die letzte aelter als `gvhmrTimeout` ist, laufen die Bilder sofort mit MediaPipe.
+     */
+    public func setGvhmr(_ on: Bool) {
+        queue.async {
+            self.gvhmrOn = on
+            self.pending = []
+            self.gvhmrLast = 0
+            self.snap.gvhmrActive = false
+            self.snap.gvhmrServerMs = 0
+        }
+    }
+
+    /** Koerper eines Bildes vom GVHMR-Server (von beliebigem Strang). */
+    public func pushGvhmr(_ pose: GvhmrClient.Pose) {
+        queue.async { [self] in
+            guard gvhmrOn else { return }
+            gvhmrLast = clock()
+            snap.gvhmrServerMs = ema(snap.gvhmrServerMs, pose.ms)
+            // Das Bild mit dieser Aufnahmezeit; aeltere bekommen keine Antwort mehr (der Server verwirft bei Stau).
+            guard let i = pending.firstIndex(where: { abs($0.stamp * 1000 - pose.t) < 0.5 }) else { return }
+            var frame = pending[i]
+            pending.removeFirst(i + 1)
+            frame.world = Self.withGvhmrBody(frame.world, pose)
+            snap.gvhmrActive = true
+            process(frame)
+        }
+    }
+
+    /** So lange ohne Antwort von GVHMR, dann wieder MediaPipe (s) */
+    public static let gvhmrTimeout = 1.0
+    /** Laenger warten Bilder nicht auf GVHMR (s) */
+    static let gvhmrMaxWait = 3.0
+
+    /** Weltpunkte von MediaPipe mit dem Koerper von GVHMR (17 Punkte); die uebrigen bleiben. */
+    static func withGvhmrBody(_ world: [Landmark]?, _ pose: GvhmrClient.Pose) -> [Landmark]? {
+        guard var w = world, w.count == Landmarks.poseCount else { return world }
+        for (k, i) in GvhmrClient.bodyIndices.enumerated() {
+            let p = pose.pts[k]
+            w[i] = Landmark(x: p.x, y: p.y, z: p.z, visibility: max(w[i].visibility, 0.9))
+        }
+        return w
+    }
+
     /** Alles neu (neue Kameras): Filter, Bezugspunkt, Statistik. */
     public func reset() {
         queue.async {
@@ -146,6 +204,8 @@ public final class LiveTrackingSession: @unchecked Sendable {
             self.snap = LiveTrackingSnapshot()
             self.rateStampA = 0
             self.rateStampB = 0
+            self.pending = []
+            self.gvhmrLast = 0
         }
     }
 
@@ -176,6 +236,23 @@ public final class LiveTrackingSession: @unchecked Sendable {
     /** Ergebnis der Erkennung von Kamera A: Tracking, Livebild senden, Snapshot. */
     public func pushA(_ frame: PoseFrame) {
         queue.async { [self] in
+            guard gvhmrOn else { return process(frame) }
+            let now = clock()
+            // Bilder ohne Person bekommen vom Server nie eine Antwort
+            if frame.world != nil { pending.append(frame) }
+            pending.removeAll { frame.stamp - $0.stamp > Self.gvhmrMaxWait }
+            snap.gvhmrPending = pending.count
+            if gvhmrLast == 0 || now - gvhmrLast > Self.gvhmrTimeout {
+                // Einlauf oder Rueckfall: sofort mit MediaPipe
+                snap.gvhmrActive = false
+                process(frame)
+            }
+        }
+    }
+
+    /** Ein Bild von A durch den Tracker, senden, Snapshot (auf `queue`). */
+    private func process(_ frame: PoseFrame) {
+        do {
             let now = clock()
             let f = tracker.stepA(frame, settings: settings.track)
             snap.lastA = now

@@ -214,6 +214,21 @@ private struct TrackingContent: View {
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
                     .help("Zieht das Skelett zur nächsten menschlichen Haltung, gelernt aus der CMU-Bewegungsdatenbank. Unsichere und verdeckte Glieder folgen dem Prior stärker. Höher = natürlicher, aber träger bei ungewöhnlichen Posen.")
                 Divider()
+                Picker("Körper", selection: $tracking.gvhmr) {
+                    Text("MediaPipe").tag(false)
+                    Text("GVHMR (Pod)").tag(true)
+                }
+                .pickerStyle(.segmented)
+                .help("GVHMR rechnet den Körper auf dem Pod genauer und ruhiger, kommt aber um die Verzögerung später an (Entscheidung 0017). Hände und Gesicht bleiben von MediaPipe. Kommt 1 s nichts vom Pod, nimmt die App wieder MediaPipe. Server und Tunnel: scripts/pod-do/README.md.")
+                if tracking.gvhmr {
+                    TextField("Server (leer = ws://127.0.0.1:8765, Tunnel)", text: $tracking.gvhmrServer)
+                        .textFieldStyle(.roundedBorder)
+                    Stepper(value: $tracking.gvhmrDelay, in: 0...30) {
+                        Text("Verzögerung \(tracking.gvhmrDelay) Bilder (etwa \(tracking.gvhmrDelay * 33) ms)")
+                    }
+                    .help("So viele Bilder schaut GVHMR in die Zukunft. Mehr ist genauer und ruhiger, aber später. Gemessen: 0 Bilder 25 mm, 10 Bilder 18 mm, 30 Bilder 14 mm Abweichung vom Ergebnis offline.")
+                }
+                Divider()
                 Toggle("Kalman-Filter (sonst Rohwerte)", isOn: $tracking.settings.output.useFilter)
                 LabeledSlider(title: "Glättung", value: $tracking.settings.track.smoothing, range: 0...1, step: 0.05,
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
@@ -431,6 +446,15 @@ private struct TrackingStatus: View {
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .help("Sprünge: verworfene Messungen. Seiten: vertauschte Arme oder Beine zurückgetauscht. Längen: Knochen um mehr als 10 % korrigiert. Winkel: Gelenk oder Kopf begrenzt. Rumpf: Hand oder Ellbogen aus Rumpf oder Kopf geschoben, Knie nicht durchgestreckt.")
+                }
+                if tracking.gvhmr {
+                    GridRow {
+                        Text("Körper").foregroundStyle(.secondary)
+                        Text(!tracking.running ? "GVHMR, gestoppt"
+                             : s.gvhmrActive ? String(format: "GVHMR · Server %.0f ms · %d Bilder warten", s.gvhmrServerMs, s.gvhmrPending)
+                             : "MediaPipe (GVHMR: \(tracking.gvhmrStatus))")
+                            .foregroundStyle(tracking.running && !s.gvhmrActive ? .orange : .primary)
+                    }
                 }
                 GridRow {
                     Text("Bühne").foregroundStyle(.secondary)

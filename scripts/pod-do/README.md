@@ -182,5 +182,8 @@ uv run python scripts/gvhmr-stream/client.py data/exavatar/beni/video.mp4 \
     --ref data/gvhmr/beni/posen_d10.npz --out data/gvhmr/stream-beni
 ```
 
+In der Mac-App: unter Tracking, Einstellungen, «Körper: GVHMR (Pod)» wählen. Den Swift-Weg ohne Kamera
+testet `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `app/Kit`.
+
 Danach `poddo down gvhmr`, sonst läuft der Pod weiter und kostet (RTX 4090 etwa 0.89 $/h). Der erste
 Start kompiliert die Modelle (`torch.compile`), das dauert einige Minuten.

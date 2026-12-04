@@ -2,6 +2,19 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Körper live mit GVHMR auf dem Pod
+
+- [Entscheidung 0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md): Die Mac-App schickt den
+  Ausschnitt der Person an einen GVHMR-Server auf dem Pod (SSH-Tunnel, Vertrag `gvhmr-stream`) und setzt
+  den Körper mit 10 Bildern Verzögerung mit Händen und Gesicht aus MediaPipe zusammen. Bühne und
+  `live-frame` bleiben gleich.
+- Server (`scripts/pod-do/gvhmr_server.py`, RTX A5000): 28.7 ms pro Bild, Verzögerung bis zur Antwort
+  etwa 530 ms (Montréal). Abweichung zur Simulation: Gelenkwinkel 4.2°, Ausrichtung 2.3°. Dekodieren und
+  SMPL-X für ein Bild laufen auf der CPU (unter 1 ms statt 14 ms auf der GPU).
+- Mac-App: Wahl «Körper: MediaPipe | GVHMR (Pod)», Rückfall auf MediaPipe nach 1 s ohne Antwort. Test
+  `GvhmrLiveTests` gegen den Pod: 500 von 598 Livebildern mit dem Körper von GVHMR.
+- Offen: Test mit Kamera und Bühne, GPU und Region des Pods.
+
 ## 04.12.2026: GVHMR live simuliert
 
 - [GVHMR](https://github.com/zju3dv/GVHMR) (SIGGRAPH Asia 2024) schätzt aus einem Video SMPL-X-Posen

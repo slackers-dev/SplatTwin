@@ -114,6 +114,16 @@ Server, Tunnel und Test-Client laufen (`scripts/pod-do/gvhmr_server.py`, `gvhmr_
 - Offen: GPU und Region wählen (4090 in Europa wäre schneller und näher), poddo sucht heute die erste
   freie GPU in jeder Region.
 
+## Stand Schritt 2 (04.12.2026)
+
+Die Mac-App ist angebunden: `GvhmrClient` (Ausschnitt aus den Bildpunkten von MediaPipe, WebSocket,
+neu verbinden), Puffer und Rückfall in `LiveTrackingSession` (`setGvhmr`, `pushGvhmr`), Wahl «Körper»,
+Server und Verzögerung unter Tracking, Einstellungen, und unter «Status» die Quelle des Körpers. Test
+`GvhmrLiveTests` mit 20 s des Videos durch Erkennung, Client und Sitzung gegen den Server auf dem Pod:
+96 % der Bilder mit Person bekommen den Körper von GVHMR, 500 von 598 Livebildern kommen mit GVHMR,
+die übrigen aus Einlauf und Bildern ohne Person mit MediaPipe. Offen ist Schritt 3, der Test mit
+Kamera und Bühne.
+
 ## Quellen
 
 - PR #12 mit Simulation und Tempo-Messung, `scripts/pod-do/README.md`
