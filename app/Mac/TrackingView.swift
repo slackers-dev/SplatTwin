@@ -329,6 +329,12 @@ private struct TrackingLiveImage: View {
                     if fresh, let points {
                         LandmarkOverlay(points: points, hands: hands)
                     }
+                    // Koerper von GVHMR (Entscheidung 0017): kommt um die Verzoegerung spaeter als das Bild
+                    if fresh, cam == .a, s.gvhmrActive, let g = s.gvhmrImage {
+                        Skeleton(points: g.map { [$0.x, $0.y, $0.visibility] })
+                            .stroke(Color.pink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .allowsHitTesting(false)
+                    }
                 }
             } else {
                 Color.black
@@ -337,6 +343,18 @@ private struct TrackingLiveImage: View {
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
+        .overlay(alignment: .bottomLeading) {
+            if cam == .a, tracking.running, s.gvhmrActive {
+                HStack(spacing: 10) {
+                    Label("MediaPipe", systemImage: "circle.fill").foregroundStyle(.green)
+                    Label("GVHMR (\(tracking.gvhmrDelay) Bilder später)", systemImage: "circle.fill").foregroundStyle(.pink)
+                }
+                .font(.caption.weight(.semibold))
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(.black.opacity(0.55), in: Capsule())
+                .padding(8)
+            }
+        }
         .overlay(alignment: .topLeading) {
             Text("Kamera \(cam.rawValue)" + (camera.map { " · \($0.name)" } ?? ""))
                 .font(.caption.weight(.semibold))

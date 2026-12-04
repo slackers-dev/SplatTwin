@@ -140,7 +140,7 @@ class Engine:
         bp = rng.normal(0, 0.3, 63).astype(np.float32)
         betas = rng.normal(0, 1, 10).astype(np.float32)
         rot = lambda a: cv2.Rodrigues(a.astype(np.float64))[0].astype(np.float32)
-        cpu = self.kin.points(
+        cpu, _ = self.kin.points(
             rot(go), np.stack([rot(a) for a in bp.reshape(21, 3)]), betas
         )
         with torch.no_grad():
@@ -269,7 +269,7 @@ class Engine:
         rot_body = r6d_to_matrix(x[:126].reshape(21, 6))
         betas = x[126:136].astype(np.float32)
         rot_go = r6d_to_matrix(x[136:142])
-        pts = self.kin.points(rot_go, rot_body, betas)
+        pts, hip = self.kin.points(rot_go, rot_body, betas)
         # Lage wie compute_transl_full_cam: Tiefe aus Massstab der Box
         s_, tx, ty = cam
         sb = s_ * box_i[2]
@@ -280,6 +280,16 @@ class Engine:
                 ty + (box_i[1] - cy_i) * 2 / (sb + 1e-9),
                 tz,
             ]
+        )
+        # Fuer die Vorschau der App: Punkte ins ganze Bild projiziert (0..1 wie die Bildpunkte von MediaPipe)
+        cam_pts = pts + hip + transl
+        z = np.maximum(cam_pts[:, 2], 1e-3)
+        img = np.stack(
+            [
+                (f_i * cam_pts[:, 0] / z + cx_i) / (2 * cx_i),
+                (f_i * cam_pts[:, 1] / z + cy_i) / (2 * cy_i),
+            ],
+            1,
         )
         aa = lambda m: cv2.Rodrigues(m.astype(np.float64))[0].reshape(3)
         out_np = {
@@ -295,6 +305,7 @@ class Engine:
             "type": "pose",
             "t": st.t[idx],
             "pts": out_np["pts"].round(4).tolist(),
+            "img": img.round(4).tolist(),
             "smplx": {
                 k: out_np[k].round(5).tolist()
                 for k in ("global_orient", "body_pose", "betas", "transl")
@@ -337,7 +348,8 @@ class Kinematics:
     def points(
         self, rot_go: np.ndarray, rot_body: np.ndarray, betas: np.ndarray
     ) -> np.ndarray:
-        """rot_go (3, 3), rot_body (21, 3, 3), betas (10,) -> 17 Punkte, Ursprung Mitte der Huefte."""
+        """rot_go (3, 3), rot_body (21, 3, 3), betas (10,) -> (17 Punkte mit Ursprung Mitte der Huefte,
+        Mitte der Huefte im Modell ohne transl)."""
         nj = len(self.parents)
         R = np.tile(np.eye(3, dtype=np.float32), (nj, 1, 1))
         R[0], R[1:22] = rot_go, rot_body
@@ -358,7 +370,8 @@ class Kinematics:
         pts = np.stack(
             [joints[i] if kind == "j" else verts[vi[i]] for kind, i in BODY_FROM_SMPLX]
         )
-        return pts - (joints[1] + joints[2]) / 2
+        hip = (joints[1] + joints[2]) / 2
+        return pts - hip, hip
 
 
 class Ticker:

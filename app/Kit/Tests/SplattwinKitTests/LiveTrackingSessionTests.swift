@@ -265,6 +265,47 @@ final class GvhmrTests: XCTestCase {
         XCTAssertEqual(merged[19].x, 0) // Zeigefinger links: bleibt
     }
 
+    func testPreviewLiveAndGvhmrImageAndNoB() {
+        let clock = FakeClock()
+        let session = LiveTrackingSession(sink: Sink(), clock: clock.read)
+        let last = SnapBox()
+        session.onSnapshot = { last.value = $0 }
+        session.setGvhmr(true)
+        let img = (0..<Landmarks.poseCount).map { _ in Landmark(x: 0.3, y: 0.4, z: 0, visibility: 1) }
+        clock.set(0)
+        session.pushGvhmr(GvhmrClient.Pose(t: -1000, pts: Array(repeating: Vec3(0, 0, 0), count: 17), ms: 20)) // kein Bild: ignoriert
+        for i in 0..<5 {
+            clock.set(Double(i) / 30)
+            session.pushA(PoseFrame(stamp: Double(i) / 30, width: 100, height: 100, image: img, world: world(0)))
+        }
+        // Antwort fuer Bild 0 mit Bildpunkten
+        let gimg = Array(repeating: (x: 0.6, y: 0.7), count: 17)
+        session.pushGvhmr(GvhmrClient.Pose(t: 0, pts: Array(repeating: Vec3(1, 1, 1), count: 17), ms: 20, img: gimg))
+        // Neues Bild 5 wartet: Vorschau zeigt trotzdem seine Punkte sofort
+        clock.set(5.0 / 30)
+        var img5 = img
+        img5[0].x = 0.9
+        session.pushA(PoseFrame(stamp: 5.0 / 30, width: 100, height: 100, image: img5, world: world(0)))
+        // B mit GVHMR: Vorschau ja, Tracking nein
+        session.pushB(PoseFrame(stamp: 5.0 / 30, width: 100, height: 100, image: img, world: world(0)))
+        // Bildpunkte von B kommen mit dem naechsten Snapshot von A
+        clock.set(6.0 / 30)
+        session.pushA(PoseFrame(stamp: 6.0 / 30, width: 100, height: 100, image: img5, world: world(0)))
+        session.flush()
+        let snap = last.value
+        XCTAssertEqual(snap?.imageA?[0].x, 0.9)
+        XCTAssertEqual(snap?.gvhmrActive, true)
+        XCTAssertEqual(snap?.gvhmrImage?[11].x, 0.6)
+        XCTAssertEqual(snap?.gvhmrImage?[1].visibility, 0) // Auge innen: nicht von GVHMR
+        XCTAssertEqual(snap?.imageB?[0].x, 0.3)
+        XCTAssertEqual(snap?.mode, .mono)
+
+        guard case let .pose(p) = GvhmrClient.parse(#"{"type":"pose","t":1,"ms":2,"pts":\#(Array(repeating: [0, 0, 0], count: 17)),"img":\#(Array(repeating: [0.5, 0.25], count: 17))}"#) else {
+            return XCTFail("keine Pose")
+        }
+        XCTAssertEqual(p.img?.first?.y, 0.25)
+    }
+
     func testWaitsForGvhmrAndFallsBack() {
         let clock = FakeClock()
         let sink = Sink()
@@ -295,6 +336,15 @@ final class GvhmrTests: XCTestCase {
         session.setGvhmr(false)
         push(50)
         session.flush()
+    }
+}
+
+private final class SnapBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var v: LiveTrackingSnapshot?
+    var value: LiveTrackingSnapshot? {
+        get { lock.withLock { v } }
+        set { lock.withLock { v = newValue } }
     }
 }
 

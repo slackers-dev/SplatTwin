@@ -69,6 +69,9 @@ public struct LiveTrackingSnapshot: Sendable {
     public var gvhmrServerMs = 0.0
     /** Bilder, die auf eine Antwort von GVHMR warten */
     public var gvhmrPending = 0
+    /** Koerper von GVHMR ins Bild von A projiziert (33 Punkte wie MediaPipe, fehlende mit visibility 0),
+     *  fuer die Vorschau; kommt um die Verzoegerung spaeter als das Livebild */
+    public var gvhmrImage: [Landmark]?
 
     public init() {}
 }
@@ -162,6 +165,7 @@ public final class LiveTrackingSession: @unchecked Sendable {
             self.gvhmrLast = 0
             self.snap.gvhmrActive = false
             self.snap.gvhmrServerMs = 0
+            self.snap.gvhmrImage = nil
         }
     }
 
@@ -177,7 +181,8 @@ public final class LiveTrackingSession: @unchecked Sendable {
             pending.removeFirst(i + 1)
             frame.world = Self.withGvhmrBody(frame.world, pose)
             snap.gvhmrActive = true
-            process(frame)
+            snap.gvhmrImage = Self.gvhmrImage(pose)
+            process(frame, live: false)
         }
     }
 
@@ -185,6 +190,16 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public static let gvhmrTimeout = 1.0
     /** Laenger warten Bilder nicht auf GVHMR (s) */
     static let gvhmrMaxWait = 3.0
+
+    /** Bildpunkte von GVHMR als 33 Punkte wie MediaPipe (nur die 17 des Koerpers sichtbar). */
+    static func gvhmrImage(_ pose: GvhmrClient.Pose) -> [Landmark]? {
+        guard let img = pose.img else { return nil }
+        var out = [Landmark](repeating: Landmark(x: 0, y: 0, z: 0, visibility: 0), count: Landmarks.poseCount)
+        for (k, i) in GvhmrClient.bodyIndices.enumerated() {
+            out[i] = Landmark(x: img[k].x, y: img[k].y, z: 0, visibility: 1)
+        }
+        return out
+    }
 
     /** Weltpunkte von MediaPipe mit dem Koerper von GVHMR (17 Punkte); die uebrigen bleiben. */
     static func withGvhmrBody(_ world: [Landmark]?, _ pose: GvhmrClient.Pose) -> [Landmark]? {
@@ -222,9 +237,16 @@ public final class LiveTrackingSession: @unchecked Sendable {
     public func pushB(_ frame: PoseFrame) {
         queue.async { [self] in
             let now = clock()
-            let b = tracker.stepB(frame, settings: settings.track)
-            snap.imageB = b.img
-            snap.handsB = b.handsImg
+            if gvhmrOn {
+                // Mit GVHMR kommt A um die Verzoegerung spaeter: B passte zeitlich nie dazu und stoerte den
+                // Filter. Nur fuer die Vorschau zeigen, nicht tracken (Entscheidung 0017).
+                snap.imageB = frame.image
+                snap.handsB = frame.hands.map(\.image)
+            } else {
+                let b = tracker.stepB(frame, settings: settings.track)
+                snap.imageB = b.img
+                snap.handsB = b.handsImg
+            }
             snap.lastB = now
             (snap.fpsB, rateStampB) = rate(snap.fpsB, rateStampB, stamp: frame.stamp)
             snap.msB = ema(snap.msB, frame.duration * 1000)
@@ -236,8 +258,16 @@ public final class LiveTrackingSession: @unchecked Sendable {
     /** Ergebnis der Erkennung von Kamera A: Tracking, Livebild senden, Snapshot. */
     public func pushA(_ frame: PoseFrame) {
         queue.async { [self] in
-            guard gvhmrOn else { return process(frame) }
+            guard gvhmrOn else { return process(frame, live: true) }
             let now = clock()
+            // Vorschau ohne Verzoegerung: Punkte von MediaPipe dieses Bildes, der Koerper kommt spaeter
+            snap.lastA = now
+            (snap.fpsA, rateStampA) = rate(snap.fpsA, rateStampA, stamp: frame.stamp)
+            snap.msA = ema(snap.msA, frame.duration * 1000)
+            snap.imageA = frame.image
+            snap.handsA = frame.hands.map(\.image)
+            snap.personSeen = frame.world != nil
+            snap.hasFace = frame.face != nil
             // Bilder ohne Person bekommen vom Server nie eine Antwort
             if frame.world != nil { pending.append(frame) }
             pending.removeAll { frame.stamp - $0.stamp > Self.gvhmrMaxWait }
@@ -245,26 +275,32 @@ public final class LiveTrackingSession: @unchecked Sendable {
             if gvhmrLast == 0 || now - gvhmrLast > Self.gvhmrTimeout {
                 // Einlauf oder Rueckfall: sofort mit MediaPipe
                 snap.gvhmrActive = false
-                process(frame)
+                snap.gvhmrImage = nil
+                process(frame, live: true)
+            } else {
+                onSnapshot?(snap)
             }
         }
     }
 
-    /** Ein Bild von A durch den Tracker, senden, Snapshot (auf `queue`). */
-    private func process(_ frame: PoseFrame) {
+    /** Ein Bild von A durch den Tracker, senden, Snapshot (auf `queue`). live: false bei einem Bild, das
+     *  auf GVHMR gewartet hat; dessen Vorschau hat pushA schon ohne Verzoegerung gezeigt. */
+    private func process(_ frame: PoseFrame, live: Bool) {
         do {
             let now = clock()
             let f = tracker.stepA(frame, settings: settings.track)
-            snap.lastA = now
-            (snap.fpsA, rateStampA) = rate(snap.fpsA, rateStampA, stamp: frame.stamp)
-            snap.msA = ema(snap.msA, frame.duration * 1000)
-            snap.imageA = f.img
-            snap.handsA = f.handsImg
-            snap.personSeen = f.personSeen
+            if live {
+                snap.lastA = now
+                (snap.fpsA, rateStampA) = rate(snap.fpsA, rateStampA, stamp: frame.stamp)
+                snap.msA = ema(snap.msA, frame.duration * 1000)
+                snap.imageA = f.img
+                snap.handsA = f.handsImg
+                snap.personSeen = f.personSeen
+                snap.hasFace = f.face != nil
+            }
             snap.mode = f.mode
             snap.nTri = f.nTri
             snap.lagB = now - snap.lastB < 1 ? f.lagB : nil
-            snap.hasFace = f.face != nil
             let l = f.limits
             rulesSum.pushed += l.pushed
             rulesSum.knees += l.knees

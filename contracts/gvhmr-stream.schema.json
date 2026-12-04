@@ -93,6 +93,20 @@
           "minItems": 17,
           "maxItems": 17
         },
+        "img": {
+          "type": "array",
+          "description": "Dieselben 17 Punkte ins ganze Bild projiziert, x und y 0..1 von oben links wie die Bildpunkte von MediaPipe (für die Vorschau der App).",
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 2,
+            "maxItems": 2
+          },
+          "minItems": 17,
+          "maxItems": 17
+        },
         "smplx": {
           "type": "object",
           "description": "SMPL-X im Kamerasystem (Achse-Winkel), für später (Drehungen direkt an die Bühne).",

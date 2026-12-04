@@ -20,6 +20,20 @@ public final class GvhmrClient: @unchecked Sendable {
         public var pts: [Vec3]
         /** Rechenzeit des Servers in ms */
         public var ms: Double
+        /** Dieselben Punkte im ganzen Bild (0..1 von oben links), fuer die Vorschau; nil bei aelteren Servern */
+        public var img: [(x: Double, y: Double)]?
+
+        public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil) {
+            self.t = t
+            self.pts = pts
+            self.ms = ms
+            self.img = img
+        }
+
+        public static func == (a: Pose, b: Pose) -> Bool {
+            a.t == b.t && a.pts == b.pts && a.ms == b.ms
+                && a.img?.map(\.x) == b.img?.map(\.x) && a.img?.map(\.y) == b.img?.map(\.y)
+        }
     }
 
     public enum Reply: Equatable {
@@ -197,7 +211,11 @@ public final class GvhmrClient: @unchecked Sendable {
                   raw.count == bodyIndices.count, raw.allSatisfy({ $0.count == 3 })
             else { return nil }
             let pts = raw.map { Vec3($0[0].doubleValue, $0[1].doubleValue, $0[2].doubleValue) }
-            return .pose(Pose(t: t, pts: pts, ms: (obj["ms"] as? NSNumber)?.doubleValue ?? 0))
+            var img: [(x: Double, y: Double)]?
+            if let r = obj["img"] as? [[NSNumber]], r.count == bodyIndices.count, r.allSatisfy({ $0.count == 2 }) {
+                img = r.map { (x: $0[0].doubleValue, y: $0[1].doubleValue) }
+            }
+            return .pose(Pose(t: t, pts: pts, ms: (obj["ms"] as? NSNumber)?.doubleValue ?? 0, img: img))
         case "status":
             return .status(state: obj["state"] as? String ?? "", message: obj["message"] as? String)
         default:

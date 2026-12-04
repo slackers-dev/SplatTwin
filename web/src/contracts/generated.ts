@@ -111,6 +111,31 @@ export interface Pose {
    */
   pts: [Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz];
   /**
+   * Dieselben 17 Punkte ins ganze Bild projiziert, x und y 0..1 von oben links wie die Bildpunkte von MediaPipe (für die Vorschau der App).
+   *
+   * @minItems 17
+   * @maxItems 17
+   */
+  img?: [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number]
+  ];
+  /**
    * SMPL-X im Kamerasystem (Achse-Winkel), für später (Drehungen direkt an die Bühne).
    */
   smplx: {
