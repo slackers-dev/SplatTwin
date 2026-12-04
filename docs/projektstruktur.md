@@ -3,6 +3,11 @@
 **Status:** umgesetzt am 25.11.2026 auf dem Branch `refactor/projektstruktur`, mit den Abweichungen unten.
 Der heutige Aufbau steht in [`architektur.md`](architektur.md); dieses Dokument bleibt als Begründung.
 
+**Veraltet seit 03.12.2026 (Entscheidung 0016):** Im Web gibt es `tracking.html`, `capture.html` und die
+Ordner `src/tracking` und `src/capture` nicht mehr, `src/core` enthält nur noch, was die Bühne braucht.
+Aufnahme und Tracking laufen in der Mac-App. Der Verzeichnisbaum und die Zuordnungstabelle unten zeigen
+den Stand vom 25.11.2026.
+
 ## Abweichungen in der Umsetzung
 
 - **Formate unverändert.** Die Schemas in `contracts/` beschreiben die Dateien so, wie Browser, App und

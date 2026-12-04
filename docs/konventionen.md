@@ -30,8 +30,10 @@ So gelten sie für jede Auflösung desselben Bildausschnitts. Im Tracking heisst
 
 - Zeitmarken einer Aufnahme (`marks`): Sekunden im Video der Kamera a.
 - `offset`: so viel später liegt ein Ereignis in Video b als in Video a.
-- Im Browser: Millisekunden auf der Zeitachse von `performance.now()`. Kameras der Mac-App liefern ihre
-  Aufnahmezeit umgerechnet auf diese Achse (`tracking/app-bridge.ts`).
+- In der Mac-App: Sekunden auf der Uhr des Macs (`Clock.now`). Jedes Livebild trägt seine Aufnahmezeit,
+  umgerechnet von der Uhr des Geräts (Uhrenabgleich, `RemoteCamera.hubTime`).
+- Im Livebild an die Bühne (`t`): Millisekunden auf einer fortlaufenden Uhr des Senders, nur die Abstände
+  zählen. Die Bühne spielt in diesem Takt ab (`core/blend.ts`).
 
 ## Namen
 

@@ -17,7 +17,7 @@
   "properties": {
     "t": {
       "type": "number",
-      "description": "Zeitpunkt beim Sender in ms (performance.now)."
+      "description": "Zeitpunkt beim Sender in ms auf einer fortlaufenden Uhr des Senders (nur Abstände zählen)."
     },
     "upper": {
       "type": "boolean",

@@ -52,6 +52,9 @@ Vor jedem Commit `make check`.
 
 ## Hinweise
 
-- Die Kamera gibt Chrome nur über `127.0.0.1` oder `localhost` frei.
-- Ohne Kamera testen: `tracking.html?src=<video>`, `capture.html?srcA=<video>`.
+- Aufnahme und Live-Tracking laufen nur in der Mac-App, der Browser zeigt Bühne, Regie und Viewer
+  (Entscheidung 0016). Der frühere Browser-Prototyp liegt im Git-Tag `browser-prototyp`.
+- Ohne Kamera testen: Mac-App mit `--video <datei> --auto --stumm` (siehe `app/README.md`).
+- Die App braucht `data/models/PoseLandmarksHeavy.mlpackage` (siehe `scripts/mediapipe-coreml/README.md`).
+- Nach dem Hinzufügen oder Löschen von Swift-Dateien in `app/Mac` oder `app/iOS`: `cd app && xcodegen generate`.
 - Die Pipeline braucht Brush in `data/tools/` (siehe README), Server und Tests nicht.

@@ -2,8 +2,9 @@
 
 Die Mac-App erkennt den Körper mit dem Landmarkenmodell von MediaPipe (BlazePose heavy) auf einem
 Ausschnitt um die Person (Entscheidung 0013). Das Modell liegt nicht im Repo, sondern in
-`data/models/PoseLandmarksHeavy.mlpackage`. Fehlt es, rechnet die App mit Apple Vision und zeigt unter
-Tracking einen Hinweis.
+`data/models/PoseLandmarksHeavy.mlpackage`. Ohne das Modell gibt es keine Körpererkennung: Tracking und
+Aufnahme starten nicht und nennen den Grund (Entscheidung 0016). Wer das Modell schon hat, kann den Ordner
+`PoseLandmarksHeavy.mlpackage` auch einfach auf einen anderen Mac kopieren.
 
 ## Erzeugen
 

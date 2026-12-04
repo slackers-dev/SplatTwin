@@ -3,7 +3,7 @@
 //   u8  Version (2)
 //   u8  Flags: 1 = nur Oberkoerper, 2 = gespiegelt, 4 = linke Hand dabei, 8 = rechte Hand dabei,
 //       16 = Gesicht dabei
-//   u32 Zeit beim Sender in ms (performance.now, fuer die Interpolation)
+//   u32 Zeit beim Sender in ms (fortlaufende Uhr des Senders, fuer die Interpolation)
 //   i16 x, i16 z  Position am Boden in mm
 //   i16 Hoehe der Huefte relativ zum Stehen in mm (-32768 = unbekannt)
 //   u32 Maske: welche der 17 Koerpergelenke (BODY) vorhanden sind

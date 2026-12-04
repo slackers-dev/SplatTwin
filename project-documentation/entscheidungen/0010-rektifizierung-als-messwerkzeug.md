@@ -1,6 +1,9 @@
 # 0010: Rektifizierung als Messwerkzeug, kein dichtes Stereo im Tracking
 
-- **Status:** angenommen
+- **Status:** angenommen; das Werkzeug (rektifizierte Ansicht in der Tracking-Seite) ist mit
+  [0016](0016-ein-weg-statt-zwei.md) entfernt worden, weil die Tracking-Seite wegfällt. Die Aussage bleibt
+  gültig: Rektifizierung macht die Gelenke nicht genauer, kein dichtes Stereo. Zum Ansehen: Git-Tag
+  `browser-prototyp`.
 - **Datum:** 27.11.2026
 - **Beteiligt:** Benjamin, Claude
 

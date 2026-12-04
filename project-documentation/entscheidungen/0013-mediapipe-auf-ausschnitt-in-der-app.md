@@ -1,6 +1,8 @@
 # 0013: Körper in der Mac-App mit MediaPipe auf einem Ausschnitt
 
-- **Status:** angenommen
+- **Status:** angenommen; der Umschalter auf Apple Vision und der Rückfall auf Vision ohne Modell sind
+  mit [0016](0016-ein-weg-statt-zwei.md) entfernt (ein stiller Rückfall auf das schlechtere Tracking ist
+  schlimmer als ein klarer Fehler). `VisionPoseDetector` heisst jetzt `CameraPoseDetector`.
 - **Datum:** 30.11.2026
 - **Beteiligt:** Beni, Claude
 

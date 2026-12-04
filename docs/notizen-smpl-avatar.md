@@ -26,7 +26,7 @@ Regeln für eine starre Aufnahme:
 
 ## 2. Was bereits geändert ist (Commit df7ddbc)
 
-- App und capture.html: Richtzeit 20 s statt 30 s, Ansage «Schneller», Hinweis in der Aufnahme,
+- App und capture.html (die Seite gibt es seit Entscheidung 0016 nicht mehr): Richtzeit 20 s statt 30 s, Ansage «Schneller», Hinweis in der Aufnahme,
   wenn die Drehung mehr als das 1.5-fache dauert.
 - splat_pipeline.py: Option `--focal` (Brennweite aus der App, relativ zur Bildbreite).
   **Nicht automatisch aktiv.** Auf scan-1222 wurde COLMAP damit schlechter:

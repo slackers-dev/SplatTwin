@@ -110,7 +110,7 @@ export type Hand = ([number, number, number] | null)[] | null;
  */
 export interface LiveFrame {
   /**
-   * Zeitpunkt beim Sender in ms (performance.now).
+   * Zeitpunkt beim Sender in ms auf einer fortlaufenden Uhr des Senders (nur Abstände zählen).
    */
   t: number;
   /**

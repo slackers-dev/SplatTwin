@@ -11,18 +11,18 @@ make serve        # Seiten bauen, Server auf http://127.0.0.1:8931
 | Seite | Adresse |
 |---|---|
 | Avatar ansehen | http://127.0.0.1:8931/viewer.html?run=exavatar-kevatar |
-| Avatar mit der Kamera bewegen | http://127.0.0.1:8931/tracking.html?run=exavatar-kevatar |
 | LHM-Avatar | `?run=lhm-kevatar` |
-| Tracking ohne Kamera | `tracking.html?src=<video>` |
+| Bühne | http://127.0.0.1:8931/live.html |
+| Regie (Folien) | http://127.0.0.1:8931/control.html |
 
-Chrome gibt die Kamera nur über `127.0.0.1` oder `localhost` frei.
-Alle Läufe liegen in `data/runs/` (`ls data/runs`).
+Alle Läufe liegen in `data/runs/` (`ls data/runs`). Den Avatar mit der Kamera bewegen: in der Mac-App,
+nächster Abschnitt. Die Mac-App startet den Server bei Bedarf selbst.
 
-## Live-Tracking mit zwei Kameras
+## Live-Tracking in der Mac-App
 
-### In der Mac-App (empfohlen)
-
-Einmalig bauen (Details in [`../app/README.md`](../app/README.md)):
+Einmalig das Modell der Körpererkennung nach `data/models/PoseLandmarksHeavy.mlpackage` legen (erzeugen
+mit [`../scripts/mediapipe-coreml`](../scripts/mediapipe-coreml/README.md) oder von einem anderen Mac
+kopieren), dann bauen (Details in [`../app/README.md`](../app/README.md)):
 
 ```sh
 cd app
@@ -46,21 +46,25 @@ Koppeln (einmal pro Handy): Am iPhone «Splattwin Kamera» öffnen, oben rechts 
 
 Tracking, unter **Tracking**:
 
-1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund), dann Kamera B.
+1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund), optional Kamera B (Stereo).
 2. «Tracking starten».
 3. Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)», sich 12 s bewegen. Beide
    Kameras müssen die Person ganz sehen. Die Kalibrierung bleibt, solange die Kameras gleich stehen.
-4. «Bühne öffnen» (öffnet `live.html`), unter «Bühne» bei **Lauf** z. B. `exavatar-kevatar` wählen
-   (leer = Roboter).
+4. «Bühne öffnen» (öffnet `live.html`), unter «Bühne» Platz und bei **Lauf** z. B. `exavatar-kevatar`
+   wählen (leer = Roboter), «An die Bühne senden» einschalten.
 5. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne.
 
-### Nur im Browser
+**Zweiter Presenter** (eigener Mac, der Server läuft beim ersten): unter «Bühne» bei «Server» die
+Presenter-Adresse eintragen (`present.splattwin.<domain>`, im selben WLAN `http://present.<adresse>:8931`),
+das Passwort seines Platzes und den Namen des Laufs. Der Lauf muss auf dem Rechner des Servers liegen.
 
-1. `make serve`, dann http://127.0.0.1:8931/tracking.html?run=exavatar-kevatar
-2. Kamera A ist die Mac-Kamera.
-3. Unter «Zweite Kamera (Stereo)» die Kamera wählen (z. B. das iPhone über die Integrationskamera),
-   «Zweite Kamera starten».
-4. Öffnungswinkel A und B eintragen, «Kalibrieren (12 s)» und sich bewegen.
+**Ohne Kamera testen:** unter «Kameras» › «Hinzufügen» › «Videodatei als Kamera».
+
+### Nur im Browser (entfernt)
+
+Die Tracking-Seite `tracking.html` gibt es seit Entscheidung 0016 nicht mehr: Sie war der Prototyp, hatte
+weder Körperregeln noch Posen-Prior und war langsamer als die App. Zum Nachschlagen:
+`git checkout browser-prototyp`, dann `make serve`.
 
 ## Video vorbereiten (iPhone)
 

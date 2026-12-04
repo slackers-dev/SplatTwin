@@ -2,6 +2,18 @@
 
 Arbeitsname des Projekts: **Splattwin** (provisorisch, 19.11.2026).
 
+> **Stand 03.12.2026: in Teilen veraltet.** Dieses Dokument hält die Anforderungen und den ersten Stand
+> vom 19. und 20.11.2026 fest und bleibt als Begründung stehen. Drei Annahmen von damals gelten nicht mehr:
+>
+> - Der Browser-Prototyp (`capture.html`, Tracking-Seite) ist entfernt, die App ist der einzige Weg für
+>   Aufnahme und Tracking (Entscheidung 0016).
+> - Das Tracking rechnet in der Mac-App, nicht im Browser (Entscheidung 0012). Die Brücke zum Browser
+>   (`app-kamera.js`, später `app-bridge.ts`) gibt es nicht mehr.
+> - Die Körpererkennung der Aufnahme rechnet nativ statt in einer Webansicht (Entscheidung 0016).
+>
+> Die betroffenen Stellen sind unten mit «veraltet» oder «verworfen» markiert. Wie die App heute
+> funktioniert: [`../app/README.md`](../app/README.md).
+
 Ziel: Eine eigene App auf dem iPhone und eine auf dem Mac, mit denen wir die Aufnahme für den
 Gaussian Splat einer Person vollständig selbst steuern, statt über Browser und Integrationskamera.
 
@@ -139,15 +151,22 @@ Beim Live-Tracking über Apples Integrationskamera kamen diese Grenzen dazu:
 - **Plattform:** nur iOS und macOS, kein Android (entschieden am 19.11.2026).
 - **Stellenwert:** Die App ist Kür des Projekts, nicht Teil der Pflichtabgabe (entschieden am 19.11.2026).
   Der Browser-Prototyp bleibt der Weg für die Abgabe, die App darf ihn nicht blockieren.
+  *Veraltet: Seit dem 03.12.2026 ist die App der einzige Weg, der Prototyp ist entfernt (Entscheidung
+  0016), weil zwei Wege doppelten Code bedeuteten und die App in allem besser war.*
 - **Technik:** native Apps in Swift mit einem gemeinsamen Paket für iOS und macOS, Code in `projekt/app`
   (umgesetzt am 19.11.2026). Vorerst nur lokal gebaut, keine Verteilung.
 - **Übertragung:** eigenes Protokoll über eine mit dem Kopplungscode verschlüsselte Verbindung, Livebild als
   einzelne JPEG-Bilder mit Aufnahmezeit und Kameradaten. Kein WebRTC: das hätte eine grosse fremde Bibliothek
   gebraucht, und die Mac-App reicht die Bilder ohnehin an den Browser weiter (19.11.2026).
+  *Der zweite Grund ist veraltet (keine Brücke mehr), die Entscheidung gegen WebRTC gilt weiter.*
 - **Tracking bleibt im Browser:** `index.html` rechnet weiter wie bisher. Die Mac-App stellt ihre Kameras über
   eine lokale Brücke bereit (`app-kamera.js`), sie erscheinen in der Seite als «Splattwin: …» (19.11.2026).
+  *Verworfen am 28.11.2026 (Entscheidung 0012): Der Hauptstrang von Chrome war der Engpass, das Tracking
+  rechnet jetzt in der Mac-App. Die Brücke ist mit Entscheidung 0016 entfernt.*
 - **Körpererkennung in der Mac-App:** dieselbe MediaPipe-Erkennung wie in `capture.html`. Apples eigene
   Erkennung zählte am Video `scan-2101` 0° statt 355° und wurde verworfen (19.11.2026).
+  *Ersetzt am 03.12.2026 (Entscheidung 0016): MediaPipe rechnet nativ als CoreML-Modell statt in einer
+  Webansicht, dieselbe Erkennung wie im Tracking. Apples Erkennung bleibt verworfen.*
 - **Gesichtsscan nach Zeit statt nach Winkel:** in der Nahaufnahme sind die Schultern kaum im Bild, der Winkel
   liess sich am Video `scan-2101` weder über Schultern noch über Ohren zählen. Die Drehung dauert eine feste
   Zeit (Standard 20 s), die Viertel werden angesagt (19.11.2026).
@@ -202,6 +221,9 @@ bereits in den Abschnitten 2 und 3 (H-2, H-3, H-5, H-6, H-9, H-11, M-1, M-2, M-3
 6. T-9: Eingabefeld für den Kameraabstand (auf dem Mac auch ohne App möglich)
 
 ## 12. Stand der Umsetzung (19.11.2026)
+
+*Historischer Stand. Was hier zur Tracking-Seite in Chrome, zu `app-kamera.js` und zur Webansicht steht,
+ist veraltet (siehe Hinweis ganz oben); der Rest der Messungen gilt weiter.*
 
 Code und Anleitung: `projekt/app` (`README.md`). Beide Apps lassen sich bauen, die iPhone-App ist für ein
 echtes Gerät signiert. **Am iPhone ist noch nichts ausprobiert**: alles, was nur das Handy kann, ist
