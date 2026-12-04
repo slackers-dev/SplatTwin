@@ -138,3 +138,20 @@ nvidia-smi > "$JOB/out/nvidia-smi.txt"
 python "$JOB/gvhmr_tempo.py" --gvhmr "$G" --out "$JOB/out"
 '''
 download = { "out" = "data/gvhmr/tempo" }
+
+# GVHMR live (Entscheidung 0017): Streaming-Server, laeuft bis zum Abbruch. Zugang nur ueber SSH-Tunnel.
+#   poddo run --detach gvhmr-server
+#   ~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py
+#   poddo down gvhmr        (Pod weg, sonst laeuft er weiter und kostet)
+[task.gvhmr-server]
+env = "gvhmr"
+upload = { "mpi/models_smplx_v1_1.zip" = "data/models/mpi/models_smplx_v1_1.zip", "mpi/SMPL_python_v.1.1.0.zip" = "data/models/mpi/SMPL_python_v.1.1.0.zip", "gvhmr_modelle.sh" = "scripts/pod-do/gvhmr_modelle.sh", "gvhmr_server.py" = "scripts/pod-do/gvhmr_server.py" }
+run = '''
+G="$POD_DO_ENV/GVHMR"
+source "$G/.venv/bin/activate"
+bash "$JOB/gvhmr_modelle.sh" "$JOB/mpi" "$G"
+python -c "import websockets" 2>/dev/null || uv pip install -q websockets
+mkdir -p "$JOB/out"
+python "$JOB/gvhmr_server.py" --gvhmr "$G" --port 8765 2>&1 | tee "$JOB/out/server.log"
+'''
+download = { "out" = "data/gvhmr/server" }

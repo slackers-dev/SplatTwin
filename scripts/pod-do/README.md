@@ -160,3 +160,27 @@ poddo run --down gvhmr-tempo     # Ergebnis in data/gvhmr/tempo/ (tempo.md, prof
 Misst GVHMR auf einem Fenster (mit und ohne Nachbearbeitung, nur Netz, mit `torch.compile`), ViTPose und
 HMR2 (fp32, fp16, `torch.compile`) mit 1, 2 und 4 Bildern pro Aufruf, dazu ein Profil der teuersten
 Operationen. Die Nachbearbeitung von GVHMR (Fusskontakte, IK) geht nur mit einer Person pro Aufruf.
+
+## GVHMR live (Streaming-Server)
+
+Der Körper kommt live von GVHMR auf dem Pod, mit kurzer Verzögerung
+([Entscheidung 0017](../../project-documentation/entscheidungen/0017-gvhmr-live-ueber-den-pod.md),
+Vertrag `contracts/gvhmr-stream`). Der Server hört nur auf dem Pod selbst (127.0.0.1:8765), der Zugang
+geht über einen SSH-Tunnel mit dem Schlüssel von poddo.
+
+```sh
+poddo run --detach gvhmr-server                                        # Server starten, läuft weiter
+poddo logs -f                                                          # warten auf «bereit nach … s»
+~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py   # Tunnel, offen lassen
+```
+
+Test ohne App: ein Video wie eine Kamera abspielen, mit MediaPipe ausschneiden und mit der Simulation
+vergleichen.
+
+```sh
+uv run python scripts/gvhmr-stream/client.py data/exavatar/beni/video.mp4 \
+    --ref data/gvhmr/beni/posen_d10.npz --out data/gvhmr/stream-beni
+```
+
+Danach `poddo down gvhmr`, sonst läuft der Pod weiter und kostet (RTX 4090 etwa 0.89 $/h). Der erste
+Start kompiliert die Modelle (`torch.compile`), das dauert einige Minuten.
