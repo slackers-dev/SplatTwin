@@ -124,6 +124,12 @@ Server und Verzögerung unter Tracking, Einstellungen, und unter «Status» die 
 die übrigen aus Einlauf und Bildern ohne Person mit MediaPipe. Offen ist Schritt 3, der Test mit
 Kamera und Bühne.
 
+## Hände und Kopf (04.12.2026)
+
+GVHMR schätzt Nacken und Kopf mit, die Richtung des Kopfes (Nase, Ohren) kommt darum schon von GVHMR.
+Finger, Mund und Mimik kommen weiter aus der Erkennung der App. Im Test mit der Webcam reicht das. Ein
+eigenes Handmodell auf dem Pod (z. B. WiLoR, MANO, etwa 10 bis 15 ms mehr pro Bild) wird nicht verfolgt.
+
 ## Quellen
 
 - PR #12 mit Simulation und Tempo-Messung, `scripts/pod-do/README.md`
