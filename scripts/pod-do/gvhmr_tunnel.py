@@ -21,9 +21,20 @@ pod = pods.find("gvhmr")
 if not pod:
     sys.exit("Kein Pod fuer gvhmr. Starten mit: poddo run --detach gvhmr-server")
 r = pods.remote(pod)
+# ssh nimmt bei doppelten Optionen den ersten Wert: ControlPath von poddo herausnehmen
+opts = r._opts()
+for i in range(len(opts) - 1, 0, -1):
+    if opts[i - 1] == "-o" and opts[i].startswith("ControlPath="):
+        del opts[i - 1 : i + 1]
 args = [
     "ssh",
-    *r._opts(),
+    *opts,
+    # eigene Verbindung: die gemeinsame von poddo (ControlMaster) schliesst nach einer Weile ohne Befehle,
+    # und ein Tunnel darin ginge mit ihr zu
+    "-o",
+    "ControlMaster=no",
+    "-o",
+    "ControlPath=none",
     "-N",
     "-o",
     "ExitOnForwardFailure=yes",
