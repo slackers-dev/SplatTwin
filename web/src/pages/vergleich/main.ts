@@ -5,6 +5,7 @@
 // Das Skript laedt die Aufnahme (window.vergleich.load) und laesst Bild fuer Bild rendern
 // (window.vergleich.render); kein eigener Takt, damit jedes Bild genau zu seiner Zeit passt.
 import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import type { LiveFrame } from '../../contracts';
 import { toVectors } from '../../avatar/points';
 import type { Retargeter } from '../../avatar/retarget';
@@ -46,7 +47,9 @@ const camera = new THREE.PerspectiveCamera(32, 1, 0.1, 50);
 camera.position.set(0, 1.05, 4.6);
 camera.lookAt(0, 0.9, 0);
 
-const template = await loadRobotTemplate();
+// ?modell=/runs/<lauf>/avatar.glb: anderes Modell mit Mixamo-Skelett statt des Roboters
+const modelUrl = new URLSearchParams(location.search).get('modell');
+const template = modelUrl ? (await new GLTFLoader().loadAsync(modelUrl)).scene : await loadRobotTemplate();
 const sides: Side[] = [];
 for (const color of ['#4cd93c', '#ff3cb4']) {
   const group = new THREE.Group();
@@ -88,10 +91,13 @@ function apply(side: Side, f: LiveFrame | null, dt: number): void {
 
 let last = 0;
 let sync = true;
+/** Kamera: ganzer Koerper oder nah am Oberkoerper (fuer die Haende) */
+let view = { y: 1.05, dist: 4.6, target: 0.9 };
 const api = {
   ready: true,
-  load(mediapipe: Recorded[], gvhmr: Recorded[], width: number, height: number, inSync = true) {
+  load(mediapipe: Recorded[], gvhmr: Recorded[], width: number, height: number, inSync = true, close = false) {
     sync = inSync;
+    view = close ? { y: 1.25, dist: 2.6, target: 1.05 } : { y: 1.05, dist: 4.6, target: 0.9 };
     sides[0]!.frames = mediapipe.map(decode);
     sides[1]!.frames = gvhmr.map(decode);
     byImage = new Map(sides[1]!.frames.filter((f) => f.image != null).map((f) => [f.image!, f.frame]));
@@ -114,8 +120,9 @@ const api = {
       sides.forEach((s, j) => (s.robot.model.parent!.visible = j === k));
       // Kamera folgt dem Roboter seitlich, damit er im Bild bleibt
       const x = side.robot.model.position.x;
-      camera.position.x = x;
-      camera.lookAt(x, 0.9, 0);
+      const z = side.robot.model.position.z;
+      camera.position.set(x, view.y, z + view.dist);
+      camera.lookAt(x, view.target, z);
       renderer.setViewport(k * w, 0, w, h);
       renderer.setScissor(k * w, 0, w, h);
       renderer.render(scene, camera);

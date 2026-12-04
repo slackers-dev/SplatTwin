@@ -213,3 +213,7 @@ cd scripts/gvhmr-stream && uv run --with playwright python roboter_video.py \
 ```
 
 Braucht Google Chrome. Ergebnis in `data/gvhmr/vergleich/roboter.mp4`.
+
+Für die Hände (Entscheidung 0018): `swift test --filter HandRulesPruefstand` in `app/Kit` schreibt
+`data/gvhmr/vergleich/haende.json`, dann `roboter_video.py ... haende.json haende.mp4 --nah --labels
+"ohne Handregeln" "mit Handregeln"`.
