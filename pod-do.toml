@@ -96,6 +96,8 @@ image = "runpod/pytorch:2.2.0-py3.10-cuda12.1.1-devel-ubuntu22.04"
 min_vram = 16
 gpus = ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA L4", "NVIDIA RTX 4000 Ada Generation",
         "NVIDIA RTX A4500", "NVIDIA RTX A6000", "NVIDIA A40", "NVIDIA L40S", "NVIDIA GeForce RTX 3090"]
+# Live-Server: zuerst Europa, weniger Weg zur Mac-App (Montreal etwa 100 ms hin und zurueck)
+regions = ["EUROPE"]
 cuda = "12.1"
 disk = 60
 # python3-tk: GVHMR importiert in body_model.py versehentlich turtle (braucht tkinter)
