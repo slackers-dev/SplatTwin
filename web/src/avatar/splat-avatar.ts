@@ -15,6 +15,7 @@ import { PackedSplats, SparkRenderer, SplatMesh, SplatSkinning } from '@sparkjsd
 import * as THREE from 'three';
 import type { RunRig, RunSplat } from '../contracts';
 import { type JointName, LM } from '../core/landmarks';
+import { fetchMeshModel, meshAvatar } from './mesh-avatar';
 import type { Points } from './points';
 import type { Retargeter } from './retarget';
 import { decodeSkin, encodeSkin, fetchSkin, type Skin, uploadSkin } from './skin-cache';
@@ -93,6 +94,9 @@ export async function loadSplatAvatar(
 ): Promise<SplatAvatar> {
   const { debugParts = false, upload = false, noSkin = false } = options;
   const base = runUrl(run);
+  // Mesh-Avatar (avatar.glb, z. B. von Avaturn): das Netz mit seinem eigenen Skelett, ganz ohne Splat.
+  const model = await fetchMeshModel(base);
+  if (model) return meshAvatar(scene, retargeter, model);
   // Avatar von LHM++ mit SMPL-X-Skelett und Gewichten: ohne Roboter-Skelett verformen.
   const smplx = await fetch(base + 'smplx.json');
   if (smplx.ok) return loadSmplxAvatar(scene, renderer, retargeter, run, await smplx.json(), { debugParts });

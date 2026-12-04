@@ -1,6 +1,6 @@
-// Ansicht eines Splat-Avatars: Splat oder Roboter, oder beide uebereinander, um die Zuordnung zu pruefen.
-// Gemeinsam fuer den Weg ueber das Roboter-Skelett (splat-avatar.ts) und ueber SMPL-X (smplx-avatar.ts).
-import type { SplatMesh } from '@sparkjsdev/spark';
+// Ansicht eines Avatars: Splat oder Roboter, oder beide uebereinander, um die Zuordnung zu pruefen.
+// Gemeinsam fuer den Weg ueber das Roboter-Skelett (splat-avatar.ts), ueber SMPL-X (smplx-avatar.ts) und
+// fuer den Mesh-Avatar (mesh-avatar.ts), dort steht das Netz an der Stelle des Splats.
 import type * as THREE from 'three';
 import type { Retargeter } from './retarget';
 
@@ -23,6 +23,12 @@ export interface SplatAvatar {
   dispose(): void;
 }
 
+/** Was anstelle des Roboters gezeigt wird: ein SplatMesh oder das Netz eines Mesh-Avatars. */
+export interface Shown {
+  visible: boolean;
+  opacity: number;
+}
+
 /** Die Netze des Roboters (fuer Sichtbarkeit und Schleier). */
 export function robotMeshes(retargeter: Retargeter): THREE.SkinnedMesh[] {
   const robot: THREE.SkinnedMesh[] = [];
@@ -39,7 +45,7 @@ export function robotMeshes(retargeter: Retargeter): THREE.SkinnedMesh[] {
  */
 export function splatAvatar(
   retargeter: Retargeter,
-  mesh: SplatMesh,
+  mesh: Shown,
   count: number,
   remove: () => void,
 ): SplatAvatar {

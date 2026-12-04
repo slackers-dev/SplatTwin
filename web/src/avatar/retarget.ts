@@ -118,8 +118,9 @@ export interface ApplyOptions {
   dt?: number;
   /**
    * Kopf und Mund aus dem Gesichtsmodell (core/face): Drehung des Kopfes, Blick in die Kamera = keine
-   * Drehung, und Mund offen 0..1. Dann folgt der Kopf dieser Drehung statt Nase und Ohren, und ein
-   * Kiefergelenk (SMPL-X: Jaw) oeffnet sich mit. null: Kopf aus Nase und Ohren wie bisher.
+   * Drehung, und Mund offen 0..1. Dann folgt der Kopf dieser Drehung statt Nase und Ohren, und der Mund
+   * oeffnet sich mit: ueber ein Kiefergelenk (SMPL-X: Jaw) oder den Blendshape jawOpen (Mesh-Avatar mit
+   * ARKit-Blendshapes). null: Kopf aus Nase und Ohren wie bisher, Mund zu.
    */
   face?: { q: [number, number, number, number]; jaw: number } | null;
 }
@@ -128,6 +129,8 @@ export interface ApplyOptions {
 // Ganz offen 16 Grad: beim Splat von ExAvatar sah mehr unnatuerlich aus (Mundinnenraum zu gross).
 const JAW_MAX = 0.28; // rad
 const JAW_GAIN = 1.6;
+/** Blendshape fuer den offenen Mund (Name wie bei ARKit, so auch bei Avaturn Typ T2). */
+export const JAW_MORPH = 'jawOpen';
 
 // Grenzen fuer die Drehung eines Knochens. Schnelle Armbewegungen erreichen etwa 700 Grad/s, eine
 // Messung, die von einem Bild zum naechsten um 90 Grad springt, waere 2700 Grad/s.
@@ -167,12 +170,17 @@ export class Retargeter {
   private readonly restLeft = new THREE.Vector3();
   /** Hoehe der Hueftgelenke ueber dem Boden beim aufrechten Stehen (Beine gestreckt nach unten). */
   private readonly standHipY: number;
+  /** Netze mit dem Blendshape jawOpen und dessen Platz in morphTargetInfluences. */
+  private readonly jawMorphs: { influences: number[]; index: number }[] = [];
 
   constructor(model: THREE.Object3D) {
     this.model = model;
     const bones: Record<string, THREE.Bone> = {};
     model.traverse((o) => {
       if ((o as THREE.Bone).isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o as THREE.Bone;
+      const mesh = o as THREE.Mesh;
+      const index = mesh.morphTargetDictionary?.[JAW_MORPH];
+      if (index !== undefined && mesh.morphTargetInfluences) this.jawMorphs.push({ influences: mesh.morphTargetInfluences, index });
     });
     const missing = REQUIRED.filter((n) => !bones[n]);
     if (missing.length) throw new Error('Knochen fehlen im Modell: ' + missing.join(', '));
@@ -422,17 +430,29 @@ export class Retargeter {
     this.model.updateMatrixWorld(true);
   }
 
-  /** Kiefer oeffnen: um die Querachse des Kopfes, Kinn nach unten. Ohne Kiefergelenk (Roboter) nichts. */
+  /**
+   * Mund oeffnen. Mit Kiefergelenk: um die Querachse des Kopfes, Kinn nach unten. Mit Blendshape jawOpen:
+   * dessen Gewicht. Ohne beides (Roboter) nichts.
+   */
   private openJaw(open: number): void {
+    const amount = open > 0 ? Math.min(1, open * JAW_GAIN) : 0;
+    for (const m of this.jawMorphs) m.influences[m.index] = amount;
     const jaw = this.bones.Jaw;
     if (!jaw || !(open > 0)) return;
     // Querachse des Kopfes in der Welt: die Ruhe-Querachse mit der Drehung des Kopfes seit der Ruhehaltung.
     const head = this.bones.Head;
     const turn = head.getWorldQuaternion(new THREE.Quaternion()).multiply(this.rest.get(head)!.world.clone().invert());
     const axis = _v1.copy(this.restLeft).applyQuaternion(turn);
-    _q.setFromAxisAngle(axis, Math.min(1, open * JAW_GAIN) * JAW_MAX).multiply(jaw.getWorldQuaternion(_pq));
+    _q.setFromAxisAngle(axis, amount * JAW_MAX).multiply(jaw.getWorldQuaternion(_pq));
     jaw.parent!.getWorldQuaternion(_pq).invert();
     jaw.quaternion.copy(_pq).multiply(_q);
+  }
+
+  /** Standort im Raum (x, z), auch fuer die Mitlaeufer. Die Hoehe setzt apply. */
+  place(x: number, z: number): void {
+    this.model.position.x = x;
+    this.model.position.z = z;
+    for (const f of this.followers) f.place(x, z);
   }
 
   /** Merkt sich die aktuelle Haltung von Huefte und Beinen fuer den Modus "nur Oberkoerper". */
@@ -475,15 +495,14 @@ export class Retargeter {
       lEar = P[LM.lEar],
       rEar = P[LM.rEar];
     const face = options.face;
-    if (face) {
-      this.orient(b.Head, basis.set(face.q[0], face.q[1], face.q[2], face.q[3]));
-      this.openJaw(face.jaw);
-    } else if (nose && lEar && rEar) {
+    if (face) this.orient(b.Head, basis.set(face.q[0], face.q[1], face.q[2], face.q[3]));
+    else if (nose && lEar && rEar) {
       left.subVectors(lEar, rEar).normalize();
       const fwd = a.subVectors(nose, mid(lEar, rEar, c)).applyAxisAngle(left, -HEAD_PITCH_OFFSET);
       up.crossVectors(fwd, left);
       this.orient(b.Head, basisQuat(left, up, basis));
     }
+    this.openJaw(face?.jaw ?? 0);
 
     this.aimArms(P, lSh, rSh, options.dt);
 

@@ -134,8 +134,7 @@ export class Presenter {
       r.upperBodyOnly = f.upper;
       r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, dt });
       const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
-      r.model.position.x = clamp(f.pos[0]!);
-      r.model.position.z = clamp(f.pos[1]!);
+      r.place(clamp(f.pos[0]!), clamp(f.pos[1]!));
     }
     if (online !== this.online) {
       this.online = online;
