@@ -121,6 +121,8 @@ SPLATTWIN_PW_A=… SPLATTWIN_PW_B=… uv run splattwin serve --lan   # ohne Pass
   statt 2,7 MB PLY, kein Rechnen auf dem Handy). Vor einer Vorführung also die Bühne einmal selbst öffnen.
 - **Ruckeln:** Bühne und Regie zeigen pro Presenter «B/s». Unter etwa 20: in der Mac-App unter «Tracking» ›
   «Status» Bildrate und Rechenzeit der Kameras prüfen, die App als Release bauen.
+- **Ohne Live-Verbindung vorführen:** [`scripts/buehne-video`](scripts/buehne-video/README.md) macht aus
+  einem Handyvideo ein Video der Bühne, gerechnet wie live (Erkennung und Tracking der App, dieselbe Bühne).
 
 ## Entwickeln
 

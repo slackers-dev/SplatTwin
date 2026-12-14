@@ -3,8 +3,9 @@ import { resolve } from 'node:path';
 import { defineConfig } from 'vite';
 
 // Der Python-Server (uv run splattwin serve) liefert /api, /ws, /runs und /stage. Im Entwicklungsmodus leitet Vite
-// diese Pfade dorthin weiter, damit Seiten und Server wie ein einziger Server wirken.
-const API = 'http://127.0.0.1:8931';
+// diese Pfade dorthin weiter, damit Seiten und Server wie ein einziger Server wirken. SPLATTWIN_API: ein anderer
+// Server (z. B. eigener fuer das Buehnenvideo, scripts/buehne-video).
+const API = process.env.SPLATTWIN_API ?? 'http://127.0.0.1:8931';
 
 const pages = ['index', 'viewer', 'live', 'control', 'login'];
 

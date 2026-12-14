@@ -2,6 +2,15 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 14.12.2026: Bühnenvideo aus Handyvideos
+
+- [`scripts/buehne-video`](../scripts/buehne-video/README.md): Ein Handyvideo läuft als Kamera durch die
+  App-Logik (Test `BuehneAufnahme`), die Livebilder gehen unverändert auf die Bühne, die Bild für Bild
+  gefilmt wird. Für die Präsentation ohne Live-Verbindung, mit Beni auf Platz A und Kevin auf Platz B.
+- Erster Durchgang nur mit MediaPipe, ohne Pod: 30 Bilder pro Sekunde, Erkennung 25 bis 28 ms pro Bild.
+  Kevins Avatar (Avaturn) steht als Lauf `kevin-avaturn` mit `avatar.glb`; Gelenk- und Fingerwinkel
+  bewegen ihn wie den Roboter. Zuschauer im Netz dürfen `avatar.glb` jetzt auch laden.
+
 ## 14.12.2026: Finger live über den GVHMR-Server
 
 - Die App schickt jedes zweite Bild beide Hände als Ausschnitt mit, der GVHMR-Server rechnet sie mit WiLoR
