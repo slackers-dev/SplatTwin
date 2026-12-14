@@ -71,6 +71,25 @@ Wo beide eine Hand haben, weichen die Fingerglieder im Median um 6° voneinander
 rechts, vor allem von hinten (Bilder 249 bis 340), die Körperpunkte haben die Seite richtig. Der Weg über
 die Körperpunkte ist also schneller und zuverlässiger. Video: `finger-wilor-ausschnitt-nah.mp4`.
 
+### Glättung und Halten
+
+Auch aus dem Ausschnitt sahen die Finger stellenweise unnatürlich aus. Drei Ursachen:
+
+- **Zittern:** WiLoR schätzt jedes Bild für sich. In ruhigen Phasen wackelten die Glieder im Median um
+  1,8° pro Bild, einzelne um über 30°.
+- **Lücken:** Ist eine Hand abgewandt oder verdeckt, fehlt sie 20 bis 100 Bilder lang (MediaPipe ist sich
+  dort selbst unsicher, der Detektor fand sie auch nicht). Die Bühne sprang dann auf die neutrale Hand oder
+  die Handpunkte von MediaPipe und danach zurück.
+- **Handgelenk:** Das von WiLoR weicht von dem von GVHMR im Median um 20° bis 25° ab (Streuung, kein fester
+  Versatz). Beim Wechsel der Quelle sprang die Hand entsprechend.
+
+Die App filtert die Fingerwinkel jetzt je Hand (`HandRotFilter.swift`): ein One-Euro-Filter für Drehungen
+auf jedem Gelenk, lokal gerechnet (Finger gegenüber dem Elternglied, Handgelenk gegenüber dem von GVHMR),
+damit die Hand dem Arm ohne Verzögerung folgt. Parameter auf dem Testvideo gewählt: 1,5 Hz und Beta 0,5.
+Das Zittern in Ruhe sinkt von 1,8° auf 0,6° pro Bild, die Verzögerung ist höchstens ein Bild, und die Faust
+behält 98 % ihres Hubs. In einer Lücke bleiben die Finger in der letzten Haltung, das Handgelenk geht in
+0,5 s auf das von GVHMR zurück. Video: `finger-wilor-geglaettet-nah.mp4` (links ohne, rechts mit Filter).
+
 Noch offen für live: WiLoR in halber Genauigkeit (fp16) oder mit `torch.compile`, damit es neben GVHMR auf
 derselben GPU Platz hat. Und der Versand der Ausschnitte von der App.
 

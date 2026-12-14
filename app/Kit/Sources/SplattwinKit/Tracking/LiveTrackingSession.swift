@@ -104,6 +104,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
     private var gvhmrOn = false
     /** Bilder von A, die auf den Koerper von GVHMR warten, nach Aufnahmezeit */
     private var pending: [PoseFrame] = []
+    /** Fingerwinkel von WiLoR geglaettet und bei Luecken gehalten (Entscheidung 0021) */
+    private let handFilters = (left: HandRotFilter(left: true), right: HandRotFilter(left: false))
+    private var handStamp: Double?
     /** Uhr der Sitzung beim letzten Koerper von GVHMR (s), 0 = noch keiner */
     private var gvhmrLast = 0.0
     /** Laufende Rechnungen der Stereo-Kalibrierung (flush wartet darauf) */
@@ -323,7 +326,7 @@ public final class LiveTrackingSession: @unchecked Sendable {
             if sending, let sink {
                 var live = builder.make(f, now: now * 1000, settings: settings.output)
                 live.rot = rot
-                live.handRot = handRot
+                live.handRot = filterHands(handRot, rot: rot, stamp: frame.stamp)
                 if sink.send(live, meta: meta) { snap.sent += 1 } else { snap.skipped += 1 }
             }
             // Unplausible Werte (Geraetezeit vor dem Uhrabgleich) verfaelschten den Mittelwert lange.
@@ -334,6 +337,17 @@ public final class LiveTrackingSession: @unchecked Sendable {
     }
 
     // MARK: Hilfen
+
+    /** Fingerwinkel durch die Filter je Hand; das Handgelenk von GVHMR (rot 20 links, 21 rechts) haelt sie am Arm. */
+    private func filterHands(_ hands: LiveHandRot?, rot: [SIMD4<Double>]?, stamp: Double) -> LiveHandRot? {
+        let dt = handStamp.map { min(0.2, max(0, stamp - $0)) } ?? 0
+        handStamp = stamp
+        let arm = rot?.count == SmplxRotations.parents.count ? rot : nil
+        let out = LiveHandRot(
+            left: handFilters.left.step(hands?.left, arm: arm?[20], dt: dt),
+            right: handFilters.right.step(hands?.right, arm: arm?[21], dt: dt))
+        return out.left == nil && out.right == nil ? nil : out
+    }
 
     /** Stereo-Kalibrierung im Hintergrund rechnen, Ergebnis zurueck auf die Warteschlange. */
     private func solve(_ job: (run: Int, frames: [CalibrationFrame])) {
