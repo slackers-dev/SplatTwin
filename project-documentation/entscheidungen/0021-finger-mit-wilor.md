@@ -50,8 +50,29 @@ MediaPipe gegen Finger aus WiLoR. Erst danach der Einbau in den Live-Server auf 
 
 Im Vergleichsvideo (`data/gvhmr/vergleich/finger-wilor-nah.mp4`) sind die Hände mit WiLoR offen und locker,
 mit den Punkten von MediaPipe dagegen oft verkrampft. 62 ms pro Bild reichen für etwa 16 Bilder pro
-Sekunde. Live heisst das: WiLoR nur auf die Hand-Ausschnitte rechnen, die GVHMR schon kennt, und nicht
-jedes Bild. Der Detektor fällt dann weg. Das ist noch nicht gemessen.
+Sekunde.
+
+### Ohne Detektor: Ausschnitte aus den Körperpunkten
+
+Live kennt der Mac die Körperpunkte von MediaPipe schon. Daraus kommt die Hand-Box: Mitte zwischen
+Zeigefinger und kleinem Finger, Seite im Mittel aus 0,8 × Unterarm und 2,5 × Handlänge (an den Boxen des
+Detektors abgeglichen). Jede Hand wird mit doppelter Box auf 256 Pixel ausgeschnitten und als JPEG
+(Qualität 85) geschickt. Aufgabe `wilor-punkte`, gleiches Video:
+
+| Grösse | ganzes Bild mit Detektor | Ausschnitt aus Körperpunkten |
+|---|---|---|
+| Bilder mit Hand | 820 von 900 | 787 von 900 |
+| Zeit pro Bild auf dem Pod (Median) | 62 ms | 31 ms (Netz allein 27 ms) |
+| Grösse pro Hand | ganzes Bild | 10 KB |
+| Fingerwechsel von Bild zu Bild (Median) | 2,8° | 2,9° |
+
+Wo beide eine Hand haben, weichen die Fingerglieder im Median um 6° voneinander ab (p90 15°). Bei rund
+10 % der Hände zeigt das Handgelenk in eine ganz andere Richtung. Dort verwechselt der Detektor links und
+rechts, vor allem von hinten (Bilder 249 bis 340), die Körperpunkte haben die Seite richtig. Der Weg über
+die Körperpunkte ist also schneller und zuverlässiger. Video: `finger-wilor-ausschnitt-nah.mp4`.
+
+Noch offen für live: WiLoR in halber Genauigkeit (fp16) oder mit `torch.compile`, damit es neben GVHMR auf
+derselben GPU Platz hat. Und der Versand der Ausschnitte von der App.
 
 ## Quellen
 

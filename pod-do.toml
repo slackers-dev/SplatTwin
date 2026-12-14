@@ -209,3 +209,18 @@ python "$JOB/mano_ohne_chumpy.py" "$JOB/mpi/mano_v1_2.zip" "$W/mano_data/MANO_RI
 python "$JOB/wilor_video.py" --wilor "$W" --video "$JOB/video.mp4" --out "$JOB/out" --frames "$FRAMES"
 '''
 download = { "out" = "data/wilor/{name}" }
+
+# Wie wilor, aber Hand-Boxen aus den Pose-Punkten von MediaPipe statt Detektor (wie live)
+[task.wilor-punkte]
+env = "wilor"
+args = ["video", "punkte", "name?", "frames?"]
+defaults = { name = "{video.stem}-punkte", frames = "0" }
+upload = { "video.mp4" = "{video}", "punkte.npz" = "{punkte}", "mpi/mano_v1_2.zip" = "data/models/mpi/mano_v1_2.zip", "wilor_video.py" = "scripts/pod-do/wilor_video.py", "mano_ohne_chumpy.py" = "scripts/pod-do/mano_ohne_chumpy.py" }
+run = '''
+W="$POD_DO_ENV/WiLoR"
+source "$W/.venv/bin/activate"
+mkdir -p "$W/mano_data" "$JOB/out"
+python "$JOB/mano_ohne_chumpy.py" "$JOB/mpi/mano_v1_2.zip" "$W/mano_data/MANO_RIGHT.pkl"
+python "$JOB/wilor_video.py" --wilor "$W" --video "$JOB/video.mp4" --out "$JOB/out" --frames "$FRAMES" --punkte "$JOB/punkte.npz"
+'''
+download = { "out" = "data/wilor/{name}" }

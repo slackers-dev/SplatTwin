@@ -8,6 +8,8 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   Körperwinkel. WiLoR schätzt die MANO-Winkel, die App schickt sie im Livebild mit (`handRot`).
 - Offline über das Testvideo: 820 von 900 Bildern mit Hand, 62 ms pro Bild auf einer RTX 4090. Im
   Vergleichsvideo sehen die Hände natürlicher aus als mit den Punkten von MediaPipe. Live noch offen.
+- Ohne Detektor, mit Hand-Ausschnitten aus den Körperpunkten wie live: 31 ms pro Bild statt 62 ms, und die
+  Seite der Hand stimmt auch von hinten.
 
 ## 14.12.2026: Gelenkwinkel von GVHMR direkt auf den Avatar
 
