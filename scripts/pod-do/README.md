@@ -196,3 +196,20 @@ testet `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `app/Kit`.
 
 Danach `poddo down gvhmr`, sonst läuft der Pod weiter und kostet (RTX 4090 etwa 0.89 $/h). Der erste
 Start kompiliert die Modelle (`torch.compile`), das dauert einige Minuten.
+
+### Vergleichsvideo mit Robotern
+
+Links ein Roboter mit dem Körper von MediaPipe, in der Mitte das Kamerabild, rechts ein Roboter mit dem
+von GVHMR. Hände, Gesicht und Position kommen bei beiden aus derselben Erkennung. GVHMR ist synchron zum
+Kamerabild, die Verzögerung herausgerechnet (mit `--live` so, wie es live ankam). Server und Tunnel wie oben
+starten, dann:
+
+```sh
+cd app/Kit && SPLATTWIN_GVHMR_AUFNAHME=1 SPLATTWIN_GVHMR_SEKUNDEN=45 swift test --filter GvhmrVergleichAufnahme
+poddo down gvhmr                                   # der Pod wird danach nicht mehr gebraucht
+cd web && npx vite --port 5199 &                   # zeigt die Roboter (web/vergleich.html)
+cd scripts/gvhmr-stream && uv run --with playwright python roboter_video.py \
+    ../../data/exavatar/beni/video.mp4 ../../data/gvhmr/vergleich/aufnahme.json ../../data/gvhmr/vergleich/roboter.mp4
+```
+
+Braucht Google Chrome. Ergebnis in `data/gvhmr/vergleich/roboter.mp4`.
