@@ -183,6 +183,13 @@ poddo logs -f                                                          # warten 
 ~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py   # Tunnel, offen lassen
 ```
 
+**Finger** ([Entscheidung 0021](../../project-documentation/entscheidungen/0021-finger-mit-wilor.md)): Die
+App schickt mit jedem Bild auch beide Hände als Ausschnitt mit. Der Server gibt sie an WiLoR weiter
+(`wilor_worker.py`, eigener Prozess in der Umgebung von WiLoR) und schickt die Fingerwinkel mit dem Körper
+desselben Bildes zurück. Die Umgebung von WiLoR holt der Server aus ihrem Archiv auf dem Volume. Fehlt es,
+einmal `poddo up wilor` und `poddo down wilor`, sonst läuft der Server ohne Finger. MANO
+(`data/models/mpi/mano_v1_2.zip`) geht beim Start mit hoch.
+
 Test ohne App: ein Video wie eine Kamera abspielen, mit MediaPipe ausschneiden und mit der Simulation
 vergleichen.
 
@@ -192,7 +199,8 @@ uv run python scripts/gvhmr-stream/client.py data/exavatar/beni/video.mp4 \
 ```
 
 In der Mac-App: unter Tracking, Einstellungen, «Körper: GVHMR (Pod)» wählen. Den Swift-Weg ohne Kamera
-testet `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `app/Kit`.
+testet `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `app/Kit`, mit
+`SPLATTWIN_GVHMR_HANDS=1` müssen auch Finger zurückkommen.
 
 Danach `poddo down gvhmr`, sonst läuft der Pod weiter und kostet (RTX 4090 etwa 0.89 $/h). Der erste
 Start kompiliert die Modelle (`torch.compile`), das dauert einige Minuten.

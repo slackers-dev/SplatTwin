@@ -1,6 +1,6 @@
 # 0021: Finger als MANO-Winkel aus WiLoR
 
-- **Status:** offen (offline gerechnet und verglichen, live noch nicht eingebaut)
+- **Status:** angenommen (live im GVHMR-Server, mit Testvideo über den Pod geprüft, mit Kamera noch nicht)
 - **Datum:** 14.12.2026
 - **Beteiligt:** Beni, Claude
 
@@ -90,8 +90,34 @@ Das Zittern in Ruhe sinkt von 1,8° auf 0,6° pro Bild, die Verzögerung ist hö
 behält 98 % ihres Hubs. In einer Lücke bleiben die Finger in der letzten Haltung, das Handgelenk geht in
 0,5 s auf das von GVHMR zurück. Video: `finger-wilor-geglaettet-nah.mp4` (links ohne, rechts mit Filter).
 
-Noch offen für live: WiLoR in halber Genauigkeit (fp16) oder mit `torch.compile`, damit es neben GVHMR auf
-derselben GPU Platz hat. Und der Versand der Ausschnitte von der App.
+### Live im GVHMR-Server
+
+Die App schneidet bei jedem zweiten Bild beide Hände aus (Box aus den Körperpunkten wie oben, 256 Pixel,
+JPEG) und hängt sie an die Anfrage an GVHMR (`contracts/gvhmr-stream`, Feld `hands`). Der Server gibt sie
+gleich beim Eintreffen an WiLoR weiter. WiLoR läuft in einem eigenen Prozess (`wilor_worker.py`), weil
+seine Pakete nicht zu denen von GVHMR passen, und in halber Genauigkeit. Die Fingerwinkel gehen mit dem
+Körper desselben Bildes zurück (Feld `mano`), also mit derselben Verzögerung. Die Umgebung von WiLoR holt
+der Server aus ihrem Archiv auf dem Volume, ohne eigenes Einrichten.
+
+Gemessen mit `GvhmrLiveTests` (Testvideo als Kamera, App-Weg bis zu den Livebildern, RTX 4090):
+
+| | ohne Hände | Hände auf jedem Bild (Qualität 0,9) | jedes zweite Bild, Person 0,75, Hände 0,6 |
+|---|---|---|---|
+| beantwortete Bilder | 97 % | 47 % | 94 % |
+| Bild bis Antwort (Median, mit 10 Bildern Verzögerung) | 515 ms | 2,7 s | 530 ms |
+| Rechenzeit Server pro Bild (Median) | 15,6 ms | 28,9 ms | 17,9 ms |
+| Livebilder mit Fingerwinkeln | – | wenige | 480 von 588 |
+
+Die Grenze war nicht die GPU, sondern der Upload zum Pod (gemessen 0,9 MB/s). Mit Händen auf jedem Bild
+kamen gut 70 KB pro Bild zusammen. Jetzt sind es etwa 20 KB für die Person und im Mittel 10 KB für die
+Hände. Staut sich der Upload trotzdem (Antworten 0,3 s später als die schnellsten), lässt die App die
+Hände weg, bis er frei ist. Zwischen den Händen hält `HandRotFilter` die Finger.
+
+Die Person geht jetzt mit JPEG-Qualität 0,75 statt 0,9. Ob das GVHMR merklich verschlechtert, ist nicht
+gemessen. Keine RTX 5090 mehr für GVHMR: torch 2.3 hat für sie keinen Code.
+
+Noch offen für live: Test mit Kamera und Bühne, und ob die halbe Genauigkeit von WiLoR die Finger
+sichtbar verändert.
 
 ## Quellen
 

@@ -2,6 +2,14 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 14.12.2026: Finger live über den GVHMR-Server
+
+- Die App schickt jedes zweite Bild beide Hände als Ausschnitt mit, der GVHMR-Server rechnet sie mit WiLoR
+  in einem eigenen Prozess und schickt die Fingerwinkel mit dem Körper zurück
+  ([Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md)).
+- Testvideo über den Pod: 530 ms von Bild bis Antwort (ohne Finger 515 ms), 94 % der Bilder beantwortet.
+  Die Grenze war der Upload zum Pod (0,9 MB/s), nicht die GPU.
+
 ## 14.12.2026: Finger als MANO-Winkel aus WiLoR
 
 - [Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md): Die Finger nehmen denselben Weg wie die
