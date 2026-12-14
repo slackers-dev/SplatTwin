@@ -1,4 +1,5 @@
 import Foundation
+import simd
 import XCTest
 @testable import SplattwinKit
 
@@ -85,12 +86,20 @@ final class SmplxRotationsTests: XCTestCase {
     private static let eye = [1.0, 0, 0, 0, 1, 0, 0, 0, 1]
 
     func testManoFlatHandFacingCameraIsRest() throws {
+        // Ohne Ausrichtung MANO -> SMPL-X (3.6 Grad), damit die Erwartungen einfach bleiben
+        let rest = ManoRotations.restRight
+        ManoRotations.restRight = simd_quatd(ix: 0, iy: 0, iz: 0, r: 1)
+        defer { ManoRotations.restRight = rest }
         let q = try XCTUnwrap(ManoRotations.world(globalOrient: Self.flip, handPose: Array((0..<15).map { _ in Self.eye }.joined()), left: false))
         XCTAssertEqual(q.count, 16)
         for (j, r) in q.enumerated() { assertSameRotation(r, [0, 0, 0, 1], "Gelenk \(j)") }
     }
 
     func testManoChainsFingerJoints() throws {
+        // Ohne Ausrichtung MANO -> SMPL-X (3.6 Grad), damit die Erwartungen einfach bleiben
+        let rest = ManoRotations.restRight
+        ManoRotations.restRight = simd_quatd(ix: 0, iy: 0, iz: 0, r: 1)
+        defer { ManoRotations.restRight = rest }
         // Zeigefinger: Grundgelenk 90 Grad um z, Mittelgelenk noch einmal 90 Grad: Spitze 180 Grad
         let rz: [Double] = [0, -1, 0, 1, 0, 0, 0, 0, 1]
         var pose = Array(repeating: Self.eye, count: 15)

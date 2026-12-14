@@ -14,10 +14,11 @@ public enum ManoRotations {
     public static let parents = [-1, 0, 1, 2, 0, 4, 5, 0, 7, 8, 0, 10, 11, 0, 13, 14]
 
     /**
-     * Ruhehaltung der Hand von SMPL-X -> Ruhehaltung von MANO (rechte Hand). Wird aus beiden Modellen
-     * bestimmt (scripts/pod-do/wilor_video.py, Bericht), die Linke ist gespiegelt.
+     * Ruhehaltung der Hand von SMPL-X -> Ruhehaltung von MANO (rechte Hand), die Linke ist gespiegelt.
+     * Bestimmt aus den Gelenken beider Modelle (Kabsch, MANO_RIGHT.pkl gegen SMPLX_NEUTRAL): 3.6 Grad, der
+     * Rest sind andere Proportionen der Hand (hoechstens 1.6 cm).
      */
-    public static var restRight = simd_quatd(ix: 0, iy: 0, iz: 0, r: 1)
+    public static var restRight = simd_quatd(ix: 0.00763, iy: -0.00294, iz: -0.03046, r: 0.9995).normalized
 
     /**
      * 16 Drehungen (x, y, z, w) in Avatar-Achsen aus global_orient (9 Werte zeilenweise) und hand_pose

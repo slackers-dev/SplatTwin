@@ -200,12 +200,12 @@ vars = { PYTHONUNBUFFERED = "1", PYOPENGL_PLATFORM = "egl" }
 env = "wilor"
 args = ["video", "name?", "frames?"]
 defaults = { name = "{video.stem}", frames = "0" }
-upload = { "video.mp4" = "{video}", "mpi/mano_v1_2.zip" = "data/models/mpi/mano_v1_2.zip", "wilor_video.py" = "scripts/pod-do/wilor_video.py" }
+upload = { "video.mp4" = "{video}", "mpi/mano_v1_2.zip" = "data/models/mpi/mano_v1_2.zip", "wilor_video.py" = "scripts/pod-do/wilor_video.py", "mano_ohne_chumpy.py" = "scripts/pod-do/mano_ohne_chumpy.py" }
 run = '''
 W="$POD_DO_ENV/WiLoR"
 source "$W/.venv/bin/activate"
-mkdir -p "$W/mano_data" "$JOB/out" && T=$(mktemp -d) && unzip -q -o "$JOB/mpi/mano_v1_2.zip" -d "$T"
-cp "$(find "$T" -name MANO_RIGHT.pkl | head -n 1)" "$W/mano_data/MANO_RIGHT.pkl"
+mkdir -p "$W/mano_data" "$JOB/out"
+python "$JOB/mano_ohne_chumpy.py" "$JOB/mpi/mano_v1_2.zip" "$W/mano_data/MANO_RIGHT.pkl"
 python "$JOB/wilor_video.py" --wilor "$W" --video "$JOB/video.mp4" --out "$JOB/out" --frames "$FRAMES"
 '''
 download = { "out" = "data/wilor/{name}" }

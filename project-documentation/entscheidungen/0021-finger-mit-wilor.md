@@ -1,6 +1,6 @@
 # 0021: Finger als MANO-Winkel aus WiLoR
 
-- **Status:** offen (Weg gebaut, WiLoR noch nicht gerechnet, MANO fehlt)
+- **Status:** offen (offline gerechnet und verglichen, live noch nicht eingebaut)
 - **Datum:** 14.12.2026
 - **Beteiligt:** Beni, Claude
 
@@ -35,8 +35,23 @@ MediaPipe gegen Finger aus WiLoR. Erst danach der Einbau in den Live-Server auf 
 - MANO (`mano_v1_2.zip` von mano.is.tue.mpg.de) muss in `data/models/mpi/` liegen.
 - Die Lizenz von WiLoR ist CC BY-NC-ND (nicht kommerziell). Für das Studium in Ordnung.
 - Live braucht WiLoR GPU-Zeit neben GVHMR auf dem Pod.
-- **Offen:** die Ausrichtung der MANO-Hand gegenüber der Hand von SMPL-X (`ManoRotations.restRight`), aus
-  beiden Modellen zu bestimmen, sobald MANO da ist.
+- Die Ruhehand von MANO liegt gegenüber der rechten Hand von SMPL-X um 3,6° gedreht (Kabsch über die
+  16 Gelenke, Rest 1,6 cm). Das steht in `ManoRotations.restRight`.
+- Die MANO-Datei enthält chumpy-Objekte, und chumpy läuft nicht mit dem numpy von WiLoR. Der Lauf wandelt
+  sie deshalb auf dem Pod in reine numpy-Arrays um (`scripts/pod-do/mano_ohne_chumpy.py`).
+
+## Messung (Testvideo `beni`, 900 Bilder, RTX 4090)
+
+| Grösse | Wert |
+|---|---|
+| Bilder mit Hand | 820 von 900 |
+| Zeit pro Bild (Detektor und WiLoR, Median) | 62 ms |
+| Abweichung der eigenen Vorwärtskinematik von MANO | unter 0,001 mm |
+
+Im Vergleichsvideo (`data/gvhmr/vergleich/finger-wilor-nah.mp4`) sind die Hände mit WiLoR offen und locker,
+mit den Punkten von MediaPipe dagegen oft verkrampft. 62 ms pro Bild reichen für etwa 16 Bilder pro
+Sekunde. Live heisst das: WiLoR nur auf die Hand-Ausschnitte rechnen, die GVHMR schon kennt, und nicht
+jedes Bild. Der Detektor fällt dann weg. Das ist noch nicht gemessen.
 
 ## Quellen
 
