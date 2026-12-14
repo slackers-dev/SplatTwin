@@ -7,7 +7,8 @@ import XCTest
 //
 //   SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests
 //
-// Mit SPLATTWIN_GVHMR_HANDS=1 muss der Server auch Finger liefern (WiLoR, Entscheidung 0021).
+// Mit SPLATTWIN_GVHMR_HANDS=1 muss der Server auch Finger liefern (WiLoR, Entscheidung 0021), mit
+// SPLATTWIN_GVHMR_HANDS=0 schickt der Client keine Hand-Ausschnitte (zum Vergleich).
 //
 // Vorher Server und Tunnel (scripts/pod-do/README.md, Abschnitt GVHMR live). Video ueberschreibbar mit
 // SPLATTWIN_GVHMR_VIDEO, Standard data/exavatar/beni/video.mp4. Die ersten Ausschnitte landen zum Ansehen
@@ -36,10 +37,13 @@ final class GvhmrLiveTests: XCTestCase {
         let sink = CountingSink()
         let session = LiveTrackingSession(sink: sink)
         let client = GvhmrClient()
+        client.hands = env["SPLATTWIN_GVHMR_HANDS"] != "0"
         let poses = Counter(), status = Log()
-        let withImage = Counter(), imageOff = Log(), withHands = Counter()
+        let withImage = Counter(), imageOff = Log(), withHands = Counter(), serverMs = Log(), latency = Log()
         client.onPose = { p in
             poses.add()
+            serverMs.add(String(p.ms))
+            latency.add(String(Clock.now * 1000 - p.t))
             if p.handRot != nil { withHands.add() }
             if let img = p.img {
                 withImage.add()
@@ -77,7 +81,7 @@ final class GvhmrLiveTests: XCTestCase {
                 try? crop.write(to: crops.appendingPathComponent(String(format: "crop_%04d.jpg", i)))
                 for h in GvhmrClient.handBoxes(image, width: f.width, height: f.height) {
                     let b = [h.box[0], h.box[1], 2 * h.box[2]]
-                    try? client.crop(jpeg: jpeg, box: b)?.write(
+                    try? client.crop(jpeg: jpeg, box: b, quality: GvhmrClient.handQuality)?.write(
                         to: crops.appendingPathComponent(String(format: "hand_%04d_%@.jpg", i, h.right ? "r" : "l")))
                 }
             }
@@ -94,8 +98,13 @@ final class GvhmrLiveTests: XCTestCase {
             + String(format: "%.1f Bilder/s. ", Double(frames.count) / -start.timeIntervalSinceNow)
             + "Status: \(status.lines.suffix(3))")
         print("GVHMR-Swift: Bildpunkte in \(withImage.value) Antworten, ausserhalb des Bildes: \(imageOff.lines.count)")
+        let ms = serverMs.lines.compactMap(Double.init).sorted()
+        if !ms.isEmpty { print(String(format: "GVHMR-Swift: Rechenzeit Server Median %.1f ms, p90 %.1f ms", ms[ms.count / 2], ms[ms.count * 9 / 10])) }
+        let lat = latency.lines.compactMap(Double.init).sorted()
+        if !lat.isEmpty { print(String(format: "GVHMR-Swift: Bild bis Antwort (mit Verzoegerung von 10 Bildern) Median %.0f ms, p90 %.0f ms", lat[lat.count / 2], lat[lat.count * 9 / 10])) }
         print("GVHMR-Swift: Finger (WiLoR) in \(withHands.value) Antworten, Livebilder mit Fingerwinkeln: \(sink.withHands)")
-        if env["SPLATTWIN_GVHMR_HANDS"] == "1" { XCTAssertGreaterThan(withHands.value, poses.value / 2) }
+        // Haende jedes zweite Bild (handEvery), bei Stau keine
+        if env["SPLATTWIN_GVHMR_HANDS"] == "1" { XCTAssertGreaterThan(withHands.value, poses.value / 3) }
         XCTAssertGreaterThan(answered, 0.7)
         XCTAssertEqual(withImage.value, poses.value)
         XCTAssertLessThan(imageOff.lines.count, poses.value / 20)

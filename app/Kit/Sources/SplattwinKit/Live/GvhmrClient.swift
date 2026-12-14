@@ -56,9 +56,19 @@ public final class GvhmrClient: @unchecked Sendable {
     public static let bodyIndices = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32]
     public static let defaultURL = "ws://127.0.0.1:8765"
     static let cropSize = 256
+    /**
+     * JPEG-Qualitaet: Person wie bisher, Haende niedriger. Mit Haenden auf jedem Bild in Qualitaet 0.9 kamen
+     * gut 70 KB pro Bild zusammen, mehr als der Upload zum Pod trug (gemessen 0.9 MB/s): die Antworten
+     * kamen nach Sekunden. Person 0.75 und Haende 0.6 jedes zweite Bild sind etwa 20 KB pro Bild.
+     */
+    static let personQuality = 0.75, handQuality = 0.6
+    /** Staut sich der Upload (Antwort so viel spaeter als die schnellste), keine Haende, bis er wieder frei ist (s) */
+    static let handPauseLag = 0.3, handResumeLag = 0.15
 
     /** Hand-Ausschnitte mitschicken (Finger mit WiLoR); ein Server ohne WiLoR uebergeht sie */
     public var hands = true
+    /** Haende nur jedes n-te Bild (Upload); dazwischen haelt die App die Finger (HandRotFilter) */
+    public var handEvery = 2
 
     /** Koerper eines Bildes, auf der Warteschlange des Clients */
     public var onPose: (@Sendable (Pose) -> Void)?
@@ -77,6 +87,9 @@ public final class GvhmrClient: @unchecked Sendable {
     private var inFlight = 0
     private var generation = 0
     private var sent = 0
+    /** Kuerzeste Zeit von Aufnahme bis Antwort seit dem Verbinden (s) und ob die Haende wegen Stau ruhen */
+    private var minLag: Double?
+    private var handsPaused = false
 
     public init() {}
 
@@ -113,9 +126,11 @@ public final class GvhmrClient: @unchecked Sendable {
             guard running, connected, let task, inFlight < 3 else { return }
             guard let image = frame.image, let box = Self.box(image, width: frame.width, height: frame.height)
             else { return }
-            let handBoxes = hands ? Self.handBoxes(image, width: frame.width, height: frame.height) : []
+            let withHands = hands && !handsPaused && sent % max(1, handEvery) == 0
+            let handBoxes = withHands ? Self.handBoxes(image, width: frame.width, height: frame.height) : []
             // Hand-Ausschnitt doppelt so gross wie die Hand (wie die Boxen des Detektors bei WiLoR)
-            guard let crops = crops(jpeg: jpeg, boxes: [box] + handBoxes.map { [$0.box[0], $0.box[1], 2 * $0.box[2]] }),
+            guard let crops = crops(jpeg: jpeg, boxes: [box] + handBoxes.map { [$0.box[0], $0.box[1], 2 * $0.box[2]] },
+                                    quality: [Self.personQuality] + handBoxes.map { _ in Self.handQuality }),
                   let crop = crops.first
             else { return }
             let handCrops = zip(handBoxes, crops.dropFirst()).map { (right: $0.right, box: $0.box, jpeg: $1) }
@@ -142,6 +157,8 @@ public final class GvhmrClient: @unchecked Sendable {
         task?.cancel(with: .goingAway, reason: nil)
         connected = false
         inFlight = 0
+        minLag = nil
+        handsPaused = false
         let t = urlSession.webSocketTask(with: url)
         t.maximumMessageSize = 1 << 22
         task = t
@@ -174,6 +191,17 @@ public final class GvhmrClient: @unchecked Sendable {
     private func handle(_ reply: Reply) {
         switch reply {
         case let .pose(p):
+            // Stau im Upload: die Antwort kommt spaeter als sonst. Dann ohne Haende, bis er sich abgebaut hat.
+            let lag = Clock.now - p.t / 1000
+            minLag = min(minLag ?? lag, lag)
+            let extra = lag - (minLag ?? lag)
+            if !handsPaused, extra > Self.handPauseLag {
+                handsPaused = true
+                onStatus?("Upload staut, Finger pausiert")
+            } else if handsPaused, extra < Self.handResumeLag {
+                handsPaused = false
+                onStatus?("verbunden")
+            }
             onPose?(p)
         case let .status(state, message):
             switch state {
@@ -287,19 +315,19 @@ public final class GvhmrClient: @unchecked Sendable {
     }
 
     /** Quadrat um die Box auf 256 x 256 (aufrecht wie die Erkennung), ausserhalb des Bildes schwarz, als JPEG. */
-    func crop(jpeg: Data, box: [Double]) -> Data? {
-        crops(jpeg: jpeg, boxes: [box])?.first
+    func crop(jpeg: Data, box: [Double], quality: Double = personQuality) -> Data? {
+        crops(jpeg: jpeg, boxes: [box], quality: [quality])?.first
     }
 
     /** Mehrere Ausschnitte aus einem Bild, das nur einmal dekodiert wird. nil, wenn einer nicht gelingt. */
-    func crops(jpeg: Data, boxes: [[Double]]) -> [Data]? {
+    func crops(jpeg: Data, boxes: [[Double]], quality: [Double]) -> [Data]? {
         guard let decoded = CameraPoseDetector.decode(jpeg) else { return nil }
         let image = CameraPoseDetector.upright(decoded) // Ursprung unten links, Groesse nach Drehung
         let size = Double(Self.cropSize), h = Double(decoded.height)
         let rect = CGRect(x: 0, y: 0, width: size, height: size)
         let space = CGColorSpace(name: CGColorSpace.sRGB)!
         var out: [Data] = []
-        for box in boxes {
+        for (box, q) in zip(boxes, quality) {
             let a = size / box[2], cx = box[0], cyTop = box[1]
             // Box-Mitte (oben links gemessen) in die Mitte des Ausschnitts (CoreImage misst von unten)
             let transform = CGAffineTransform(translationX: size / 2, y: size / 2)
@@ -308,7 +336,7 @@ public final class GvhmrClient: @unchecked Sendable {
             let img = image.transformed(by: transform).composited(over: CIImage(color: .black).cropped(to: rect)).cropped(to: rect)
             guard let data = ci.jpegRepresentation(
                 of: img, colorSpace: space,
-                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: 0.9])
+                options: [kCGImageDestinationLossyCompressionQuality as CIImageRepresentationOption: q])
             else { return nil }
             out.append(data)
         }
