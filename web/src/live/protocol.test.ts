@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import type { LiveFrame } from '../contracts';
-import { BODY, decodeFrame, encodeFrame } from './protocol';
+import { BODY, decodeFrame, encodeFrame, ROT_JOINTS } from './protocol';
 
 const example = JSON.parse(readFileSync(resolve(import.meta.dirname, '../../../contracts/examples/live-frame.json'), 'utf8')) as LiveFrame;
 
@@ -55,5 +55,25 @@ describe('Bildformat der Buehne', () => {
     withSlot[0] = 1;
     withSlot.set(new Uint8Array(buf), 1);
     expect(decodeFrame(withSlot.buffer, 1).pts[0]).toEqual([0, 0.66, 0.1]);
+  });
+
+  it('traegt die Gelenkwinkel von GVHMR mit (176 Bytes), hinter dem Gesicht', () => {
+    const pts = new Array(33).fill(null);
+    pts[0] = [0, 0.66, 0.1];
+    const s = Math.SQRT1_2;
+    const rot = Array.from({ length: ROT_JOINTS }, (_, j) => (j === 18 ? [s, 0, 0, s] : [0, 0, 0, 1]) as [number, number, number, number]);
+    const face = { q: [0, 0, 0, 1] as [number, number, number, number], jaw: 0.5 };
+    const base = { t: 9, upper: false, mirror: false, pos: [0, 0] as [number, number], height: null, pts, hands: { Left: null, Right: null } };
+    const buf = encodeFrame({ ...base, face, rot });
+    expect(buf.byteLength).toBe(16 + 6 + 9 + 176);
+    const back = decodeFrame(buf);
+    expect(back.face!.jaw).toBeCloseTo(0.5, 2);
+    expect(back.rot).toHaveLength(ROT_JOINTS);
+    back.rot![18]!.forEach((x, k) => expect(x).toBeCloseTo(rot[18]![k]!, 4));
+    expect(back.rot![0]).toEqual([0, 0, 0, 1]);
+    // Ohne Winkel bleibt das Bild wie bisher
+    expect('rot' in decodeFrame(encodeFrame({ ...base, face }))).toBe(false);
+    // Unvollstaendige Winkel werden weggelassen
+    expect(encodeFrame({ ...base, face: null, rot: rot.slice(1) }).byteLength).toBe(16 + 6);
   });
 });

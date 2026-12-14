@@ -31,6 +31,7 @@ FRAME_HEADER = 16
 BODY_JOINTS = 17
 HAND_BYTES = 21 * 6
 FACE_BYTES = 9  # Kopfdrehung 4 x i16 und Mund offen u8
+ROT_BYTES = 22 * 8  # Gelenkwinkel von SMPL-X: 22 Quaternionen aus 4 x i16 (nur mit GVHMR)
 
 
 def frame_ok(data: bytes) -> bool:
@@ -42,7 +43,8 @@ def frame_ok(data: bytes) -> bool:
         return False
     hands = bool(flags & 4) + bool(flags & 8)
     face = FACE_BYTES if flags & 16 else 0
-    return len(data) == FRAME_HEADER + mask.bit_count() * 6 + hands * HAND_BYTES + face
+    rot = ROT_BYTES if flags & 32 else 0
+    return len(data) == FRAME_HEADER + mask.bit_count() * 6 + hands * HAND_BYTES + face + rot
 
 
 class Stage:

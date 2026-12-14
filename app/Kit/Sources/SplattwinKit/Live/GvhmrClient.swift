@@ -22,16 +22,20 @@ public final class GvhmrClient: @unchecked Sendable {
         public var ms: Double
         /** Dieselben Punkte im ganzen Bild (0..1 von oben links), fuer die Vorschau; nil bei aelteren Servern */
         public var img: [(x: Double, y: Double)]?
+        /** Gelenkwinkel aus den SMPL-X-Parametern (SmplxRotations.world), nil ohne smplx */
+        public var rot: [SIMD4<Double>]?
 
-        public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil) {
+        public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil,
+                    rot: [SIMD4<Double>]? = nil) {
             self.t = t
             self.pts = pts
             self.ms = ms
             self.img = img
+            self.rot = rot
         }
 
         public static func == (a: Pose, b: Pose) -> Bool {
-            a.t == b.t && a.pts == b.pts && a.ms == b.ms
+            a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.rot == b.rot
                 && a.img?.map(\.x) == b.img?.map(\.x) && a.img?.map(\.y) == b.img?.map(\.y)
         }
     }
@@ -215,7 +219,13 @@ public final class GvhmrClient: @unchecked Sendable {
             if let r = obj["img"] as? [[NSNumber]], r.count == bodyIndices.count, r.allSatisfy({ $0.count == 2 }) {
                 img = r.map { (x: $0[0].doubleValue, y: $0[1].doubleValue) }
             }
-            return .pose(Pose(t: t, pts: pts, ms: (obj["ms"] as? NSNumber)?.doubleValue ?? 0, img: img))
+            var rot: [SIMD4<Double>]?
+            if let smplx = obj["smplx"] as? [String: Any],
+               let go = (smplx["global_orient"] as? [NSNumber])?.map(\.doubleValue),
+               let body = (smplx["body_pose"] as? [NSNumber])?.map(\.doubleValue) {
+                rot = SmplxRotations.world(globalOrient: go, bodyPose: body)
+            }
+            return .pose(Pose(t: t, pts: pts, ms: (obj["ms"] as? NSNumber)?.doubleValue ?? 0, img: img, rot: rot))
         case "status":
             return .status(state: obj["state"] as? String ?? "", message: obj["message"] as? String)
         default:

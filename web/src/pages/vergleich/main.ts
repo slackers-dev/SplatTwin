@@ -82,7 +82,7 @@ function apply(side: Side, f: LiveFrame | null, dt: number): void {
   if (!f) return;
   const r = side.robot;
   r.upperBodyOnly = f.upper;
-  r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, dt });
+  r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: f.rot, dt });
   const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
   r.model.position.x = clamp(f.pos[0]!);
   r.model.position.z = clamp(f.pos[1]!);

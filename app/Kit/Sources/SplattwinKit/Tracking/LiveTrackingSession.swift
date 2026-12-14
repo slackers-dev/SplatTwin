@@ -182,7 +182,7 @@ public final class LiveTrackingSession: @unchecked Sendable {
             frame.world = Self.withGvhmrBody(frame.world, pose)
             snap.gvhmrActive = true
             snap.gvhmrImage = Self.gvhmrImage(pose)
-            process(frame, live: false)
+            process(frame, live: false, rot: pose.rot)
         }
     }
 
@@ -284,8 +284,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
     }
 
     /** Ein Bild von A durch den Tracker, senden, Snapshot (auf `queue`). live: false bei einem Bild, das
-     *  auf GVHMR gewartet hat; dessen Vorschau hat pushA schon ohne Verzoegerung gezeigt. */
-    private func process(_ frame: PoseFrame, live: Bool) {
+     *  auf GVHMR gewartet hat; dessen Vorschau hat pushA schon ohne Verzoegerung gezeigt. rot: Gelenkwinkel
+     *  von GVHMR fuer dieses Bild (Entscheidung 0020), gehen ungefiltert mit, die Buehne dreht damit die Knochen. */
+    private func process(_ frame: PoseFrame, live: Bool, rot: [SIMD4<Double>]? = nil) {
         do {
             let now = clock()
             let f = tracker.stepA(frame, settings: settings.track)
@@ -320,7 +321,8 @@ public final class LiveTrackingSession: @unchecked Sendable {
             }
             if let job = tracker.takePendingCalibration() { solve(job) }
             if sending, let sink {
-                let live = builder.make(f, now: now * 1000, settings: settings.output)
+                var live = builder.make(f, now: now * 1000, settings: settings.output)
+                live.rot = rot
                 if sink.send(live, meta: meta) { snap.sent += 1 } else { snap.skipped += 1 }
             }
             // Unplausible Werte (Geraetezeit vor dem Uhrabgleich) verfaelschten den Mittelwert lange.

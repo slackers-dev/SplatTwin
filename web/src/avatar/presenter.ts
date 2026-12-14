@@ -16,6 +16,9 @@ import { loadSplatAvatar, type SplatAvatar } from './splat-avatar';
 // ausgelastet), soll der Presenter stocken, aber nicht verschwinden.
 const STALE_MS = 5000;
 const ROAM = 1.4; // so weit (m) darf ein Presenter von seinem Platz weglaufen
+// Gelenkwinkel von GVHMR (Entscheidung 0020) nutzen; zum Vergleich mit ?winkel=0 aus: dann wie bisher aus
+// den Punkten.
+const ROT_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('winkel') !== '0';
 
 // Splats nacheinander laden: auf schwachen Geraeten sonst zwei schwere Rechnungen gleichzeitig.
 let splatQueue: Promise<void> = Promise.resolve();
@@ -194,7 +197,7 @@ export class Presenter {
     if (f && online) {
       const r = this.retargeter;
       r.upperBodyOnly = f.upper;
-      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, dt });
+      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, dt });
       const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
       r.model.position.x = clamp(f.pos[0]!);
       r.model.position.z = clamp(f.pos[1]!);

@@ -36,6 +36,46 @@ const REQUIRED = ['Hips', 'Spine', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'Le
 
 const HEAD_PITCH_OFFSET = 0.26; // Nase liegt tiefer als die Ohren (~15 Grad)
 
+// Gelenkwinkel von SMPL-X (Feld rot im Livebild, nur mit GVHMR, Entscheidung 0020). Ruhehaltung von
+// SMPL-X neutral (betas 0) in Metern relativ zum Becken: Blick +z, links der Person +x, Arme fast waagrecht.
+const SMPLX_REST: [number, number, number][] = [
+  [0, 0, 0], [0.0582, -0.0928, -0.026], [-0.0633, -0.1039, -0.0213], [-0.0028, 0.1099, -0.0276],
+  [0.1129, -0.4715, -0.0354], [-0.1075, -0.4663, -0.0381], [0.0067, 0.2417, -0.0336],
+  [0.0694, -0.8746, -0.0673], [-0.0921, -0.877, -0.0583], [-0.0046, 0.294, -0.0051],
+  [0.1167, -0.9326, 0.0509], [-0.1309, -0.9353, 0.0608], [-0.0168, 0.4591, -0.0367],
+  [0.0417, 0.3789, -0.0123], [-0.0523, 0.3783, -0.0185], [0.008, 0.6196, -0.016],
+  [0.161, 0.4367, -0.0278], [-0.1549, 0.4318, -0.0312], [0.4151, 0.3645, -0.0703],
+  [-0.4261, 0.3953, -0.0576], [0.6671, 0.3877, -0.0727], [-0.6753, 0.3908, -0.073],
+]; // prettier-ignore
+
+/**
+ * Knochen des Avatars je Gelenk von SMPL-X, Eltern vor Kindern. align: Richtung des Glieds in SMPL-X
+ * (Gelenk von, bis) und im Avatar (Knochen von, bis). Steht der Avatar in der Ruhehaltung anders (z. B.
+ * A-Pose statt fast waagrechter Arme), dreht die kleinste Drehung zwischen beiden Richtungen das aus.
+ */
+const ROT_BONES: { bone: string; joint: number; align?: [number, number, string, string] }[] = [
+  { bone: 'Hips', joint: 0 },
+  { bone: 'Spine', joint: 3 },
+  { bone: 'Spine1', joint: 6 },
+  { bone: 'Spine2', joint: 9 },
+  { bone: 'Neck', joint: 12 },
+  { bone: 'Head', joint: 15 },
+  ...(['Left', 'Right'] as const).flatMap((side, k) => [
+    { bone: `${side}Shoulder`, joint: 13 + k, align: [13 + k, 16 + k, `${side}Shoulder`, `${side}Arm`] as [number, number, string, string] },
+    { bone: `${side}Arm`, joint: 16 + k, align: [16 + k, 18 + k, `${side}Arm`, `${side}ForeArm`] as [number, number, string, string] },
+    { bone: `${side}ForeArm`, joint: 18 + k, align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [number, number, string, string] },
+    // Die Hand liegt in beiden Ruhehaltungen in Verlaengerung des Unterarms
+    { bone: `${side}Hand`, joint: 20 + k, align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [number, number, string, string] },
+  ]),
+  ...(['Left', 'Right'] as const).flatMap((side, k) => [
+    { bone: `${side}UpLeg`, joint: 1 + k, align: [1 + k, 4 + k, `${side}UpLeg`, `${side}Leg`] as [number, number, string, string] },
+    { bone: `${side}Leg`, joint: 4 + k, align: [4 + k, 7 + k, `${side}Leg`, `${side}Foot`] as [number, number, string, string] },
+    { bone: `${side}Foot`, joint: 7 + k, align: [7 + k, 10 + k, `${side}Foot`, `${side}ToeBase`] as [number, number, string, string] },
+  ]),
+];
+const ROT_JOINTS = SMPLX_REST.length;
+const ROT_LOWER = new Set(['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot']);
+
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
 const _x = new THREE.Vector3();
@@ -127,6 +167,13 @@ export interface ApplyOptions {
    * Kiefergelenk (SMPL-X: Jaw) oeffnet sich mit. null: Kopf aus Nase und Ohren wie bisher.
    */
   face?: { q: [number, number, number, number]; jaw: number } | null;
+  /**
+   * Gelenkwinkel von SMPL-X (22 Quaternionen [x, y, z, w], contracts/live-frame rot): Drehung jedes Gelenks
+   * gegenueber der Ruhehaltung von SMPL-X in Avatar-Achsen. Dann drehen Rumpf, Arme, Beine und (ohne
+   * Gesicht) der Kopf direkt damit, auch um ihre Laengsachse, statt aus den Punkten. Haende und Finger
+   * kommen weiter aus den Handpunkten, die Hoehe aus height.
+   */
+  rot?: readonly (readonly number[])[] | null;
 }
 
 // Kiefer: jawOpen von MediaPipe liegt beim Sprechen meist bei 0.2 bis 0.5, darum verstaerkt (JAW_GAIN).
@@ -174,6 +221,10 @@ export class Retargeter {
   private readonly restLeft = new THREE.Vector3();
   /** Hoehe der Hueftgelenke ueber dem Boden beim aufrechten Stehen (Beine gestreckt nach unten). */
   private readonly standHipY: number;
+  /** Knochen mit Gelenkwinkeln von SMPL-X: Gelenk und Angleichung der Ruhehaltung (inverse Drehung) */
+  private readonly rotBones: { bone: THREE.Bone; joint: number; alignInv: THREE.Quaternion }[] = [];
+  /** Ruhehaltung des Avatars -> Ruhehaltung von SMPL-X (Ausrichtung aus Hueften und Hals wie restBasisInv) */
+  private readonly toSmplx: THREE.Quaternion;
 
   constructor(model: THREE.Object3D) {
     this.model = model;
@@ -227,6 +278,25 @@ export class Retargeter {
       this.legs.push({ side, up, leg, foot, toe, thigh: H.distanceTo(K), shin: K.distanceTo(A), ankle });
     }
     this.standHipY = Math.min(...this.legs.map((l) => l.thigh + l.shin + l.ankle));
+
+    // Gelenkwinkel: Ausrichtung des Avatars auf die von SMPL-X, gleich gemessen (Hueften, Hals ueber Becken).
+    // Steht der Avatar wie SMPL-X, ist das keine Drehung, auch wenn SMPL-X etwas nach hinten geneigt ist.
+    const sx = (j: number) => new THREE.Vector3(...SMPLX_REST[j]!);
+    this.toSmplx = basisQuat(sx(1).sub(sx(2)), sx(12).sub(sx(0)), new THREE.Quaternion()).multiply(this.restBasisInv);
+    // Danach die Ruherichtung jedes Glieds im Avatar gegenueber SMPL-X.
+    for (const { bone: name, joint, align } of ROT_BONES) {
+      const bone = b[name];
+      if (!bone) continue;
+      const alignInv = new THREE.Quaternion();
+      const from = align && b[align[2]],
+        to = align && b[align[3]];
+      if (align && from && to) {
+        const avatar = this.pos(to, new THREE.Vector3()).sub(this.pos(from, _v1)).applyQuaternion(this.toSmplx);
+        const smplx = new THREE.Vector3(...SMPLX_REST[align[1]]!).sub(_v1.set(...SMPLX_REST[align[0]]!));
+        if (avatar.lengthSq() > 1e-10) alignInv.setFromUnitVectors(smplx.normalize(), avatar.normalize()).invert();
+      }
+      this.rotBones.push({ bone, joint, alignInv });
+    }
   }
 
   private pos(bone: THREE.Bone, out: THREE.Vector3): THREE.Vector3 {
@@ -481,6 +551,21 @@ export class Retargeter {
     jaw.quaternion.copy(_pq).multiply(_q);
   }
 
+  /**
+   * Knochen aus den Gelenkwinkeln von SMPL-X: Welt = Winkel * Glied * Ausrichtung * Ruhe. skip: diese
+   * Knochen nicht (z. B. Huefte und Beine im Modus nur Oberkoerper). only: nur dieser Knochen.
+   */
+  private applyRot(rot: readonly (readonly number[])[], skip?: Set<string>, only?: THREE.Bone): void {
+    for (const { bone, joint, alignInv } of this.rotBones) {
+      if ((only && bone !== only) || skip?.has(bone.name.replace(/^mixamorig:?/, ''))) continue;
+      const q = rot[joint];
+      if (!q || q.length !== 4 || !q.every(Number.isFinite)) continue;
+      _q.set(q[0]!, q[1]!, q[2]!, q[3]!).normalize().multiply(alignInv).multiply(this.toSmplx).multiply(this.rest.get(bone)!.world);
+      bone.parent!.getWorldQuaternion(_pq).invert();
+      bone.quaternion.copy(_pq).multiply(_q);
+    }
+  }
+
   /** Merkt sich die aktuelle Haltung von Huefte und Beinen fuer den Modus "nur Oberkoerper". */
   holdLowerBody(): void {
     this.lowerPose = LOWER_BODY.flatMap((n) => {
@@ -521,9 +606,14 @@ export class Retargeter {
       lEar = P[LM.lEar],
       rEar = P[LM.rEar];
     const face = options.face;
+    const rot = options.rot && options.rot.length === ROT_JOINTS ? options.rot : null;
+    // Gelenkwinkel: Rumpf, Kopf, Arme und Beine direkt. Nur Oberkoerper: Huefte und Beine bleiben.
+    if (rot) this.applyRot(rot, upper ? ROT_LOWER : undefined);
     if (face) {
       this.orient(b.Head, basis.set(face.q[0], face.q[1], face.q[2], face.q[3]));
       this.openJaw(face.jaw);
+    } else if (rot) {
+      // Kopf schon aus den Winkeln
     } else if (nose && lEar && rEar) {
       left.subVectors(lEar, rEar).normalize();
       const fwd = a.subVectors(nose, mid(lEar, rEar, c)).applyAxisAngle(left, -HEAD_PITCH_OFFSET);
@@ -531,9 +621,11 @@ export class Retargeter {
       this.orient(b.Head, basisQuat(left, up, basis));
     }
 
-    this.aimArms(P, lSh, rSh, options.dt);
+    if (!rot) this.aimArms(P, lSh, rSh, options.dt);
 
-    if (!upper) this.aimLegs(P, lHip, rHip);
+    if (!upper) {
+      if (!rot) this.aimLegs(P, lHip, rHip);
+    }
     // Nur Oberkoerper ohne festgehaltene Haltung (z. B. SMPL-X-Mitlaeufer): Beine gerade.
     else if (!this.lowerPose) this.aimLegs(null, null, null);
 
@@ -544,8 +636,10 @@ export class Retargeter {
         index = H?.[HAND.index],
         pinky = H?.[HAND.pinky];
       if (!H || !rig || !wrist || !index || !pinky) {
-        // Ohne Fingermessung (aus, oder die Erkennung ist unsicher): neutrale Hand, weich dank limitMotion
+        // Ohne Fingermessung (aus, oder die Erkennung ist unsicher): neutrale Hand, weich dank limitMotion.
+        // Mit Gelenkwinkeln dreht die Hand wie das Handgelenk von SMPL-X.
         this.neutralHand(side);
+        if (rot && rig) this.applyRot(rot, undefined, rig.hand);
         continue;
       }
       handBasis(wrist, index, pinky, basis);

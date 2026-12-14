@@ -98,6 +98,21 @@
           "additionalProperties": false
         }
       ]
+    },
+    "rot": {
+      "description": "Gelenkwinkel des Körpers aus SMPL-X (nur mit GVHMR, Entscheidung 0020): Drehung der 22 Gelenke Becken bis Handgelenke in der Reihenfolge von SMPL-X, je als Quaternion [x, y, z, w] in den Achsen des Avatars gegenüber der Ruhehaltung von SMPL-X (Blick +z). Die Bühne dreht damit die Knochen direkt, auch um ihre Längsachse. Fehlt ohne GVHMR.",
+      "type": "array",
+      "tsType": "[number, number, number, number][]",
+      "items": {
+        "type": "array",
+        "items": {
+          "type": "number"
+        },
+        "minItems": 4,
+        "maxItems": 4
+      },
+      "minItems": 22,
+      "maxItems": 22
     }
   },
   "$defs": {
