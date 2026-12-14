@@ -22,6 +22,8 @@ import XCTest
 //   SPLATTWIN_BUEHNE_GVHMR     1 = zusaetzlich mit GVHMR und WiLoR auf dem Pod (Server und Tunnel vorher)
 //   SPLATTWIN_BUEHNE_DELAY     Verzoegerung von GVHMR in Bildern (Standard 10)
 //   SPLATTWIN_BUEHNE_SEKUNDEN  nur so viele Sekunden (Standard: ganzes Video)
+//   SPLATTWIN_BUEHNE_ZURUECKSETZEN  Sekunden im Video, durch Komma getrennt, zu denen der Presenter wie in der
+//                              App «Position zurücksetzen» drueckt (neuer Bezug fuer Position und Hoehe)
 //   SPLATTWIN_BUEHNE_SEITE     laengere Seite des Kamerabilds in px (Standard 960 wie das Livebild einer
 //                              Kamera im Tracking, AppModel+Cameras), JPEG-Qualitaet 0.6 wie streamQuality
 final class BuehneAufnahme: XCTestCase {
@@ -89,8 +91,11 @@ final class BuehneAufnahme: XCTestCase {
         var frameTimes: [Double] = []
         var detectMs: [Double] = []
         var withPerson = 0
+        let recenterAt = Set((env["SPLATTWIN_BUEHNE_ZURUECKSETZEN"] ?? "").split(separator: ",")
+            .compactMap { Double($0.trimmingCharacters(in: .whitespaces)) }.map { Int(($0 * fps).rounded()) })
         let t0 = Date()
         for (i, jpeg) in frames.enumerated() {
+            if recenterAt.contains(i) { for s in sessions { s.recenter() } }
             let stamp = Clock.now
             frameTimes.append(since())
             stamps.append(stamp * 1000)
@@ -117,6 +122,7 @@ final class BuehneAufnahme: XCTestCase {
             "run": run,
             "settings": (try? JSONSerialization.jsonObject(with: JSONEncoder().encode(settings))) ?? [:],
             "prior": prior,
+            "recenter_frames": recenterAt.sorted(),
         ]
         let mean = { (a: [Double]) in a.isEmpty ? 0 : a.reduce(0, +) / Double(a.count) }
         var mp = base

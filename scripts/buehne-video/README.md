@@ -57,6 +57,11 @@ poddo down gvhmr                                   # der Pod wird danach nicht m
 uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --a beni --b kevin --quelle gvhmr
 ```
 
+**Höhe:** Die App misst die Höhe der Hüfte relativ zum ersten ruhigen Stehen und hebt den Bezug nur an,
+nie ab. Beginnt das Video mit dem Weg zur Kamera, kann der Bezug zu hoch landen, dann steht der Avatar die
+ganze Zeit in den Knien. Live drückt man dafür aufrecht stehend «Position zurücksetzen»; hier dasselbe mit
+`aufnehmen <person> --zuruecksetzen 15` (Sekunde im Video, mehrere möglich).
+
 `aufnehmen --gvhmr` schreibt `aufnahme-gvhmr.json` und `aufnahme-mediapipe.json` aus derselben Erkennung.
 
 ## Optionen beim Rendern
@@ -66,6 +71,7 @@ uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --a
 | `--lauf-a`, `--lauf-b` | anderer Avatar-Lauf als in `person.json`, ohne neue Aufnahme (`""` = Roboter) |
 | `--name-a`, `--name-b` | anderer Name auf der Bühne |
 | `--ab-a`, `--ab-b` | Video der Person erst ab dieser Sekunde (z. B. Gehen zur Kamera wegschneiden) |
+| `--bis-a`, `--bis-b` | Video der Person nur bis zu dieser Sekunde (z. B. bevor sie aus dem Bild geht), danach gilt `--kuerzer` |
 | `--kuerzer halten` | Standard: Das Video dauert so lang wie die längere Aufnahme, die kürzere bleibt am Ende in ihrer letzten Haltung stehen (die Zeit ihres Platzes steht still, darum wird der Presenter nicht «wartet») |
 | `--kuerzer schneiden` | Video endet mit der kürzeren Aufnahme |
 | `--folien x.pdf`, `--folie 3` | Folien auf der Leinwand, sonst der Platzhalter der Bühne («Gleich geht es los») |

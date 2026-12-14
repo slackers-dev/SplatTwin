@@ -136,6 +136,10 @@ def record(args: argparse.Namespace) -> None:
         env["SPLATTWIN_BUEHNE_DELAY"] = str(args.delay)
     if args.sekunden:
         env["SPLATTWIN_BUEHNE_SEKUNDEN"] = str(args.sekunden)
+    if args.zuruecksetzen:
+        env["SPLATTWIN_BUEHNE_ZURUECKSETZEN"] = ",".join(
+            str(s) for s in args.zuruecksetzen
+        )
     print(
         f"Einstellungen: {env['SPLATTWIN_BUEHNE_SETTINGS']}, Prior {env['SPLATTWIN_BUEHNE_PRIOR']}",
         flush=True,
@@ -167,6 +171,7 @@ class Slot:
         run: str | None,
         name: str | None,
         start: float,
+        end: float | None = None,
     ):
         d = person_dir(person)
         meta = (
@@ -188,16 +193,22 @@ class Slot:
         self.frames = rec["frames"]
         self.stats = rec.get("stats", {})
         self.first = min(round(start * FPS), len(self.times) - 1)
+        # bis hierhin (exklusiv); danach bleibt der Platz in seiner letzten Haltung
+        self.end = (
+            len(self.times)
+            if end is None
+            else max(self.first + 1, min(round(end * FPS), len(self.times)))
+        )
         self.video = d / "video.mp4"
         if self.run and not (DATA / "runs" / self.run).is_dir():
             sys.exit(f"Lauf {self.run} fehlt in data/runs")
 
     def __len__(self) -> int:
-        return len(self.times) - self.first
+        return self.end - self.first
 
     def index(self, i: int) -> int:
         """Kamerabild zu Videobild i; nach dem Ende bleibt es beim letzten (halten)."""
-        return min(self.first + i, len(self.times) - 1)
+        return min(self.first + i, self.end - 1)
 
 
 def start_servers(folien: Path | None) -> list[subprocess.Popen]:
@@ -278,11 +289,27 @@ def render(args: argparse.Namespace) -> None:
     slots = []
     if args.a:
         slots.append(
-            Slot("A", args.a, args.quelle, args.lauf_a, args.name_a, args.ab_a)
+            Slot(
+                "A",
+                args.a,
+                args.quelle,
+                args.lauf_a,
+                args.name_a,
+                args.ab_a,
+                args.bis_a,
+            )
         )
     if args.b:
         slots.append(
-            Slot("B", args.b, args.quelle, args.lauf_b, args.name_b, args.ab_b)
+            Slot(
+                "B",
+                args.b,
+                args.quelle,
+                args.lauf_b,
+                args.name_b,
+                args.ab_b,
+                args.bis_b,
+            )
         )
     n = (
         min(len(s) for s in slots)
@@ -364,7 +391,7 @@ def render(args: argparse.Namespace) -> None:
                 ff.stdin.write(stage.tobytes())
                 cams = {}
                 for s in slots:
-                    if s.first + i < len(s.times):
+                    if s.first + i < s.end:
                         ok, img = caps[s.slot].read()
                         if ok:
                             last[s.slot] = cv2.resize(img, (cam_w[s.slot], h))
@@ -422,6 +449,12 @@ def main() -> None:
     a.add_argument(
         "--lauf", help="Avatar-Lauf fuer die Knochenlaengen (Standard aus person.json)"
     )
+    a.add_argument(
+        "--zuruecksetzen",
+        type=float,
+        nargs="*",
+        help="Sekunden, zu denen wie in der App «Position zuruecksetzen» gedrueckt wird (aufrecht stehen)",
+    )
     a.add_argument("--sekunden", type=float, help="nur so viele Sekunden")
     a.set_defaults(func=record)
 
@@ -441,6 +474,8 @@ def main() -> None:
     a.add_argument(
         "--ab-b", type=float, default=0, help="Video von B erst ab dieser Sekunde"
     )
+    a.add_argument("--bis-a", type=float, help="Video von A nur bis zu dieser Sekunde")
+    a.add_argument("--bis-b", type=float, help="Video von B nur bis zu dieser Sekunde")
     a.add_argument("--kuerzer", choices=["halten", "schneiden"], default="halten",
                    help="kuerzere Aufnahme: letzte Haltung halten oder Video dort beenden")  # fmt: skip
     a.add_argument("--folien", help="Folien als PDF (Standard: Platzhalter der Buehne)")
