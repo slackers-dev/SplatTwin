@@ -12,6 +12,11 @@ const FINGERS: [string, number][] = [['Thumb', 1], ['Index', 5], ['Middle', 9], 
 const HAND = { wrist: 0, index: 5, pinky: 17 };
 const SIDES = ['Left', 'Right'] as const;
 
+// Neutrale Hand (ohne Fingermessung): Hand folgt dem Unterarm, Finger locker gekruemmt, wie eine entspannte
+// Hand. Beugung je Gelenk (rad) zur Handflaeche hin: Grund-, Mittel-, Endgelenk; Daumen schwaecher.
+const NEUTRAL_CURL = [0.35, 0.5, 0.25];
+const NEUTRAL_THUMB = [0.1, 0.25, 0.15];
+
 // Arme ohne Messung: Oberarm haengt entspannt (etwas seitlich und vorne), Unterarm leicht angewinkelt.
 // Richtungen im Rumpfsystem: [seitlich nach aussen, oben, vorne], werden mit dem Oberkoerper gedreht.
 const RELAXED_UPPER_ARM: [number, number, number] = [0.18, -1, 0.05];
@@ -159,6 +164,8 @@ export class Retargeter {
   private readonly rest = new Map<THREE.Bone, { local: THREE.Quaternion; world: THREE.Quaternion }>();
   private readonly restBasisInv: THREE.Quaternion;
   private readonly hands: Partial<Record<(typeof SIDES)[number], { hand: THREE.Bone; restBasisInv: THREE.Quaternion }>> = {};
+  /** Lokale Drehung jedes Fingerknochens in der neutralen Hand */
+  private readonly neutral = new Map<THREE.Bone, THREE.Quaternion>();
   private readonly footBones: THREE.Bone[];
   private readonly restFootY: number;
   /** Beine fuer die Hoehe: Laengen und Hoehe des Knoechels ueber dem Boden in der Ruhehaltung. */
@@ -198,6 +205,7 @@ export class Retargeter {
       const q = handBasis(this.pos(hand, new THREE.Vector3()), this.pos(index, new THREE.Vector3()),
         this.pos(pinky, new THREE.Vector3()), new THREE.Quaternion());
       this.hands[side] = { hand, restBasisInv: q.invert() };
+      this.buildNeutralHand(side, hand, index, pinky);
     }
 
     this.footBones = [b.LeftToeBase ?? b.LeftFoot, b.RightToeBase ?? b.RightFoot];
@@ -400,6 +408,44 @@ export class Retargeter {
   }
 
   /**
+   * Neutrale Hand aus der Ruhehaltung: jeder Fingerknochen um seine Scharnierachse zur Handflaeche hin
+   * gebeugt. Seite der Handflaeche wie palmSide in der App (HandRules.swift): rechts -n, links +n.
+   */
+  private buildNeutralHand(side: (typeof SIDES)[number], hand: THREE.Bone, index: THREE.Bone, pinky: THREE.Bone): void {
+    const w = this.pos(hand, new THREE.Vector3());
+    const n = this.pos(index, new THREE.Vector3()).sub(w).cross(this.pos(pinky, _v1).sub(w)).normalize();
+    const palmar = side === 'Right' ? n.negate() : n;
+    for (const [name] of FINGERS) {
+      const curl = name === 'Thumb' ? NEUTRAL_THUMB : NEUTRAL_CURL;
+      for (let k = 0; k < 3; k++) {
+        const bone = this.bones[`${side}Hand${name}${k + 1}`],
+          next = this.bones[`${side}Hand${name}${k + 2}`];
+        if (!bone || !next) continue;
+        const dir = this.pos(next, new THREE.Vector3()).sub(this.pos(bone, _v1)).normalize();
+        const axis = dir.clone().cross(palmar); // dreht dir zur Handflaeche hin
+        if (axis.lengthSq() < 1e-8) continue;
+        // Achse in die lokalen Achsen des Knochens (Ruhe), dann lokal drehen
+        axis.normalize().applyQuaternion(this.rest.get(bone)!.world.clone().invert());
+        this.neutral.set(bone, this.rest.get(bone)!.local.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, curl[k]!)));
+      }
+    }
+  }
+
+  /** Hand ohne Messung: folgt dem Unterarm (Ruhedrehung), Finger in der neutralen Haltung. */
+  private neutralHand(side: (typeof SIDES)[number]): void {
+    const rig = this.hands[side];
+    if (!rig) return;
+    rig.hand.quaternion.copy(this.rest.get(rig.hand)!.local);
+    for (const [name] of FINGERS) {
+      for (let k = 1; k <= 3; k++) {
+        const bone = this.bones[`${side}Hand${name}${k}`];
+        const q = bone && this.neutral.get(bone);
+        if (q) bone.quaternion.copy(q);
+      }
+    }
+  }
+
+  /**
    * Jeder Knochen dreht sich hoechstens mit MAX_TURN_SPEED und beschleunigt hoechstens mit
    * MAX_TURN_ACCEL Richtung seiner neuen Haltung. Normale Bewegungen kommen unveraendert durch.
    */
@@ -497,7 +543,11 @@ export class Retargeter {
       const wrist = H?.[HAND.wrist],
         index = H?.[HAND.index],
         pinky = H?.[HAND.pinky];
-      if (!H || !rig || !wrist || !index || !pinky) continue;
+      if (!H || !rig || !wrist || !index || !pinky) {
+        // Ohne Fingermessung (aus, oder die Erkennung ist unsicher): neutrale Hand, weich dank limitMotion
+        this.neutralHand(side);
+        continue;
+      }
       handBasis(wrist, index, pinky, basis);
       // Ohne Messung folgt die Hand dem Unterarm (lokale Ruhedrehung); gemessen hoechstens MAX_WRIST_TURN davon weg.
       const follow = this.rest.get(rig.hand)!.local;

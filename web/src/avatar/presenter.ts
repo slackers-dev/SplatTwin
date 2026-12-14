@@ -7,6 +7,7 @@ import { FrameBlend } from '../core/blend';
 import type { Slot } from '../live/protocol';
 import { toVectors } from './points';
 import type { Retargeter } from './retarget';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { cloneRobot } from './robot';
 import { SEATS, seatPosition } from './room';
 import { loadSplatAvatar, type SplatAvatar } from './splat-avatar';
@@ -19,8 +20,27 @@ const ROAM = 1.4; // so weit (m) darf ein Presenter von seinem Platz weglaufen
 // Splats nacheinander laden: auf schwachen Geraeten sonst zwei schwere Rechnungen gleichzeitig.
 let splatQueue: Promise<void> = Promise.resolve();
 
+// Avatar als Modell (z. B. von Avaturn): data/runs/<lauf>/avatar.glb mit Mixamo-Skelett. Liegt die Datei im
+// Lauf, steht dieses Modell statt Roboter und Splat auf dem Platz, bewegt mit demselben Retargeting.
+// Einmal laden, je Platz klonen.
+const glbCache = new Map<string, Promise<THREE.Object3D | null>>();
+function loadAvatarGlb(run: string): Promise<THREE.Object3D | null> {
+  const url = `/runs/${encodeURIComponent(run)}/avatar.glb`;
+  let p = glbCache.get(url);
+  if (!p) {
+    p = fetch(url, { method: 'HEAD' })
+      .then((r) => (r.ok ? new GLTFLoader().loadAsync(url).then((g) => g.scene) : null))
+      .catch(() => null);
+    glbCache.set(url, p);
+  }
+  return p;
+}
+
 export class Presenter {
-  readonly retargeter: Retargeter;
+  private rig: Retargeter;
+  /** Lauf, dessen Modell (avatar.glb) gerade steht; leer = Roboter */
+  private modelRun = '';
+  private modelWanted = '';
   private readonly group = new THREE.Group();
   private readonly ring: THREE.Mesh;
   private readonly spot: THREE.SpotLight;
@@ -43,20 +63,14 @@ export class Presenter {
     readonly slot: Slot,
     private readonly scene: THREE.Scene,
     private readonly renderer: THREE.WebGLRenderer,
-    template: THREE.Object3D,
+    private readonly template: THREE.Object3D,
     /** Darf diese Seite den vorgerechneten Splat (skin.bin) hochladen? Nur Presenter und dieser Rechner. */
     private readonly mayUpload: Promise<boolean> = Promise.resolve(false),
   ) {
     const seat = SEATS[slot];
     this.group.position.copy(seatPosition(slot));
     scene.add(this.group);
-    this.retargeter = cloneRobot(template, this.group);
-    // Gelenke in der Farbe des Platzes
-    this.retargeter.model.traverse((o) => {
-      const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
-      if (m && /joint/i.test(m.name)) m.color.set(seat.color);
-    });
-    this.retargeter.model.visible = false;
+    this.rig = this.makeRig(template, true);
 
     this.ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.5, 48), new THREE.MeshBasicMaterial({ color: seat.color, transparent: true, opacity: 0.35 }));
     this.ring.rotation.x = -Math.PI / 2;
@@ -76,6 +90,49 @@ export class Presenter {
     this.group.add(this.label.sprite);
   }
 
+  get retargeter(): Retargeter {
+    return this.rig;
+  }
+
+  /** Eigener Klon des Modells auf diesem Platz; der Roboter bekommt die Farbe des Platzes. */
+  private makeRig(template: THREE.Object3D, robot: boolean): Retargeter {
+    const rig = cloneRobot(template, this.group);
+    if (robot) {
+      rig.model.traverse((o) => {
+        const m = (o as THREE.Mesh).material as THREE.MeshStandardMaterial | undefined;
+        if (m && /joint/i.test(m.name)) m.color.set(SEATS[this.slot].color);
+      });
+    }
+    rig.model.visible = this.online;
+    return rig;
+  }
+
+  /** Modell des Laufs (avatar.glb) aufstellen, oder zurueck zum Roboter, wenn der Lauf keines hat. */
+  private wantModel(run: string): void {
+    this.modelWanted = run;
+    void (run ? loadAvatarGlb(run) : Promise.resolve(null)).then((glb) => {
+      if (this.modelWanted !== run) return; // inzwischen ein anderer Lauf
+      const next = glb ? run : '';
+      if (next === this.modelRun) return;
+      const old = this.rig;
+      try {
+        this.rig = this.makeRig(glb ?? this.template, !glb);
+      } catch (err) {
+        console.warn(`Modell von ${run} passt nicht (Skelett), zeige den Roboter:`, err);
+        return;
+      }
+      this.rig.model.position.copy(old.model.position);
+      this.group.remove(old.model);
+      this.modelRun = next;
+      if (glb) {
+        // Modell statt Splat
+        this.splat?.dispose();
+        this.splat = null;
+        this.splatRun = '';
+      } else if (this.splatOn) this.wantSplat(this.run);
+    });
+  }
+
   /** Standort mitten auf seinem Ring (fuer die Kamera-Ansicht) */
   position(): THREE.Vector3 {
     const p = seatPosition(this.slot);
@@ -92,6 +149,7 @@ export class Presenter {
   setMeta(meta: StageMeta): void {
     this.name = meta.name;
     this.run = meta.run;
+    this.wantModel(meta.run);
     if (this.splatOn) this.wantSplat(meta.run);
   }
 
@@ -105,13 +163,17 @@ export class Presenter {
   }
 
   private wantSplat(run: string): void {
-    if (!run || this.splatRun === run) return;
+    if (!run || this.splatRun === run || this.modelRun === run) return;
     this.splatRun = run;
     splatQueue = splatQueue.then(async () => {
       if (this.splatRun !== run) return; // inzwischen ein anderer Lauf gewuenscht
       this.splat?.dispose();
       this.splat = null;
       this.loading = true;
+      if (await loadAvatarGlb(run)) {
+        this.loading = false;
+        return; // Lauf mit eigenem Modell: kein Splat
+      }
       try {
         this.splat = await loadSplatAvatar(this.scene, this.renderer, this.retargeter, run, { upload: await this.mayUpload });
         this.splat.setVisible(this.splatOn && this.online);

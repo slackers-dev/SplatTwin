@@ -39,6 +39,15 @@ def main() -> None:
         action="store_true",
         help="GVHMR mit Verzoegerung wie live statt synchron",
     )
+    p.add_argument(
+        "--nah", action="store_true", help="Kamera nah am Oberkoerper (fuer die Haende)"
+    )
+    p.add_argument(
+        "--labels",
+        nargs=2,
+        default=["MediaPipe", "GVHMR"],
+        help="Namen links und rechts",
+    )
     args = p.parse_args()
 
     rec = json.loads(args.aufnahme.read_text())
@@ -70,10 +79,14 @@ def main() -> None:
         page.goto(args.url)
         page.wait_for_function("window.vergleich?.ready", timeout=60000)
         page.evaluate(
-            "([a, b, w, h, s]) => window.vergleich.load(a, b, w, h, s)",
-            [rec["mediapipe"], rec["gvhmr"], w, HEIGHT, not args.live],
+            "([a, b, w, h, s, n]) => window.vergleich.load(a, b, w, h, s, n)",
+            [rec["mediapipe"], rec["gvhmr"], w, HEIGHT, not args.live, args.nah],
         )
         gi, gv = 0, None
+        if args.labels != ["MediaPipe", "GVHMR"]:
+            mid_title = "Kamera"
+        else:
+            mid_title = "Kamera, live" if args.live else "Kamera, GVHMR synchron"
         for i, t in enumerate(times):
             ok, img = cap.read()
             if not ok:
@@ -100,7 +113,10 @@ def main() -> None:
             draw(img, np.array(gv["img"]) * [vw, vh] if gv else None, PINK, 7)
             mid = cv2.resize(img, (w, HEIGHT))
             left, right = robots[:, :w].copy(), robots[:, w:].copy()
-            for im, text, color in ((left, "MediaPipe", GREEN), (right, "GVHMR", PINK)):
+            for im, text, color in (
+                (left, args.labels[0], GREEN),
+                (right, args.labels[1], PINK),
+            ):
                 cv2.putText(
                     im,
                     text,
@@ -111,7 +127,7 @@ def main() -> None:
                     3,
                     cv2.LINE_AA,
                 )
-            label_small(mid, "Kamera, live" if args.live else "Kamera, GVHMR synchron")
+            label_small(mid, mid_title)
             ff.stdin.write(np.hstack([left, mid, right]).tobytes())
             if i % 150 == 0:
                 print(f"Bild {i}/{len(times)}", flush=True)

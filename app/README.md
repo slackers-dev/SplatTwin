@@ -233,3 +233,11 @@ Schalter: `--video <Datei>` (Video als Kamera), `--testbild`, `--mac-kamera` (Ka
 hinzufügen, wie der Knopf unter «Kameras»), `--auto` (Aufnahme von selbst starten und
 danach beenden), `--stumm` (keine Ansagen), `--name <Name>`, `--ohne-bewegung` (ohne den freien Teil),
 `--nur-gesicht`, `--pose-log <Datei>` (jede Beobachtung von Kamera A in eine Datei).
+
+## Avatar als Modell (z. B. Avaturn)
+
+Ein Modell mit Mixamo-Skelett (Knochen `Hips`, `Spine`, `LeftArm`, … wie bei Avaturn oder Mixamo) als
+`data/runs/<name>/avatar.glb` ablegen. Der Ordner erscheint in der App unter Tracking, «Lauf». Wählt man
+ihn, steht auf der Bühne dieses Modell statt Roboter oder Splat und bewegt sich mit demselben Retargeting
+(`web/src/avatar/presenter.ts`). Exporte von Avaturn ohne Outfit haben nur Kopf, Arme und Füsse: Der
+Körper ist dort ausgeschnitten, wo sonst Kleider sitzen.
