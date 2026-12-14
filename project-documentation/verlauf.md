@@ -2,6 +2,97 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 14.12.2026: Finger live über den GVHMR-Server
+
+- Die App schickt jedes zweite Bild beide Hände als Ausschnitt mit, der GVHMR-Server rechnet sie mit WiLoR
+  in einem eigenen Prozess und schickt die Fingerwinkel mit dem Körper zurück
+  ([Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md)).
+- Testvideo über den Pod: 530 ms von Bild bis Antwort (ohne Finger 515 ms), 94 % der Bilder beantwortet.
+  Die Grenze war der Upload zum Pod (0,9 MB/s), nicht die GPU.
+
+## 14.12.2026: Finger als MANO-Winkel aus WiLoR
+
+- [Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md): Die Finger nehmen denselben Weg wie die
+  Körperwinkel. WiLoR schätzt die MANO-Winkel, die App schickt sie im Livebild mit (`handRot`).
+- Offline über das Testvideo: 820 von 900 Bildern mit Hand, 62 ms pro Bild auf einer RTX 4090. Im
+  Vergleichsvideo sehen die Hände natürlicher aus als mit den Punkten von MediaPipe. Live noch offen.
+- Ohne Detektor, mit Hand-Ausschnitten aus den Körperpunkten wie live: 31 ms pro Bild statt 62 ms, und die
+  Seite der Hand stimmt auch von hinten.
+
+## 14.12.2026: Gelenkwinkel von GVHMR direkt auf den Avatar
+
+- [Entscheidung 0020](entscheidungen/0020-gelenkwinkel-von-gvhmr.md): Die App nimmt von GVHMR jetzt auch die
+  SMPL-X-Winkel und schickt sie im Livebild mit (`rot`). Die Bühne dreht die Knochen damit direkt, auch um
+  die Längsachse. Vorher gingen die Winkel verloren, weil nur Punkte ankamen.
+- Offline mit `data/gvhmr/beni`: Die Drehung von Unterarm, Hand, Becken und Fuss wich vorher im Mittel 11°
+  bis 33° von GVHMR ab, jetzt 0°. Das gilt auch für den LHM-Avatar in A-Pose, den Roboter und Avaturn.
+- Vergleich auf der Bühne mit `live.html?winkel=0`. Offen: Test mit Kamera, Pod und Bühne.
+
+## 04.12.2026: Avatare von Avaturn auf der Bühne
+
+- Modelle mit Mixamo-Skelett als `data/runs/<name>/avatar.glb`: Die Bühne stellt sie statt Roboter oder
+  Splat auf den Platz und bewegt sie mit demselben Retargeting, die neutrale Hand inklusive.
+- Drei Exporte von Avaturn geprüft (`avaturn-1` bis `-3`): 1 und 3 laufen, 2 ist ohne Outfit exportiert
+  und zeigt nur Kopf, Arme und Füsse.
+
+## 04.12.2026: Regeln für die Hände
+
+- Hände kommen von Apple Vision nur in 2D. Neu: Tiefe der Finger aus ihrer gelernten Länge,
+  Gelenkgrenzen und kein Durchdringen von Rumpf, Kopf und der anderen Hand (Entscheidung 0018).
+- Prüfstand auf der Aufnahme von heute: Fingergelenke ausserhalb der Grenzen von 16 888 auf 668, Hand
+  im Körper von 37 auf 2. Vergleichsvideo in `data/gvhmr/vergleich/haende.mp4`.
+- Neutrale Hand als Grundhaltung: Die Hand folgt dem Unterarm, die Finger sind locker gekrümmt. Getrackte
+  Finger nur auf Wunsch und nur bei sicherer Erkennung, dann 0 Gelenke ausserhalb der Grenzen.
+
+## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
+
+- Frage: Macht das kleine GVHMR-Netz (40.9 Mio. Parameter) die Posen von MediaPipe allein natürlicher,
+  ohne die grossen Bildmodelle und damit ohne Pod? Aufgabe `gvhmr-lift`
+  (`scripts/pod-do/gvhmr_lift_sim.py`), Ergebnis in `data/gvhmr/beni-lift/bericht_lift.md`.
+- Gemessen gegen GVHMR offline, Fehler der Knochenrichtung (Ober- und Unterarm, Ober- und Unterschenkel)
+  bei D = 10: Weltpunkte von MediaPipe roh 18.4° (p95 42°), Jitter 11 m/s², Knochenlängen schwanken um
+  11 %. Netz mit MediaPipe-Punkten ohne Bildmerkmale 12.2° (p95 33°), Jitter 3.2. Netz mit
+  MediaPipe-Punkten und HMR2-Merkmalen 3.9°, voll (ViTPose und HMR2) 2.1°.
+- Ohne Bildmerkmale wird es ruhiger und hat feste Knochen, liegt aber weit hinter GVHMR mit HMR2. Die
+  Merkmale tragen die meiste Genauigkeit, ViTPose kaum: MediaPipe-Punkte mit HMR2 sind fast so gut.
+  Nullen als Merkmale sind deutlich besser als den Eingang wegzulassen (so wurde mit AMASS trainiert).
+- Das Netz braucht auf der CPU des Pods 27 ms pro Fenster mit 8 Strängen (GPU 5.6 ms in fp32).
+- Vorbehalt: Die Referenz ist GVHMR selbst, und MediaPipe misst Gelenke anders als SMPL-X. Verglichen
+  wurden die rohen Weltpunkte, nicht die Ausgabe des Trackers mit Filter, Körperregeln und Prior.
+
+## 04.12.2026: Körper live mit GVHMR auf dem Pod
+
+- [Entscheidung 0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md): Die Mac-App schickt den
+  Ausschnitt der Person an einen GVHMR-Server auf dem Pod (SSH-Tunnel, Vertrag `gvhmr-stream`) und setzt
+  den Körper mit 10 Bildern Verzögerung mit Händen und Gesicht aus MediaPipe zusammen. Bühne und
+  `live-frame` bleiben gleich.
+- Server (`scripts/pod-do/gvhmr_server.py`, RTX A5000): 28.7 ms pro Bild, Verzögerung bis zur Antwort
+  etwa 530 ms (Montréal). Abweichung zur Simulation: Gelenkwinkel 4.2°, Ausrichtung 2.3°. Dekodieren und
+  SMPL-X für ein Bild laufen auf der CPU (unter 1 ms statt 14 ms auf der GPU).
+- Mac-App: Wahl «Körper: MediaPipe | GVHMR (Pod)», Rückfall auf MediaPipe nach 1 s ohne Antwort. Test
+  `GvhmrLiveTests` gegen den Pod: 500 von 598 Livebildern mit dem Körper von GVHMR.
+- Offen: Test mit Kamera und Bühne, GPU und Region des Pods.
+
+## 04.12.2026: GVHMR live simuliert
+
+- [GVHMR](https://github.com/zju3dv/GVHMR) (SIGGRAPH Asia 2024) schätzt aus einem Video SMPL-X-Posen
+  (nur Körper). Es rechnet offline, das Netz schaut aber nur etwa ±60 Bilder weit. Frage: Geht es live mit
+  kurzer Verzögerung D? Neue poddo-Aufgabe `gvhmr` (siehe [`scripts/pod-do/README.md`](../scripts/pod-do/README.md)).
+- Test mit `data/exavatar/beni/video.mp4` (60 s, RTX 4090), Abweichung vom vollen Offline-Ergebnis:
+  D = 0: 25 mm, D = 5 (167 ms): 20 mm, D = 10 (333 ms): 18 mm, D = 15 (500 ms): 17 mm, D = 30: 14 mm.
+  Ausrichtung des Körpers bei D = 10 im Mittel 3.3°. Die ersten etwa 2.5 s liegen bei allen D 10 bis 20 cm
+  daneben (Einlaufzeit).
+- Rechenzeit so wie im Repo: ViTPose 40 ms und HMR2-Merkmale 52 ms pro Bild, GVHMR mit Nachbearbeitung
+  355 ms pro Fenster (offline 1.6 s für das ganze Video).
+- Tempo-Messung (Aufgabe `gvhmr-tempo`, RTX 4090): Die Zeit ist fast nur Overhead. Ein voller Aufruf braucht
+  460 ms CPU, aber nur 21 ms GPU. Davon IK 256 ms und Fusskontakte 45 ms (live nicht nötig), Netz 14.5 ms.
+  Mit `torch.compile` (CUDA Graphs) und fp16: Netz 1.2 ms, ViTPose 3.4 ms, HMR2 7.4 ms pro Bild;
+  für zwei Personen (Batch 2) 1.3, 5.4 und 9.6 ms. Zusammen mit Dekodieren (5 ms, noch nicht kompiliert)
+  etwa 17 ms für eine und 21 ms für zwei Personen, also 30 fps in Reichweite. Noch nicht geprüft: ob
+  die kompilierten fp16-Ergebnisse gleich genau sind wie fp32.
+- OnlineHMR (CVPR 2026) als Alternative angesehen: nur SMPL, keine Lizenzdatei, laut Paper etwa 3 fps und
+  ungenauer als GVHMR. Nicht weiter verfolgt.
+
 ## 03.12.2026: Aufgeräumt, ein Weg statt zwei
 
 - Aufnahme und Live-Tracking laufen nur noch in der Mac-App, der Browser zeigt Bühne, Regie und Viewer.

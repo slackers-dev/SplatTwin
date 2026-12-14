@@ -121,6 +121,16 @@ unmögliche Glieder zurück. Höher heisst natürlicher, aber träger bei ungew�
 den Gebrauch als Release bauen, in Debug rechnet der Prior etwa 20 ms statt 0,1 ms:
 `xcodebuild -project Splattwin.xcodeproj -scheme Splattwin -configuration Release -derivedDataPath build build`.
 
+**Körper von GVHMR (Pod)** (Einstellungen, «Körper», Entscheidung 0017): Statt MediaPipe rechnet GVHMR
+den Körper auf dem Pod, genauer und ruhiger, aber um die Verzögerung später (Standard 10 Bilder, etwa
+330 ms, dazu Netzwerk). Die App schickt pro Bild von Kamera A einen Ausschnitt der Person
+(`GvhmrClient`), hält das Bild zurück, bis der Körper dieses Bildes zurückkommt, und setzt ihn mit
+Händen, Gesicht und Position aus der eigenen Erkennung zusammen (`LiveTrackingSession.pushGvhmr`).
+Kommt 1 s nichts vom Pod (Einlauf, Verbindung weg), nimmt sie wieder MediaPipe ohne Verzögerung. Unter
+«Status» steht, woher der Körper gerade kommt. Vorher Server und Tunnel starten
+(`scripts/pod-do/README.md`, Abschnitt «GVHMR live»); leeres Feld «Server» heisst `ws://127.0.0.1:8765`.
+Test ohne Kamera: `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `Kit`.
+
 **Kameras beim Start des Trackings:** iPhones gehen auf Ultraweitwinkel 0,5×, die Mac-Kamera auf 4:3
 (1760 × 1328, mehr Bildhöhe als 16:9), das Livebild auf 960 Pixel. So passt der ganze Körper ins Bild.
 
@@ -223,3 +233,11 @@ Schalter: `--video <Datei>` (Video als Kamera), `--testbild`, `--mac-kamera` (Ka
 hinzufügen, wie der Knopf unter «Kameras»), `--auto` (Aufnahme von selbst starten und
 danach beenden), `--stumm` (keine Ansagen), `--name <Name>`, `--ohne-bewegung` (ohne den freien Teil),
 `--nur-gesicht`, `--pose-log <Datei>` (jede Beobachtung von Kamera A in eine Datei).
+
+## Avatar als Modell (z. B. Avaturn)
+
+Ein Modell mit Mixamo-Skelett (Knochen `Hips`, `Spine`, `LeftArm`, … wie bei Avaturn oder Mixamo) als
+`data/runs/<name>/avatar.glb` ablegen. Der Ordner erscheint in der App unter Tracking, «Lauf». Wählt man
+ihn, steht auf der Bühne dieses Modell statt Roboter oder Splat und bewegt sich mit demselben Retargeting
+(`web/src/avatar/presenter.ts`). Exporte von Avaturn ohne Outfit haben nur Kopf, Arme und Füsse: Der
+Körper ist dort ausgeschnitten, wo sonst Kleider sitzen.

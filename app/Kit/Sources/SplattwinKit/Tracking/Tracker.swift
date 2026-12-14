@@ -23,7 +23,7 @@ public struct TrackSettings: Equatable, Sendable, Codable {
     public var smoothing: Double
 
     /** Standardwerte, uebernommen vom Browser-Prototyp */
-    public init(sigmaA: Double = 8, sigmaZ: Double = 0.02, fingers: Bool = true, face: Bool = true, smoothing: Double = 0.5) {
+    public init(sigmaA: Double = 8, sigmaZ: Double = 0.02, fingers: Bool = false, face: Bool = true, smoothing: Double = 0.5) {
         self.sigmaA = sigmaA
         self.sigmaZ = sigmaZ
         self.fingers = fingers
@@ -158,6 +158,7 @@ public final class LiveTracker {
     private let smoothRoot = OneEuroPoint()
     /** Verlorene Gelenke einfrieren statt in die Ruhehaltung springen lassen. */
     private let hold = PoseHold()
+    private let handRules = HandRules()
     /** Sprungsperre und vertauschte Glieder auf der Messung (eine Kamera) */
     private let gate = MeasurementGate()
     /** Knochenlaengen: aus dem Avatar (setBodyModel) oder aus der Person gelernt */
@@ -227,6 +228,7 @@ public final class LiveTracker {
         for side in HandSide.allCases { smoothHands[side]!.reset() }
         smoothRoot.reset()
         hold.reset()
+        handRules.reset()
         gate.reset()
         proportions.reset()
         standing.reset()
@@ -490,12 +492,14 @@ public final class LiveTracker {
             }
             constrained = constrainBody(constrained, proportions: proportions, report: &limits)
         }
-        let physical = limitBody(constrained, report: &limits)
+        var physical = limitBody(constrained, report: &limits)
         for side in HandSide.allCases {
             let wi = side == .left ? LM.lWr : LM.rWr
             let wrist = physical.flatMap { wi < $0.count ? $0[wi] : nil }
             smoothedHands[side] = hold.stepHand(side, hand: smoothedHands[side], wrist: wrist, dt: dt)
         }
+        // Haende: Tiefe der Finger, Gelenkgrenzen, ganze Hand nicht in Rumpf, Kopf und der anderen Hand (HandRules)
+        if bodyRules { handRules.apply(body: &physical, hands: &smoothedHands, report: &limits) }
         let smoothedFace = smoothFace(d.face, dt: dt, smoothing: settings.smoothing)
         let face = bodyRules ? limitFace(smoothedFace, report: &limits) : smoothedFace
         var smoothedRoot: Vec3?

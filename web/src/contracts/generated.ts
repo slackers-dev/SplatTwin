@@ -58,6 +58,561 @@ export interface SavedVideo {
 }
 
 /**
+ * Nachrichten zwischen Tracking (Mac-App, Test-Client scripts/gvhmr-stream/) und dem GVHMR-Server auf dem Pod (scripts/pod-do/gvhmr_server.py, Entscheidung 0017), WebSocket ws://<host>:8765/?delay=<bilder>. Anfrage: binär, u32 Länge des Kopfs (Little Endian), Kopf als JSON (request), danach der Ausschnitt als JPEG (256 x 256, RGB), dahinter die Hand-Ausschnitte aus hands (je bytes lang, in dieser Reihenfolge). Antwort: Text, JSON (pose oder status). Koordinaten der Punkte wie die Weltpunkte von MediaPipe: Meter, Ursprung Mitte der Hüfte, x nach rechts im Bild, y nach unten, z von der Kamera weg.
+ */
+export type GvhmrStream = Request | Pose | Status;
+/**
+ * @minItems 3
+ * @maxItems 3
+ */
+export type Xyz = [number, number, number];
+
+/**
+ * Kopf eines Bildes vom Tracking an den Server.
+ */
+export interface Request {
+  /**
+   * Aufnahmezeit beim Sender in ms (fortlaufende Uhr, nur Abstände zählen). Die Antwort trägt dieselbe Zahl.
+   */
+  t: number;
+  /**
+   * Quadrat des Ausschnitts im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln, wie bbx_xys von GVHMR.
+   *
+   * @minItems 3
+   * @maxItems 3
+   */
+  box: [number, number, number];
+  /**
+   * Brennweite in Pixeln des ganzen Bildes, null = aus der Diagonale schätzen wie GVHMR.
+   */
+  f: number | null;
+  /**
+   * Breite und Höhe des ganzen Bildes in Pixeln.
+   *
+   * @minItems 2
+   * @maxItems 2
+   */
+  size: [number, number];
+  /**
+   * Hand-Ausschnitte für die Finger (Entscheidung 0021), optional. Je Hand ein Quadrat doppelt so gross wie die Hand, 256 x 256 als JPEG, hinter dem Ausschnitt der Person.
+   *
+   * @maxItems 2
+   */
+  hands?:
+    | []
+    | [
+        {
+          /**
+           * Hand der Person (nicht Bildseite).
+           */
+          side: "left" | "right";
+          /**
+           * Hand im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln; der Ausschnitt ist doppelt so gross.
+           *
+           * @minItems 3
+           * @maxItems 3
+           */
+          box: [number, number, number];
+          /**
+           * Länge des JPEG in Bytes.
+           */
+          bytes: number;
+        }
+      ]
+    | [
+        {
+          /**
+           * Hand der Person (nicht Bildseite).
+           */
+          side: "left" | "right";
+          /**
+           * Hand im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln; der Ausschnitt ist doppelt so gross.
+           *
+           * @minItems 3
+           * @maxItems 3
+           */
+          box: [number, number, number];
+          /**
+           * Länge des JPEG in Bytes.
+           */
+          bytes: number;
+        },
+        {
+          /**
+           * Hand der Person (nicht Bildseite).
+           */
+          side: "left" | "right";
+          /**
+           * Hand im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln; der Ausschnitt ist doppelt so gross.
+           *
+           * @minItems 3
+           * @maxItems 3
+           */
+          box: [number, number, number];
+          /**
+           * Länge des JPEG in Bytes.
+           */
+          bytes: number;
+        }
+      ];
+}
+/**
+ * Körper eines Bildes vom Server an das Tracking, delay Bilder nach dessen Anfrage.
+ */
+export interface Pose {
+  type: "pose";
+  /**
+   * t der Anfrage dieses Bildes.
+   */
+  t: number;
+  /**
+   * 17 Punkte in der Reihenfolge von BODY (web/src/live/protocol.ts): MediaPipe 0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32.
+   *
+   * @minItems 17
+   * @maxItems 17
+   */
+  pts: [Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz, Xyz];
+  /**
+   * Dieselben 17 Punkte ins ganze Bild projiziert, x und y 0..1 von oben links wie die Bildpunkte von MediaPipe (für die Vorschau der App).
+   *
+   * @minItems 17
+   * @maxItems 17
+   */
+  img?: [
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number],
+    [number, number]
+  ];
+  /**
+   * SMPL-X im Kamerasystem (Achse-Winkel), für später (Drehungen direkt an die Bühne).
+   */
+  smplx: {
+    /**
+     * @minItems 3
+     * @maxItems 3
+     */
+    global_orient: [number, number, number];
+    /**
+     * @minItems 63
+     * @maxItems 63
+     */
+    body_pose: [
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number,
+      number
+    ];
+    /**
+     * @minItems 10
+     * @maxItems 10
+     */
+    betas: [number, number, number, number, number, number, number, number, number, number];
+    transl: Xyz;
+  };
+  /**
+   * Finger desselben Bildes aus WiLoR (MANO, linke Hand zurückgespiegelt), nur wenn die Anfrage Hand-Ausschnitte hatte und der Server sie rechnen konnte.
+   */
+  mano?: {
+    left?: {
+      /**
+       * Drehmatrix des Handgelenks im Kamerasystem (OpenCV), 9 Werte zeilenweise.
+       *
+       * @minItems 9
+       * @maxItems 9
+       */
+      global_orient: [number, number, number, number, number, number, number, number, number];
+      /**
+       * 15 Fingergelenke lokal als Drehmatrizen, je 9 Werte zeilenweise, Reihenfolge von MANO.
+       *
+       * @minItems 135
+       * @maxItems 135
+       */
+      hand_pose: [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number
+      ];
+    } | null;
+    right?: {
+      /**
+       * Drehmatrix des Handgelenks im Kamerasystem (OpenCV), 9 Werte zeilenweise.
+       *
+       * @minItems 9
+       * @maxItems 9
+       */
+      global_orient: [number, number, number, number, number, number, number, number, number];
+      /**
+       * 15 Fingergelenke lokal als Drehmatrizen, je 9 Werte zeilenweise, Reihenfolge von MANO.
+       *
+       * @minItems 135
+       * @maxItems 135
+       */
+      hand_pose: [
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number,
+        number
+      ];
+    } | null;
+  };
+  /**
+   * Rechenzeit des Servers für das letzte Bild in ms.
+   */
+  ms: number;
+  /**
+   * Aufteilung von ms nach Schritten (jpeg, vitpose, hmr2, punkte, netz, dekodieren, smplx, wilor), zur Diagnose.
+   */
+  parts?: {
+    [k: string]: number;
+  };
+}
+/**
+ * Meldung des Servers: bereit (nach dem Verbinden), Einlaufen (Puffer noch kürzer als delay) oder Fehler.
+ */
+export interface Status {
+  type: "status";
+  state: "ready" | "warmup" | "error";
+  delay?: number;
+  message?: string;
+}
+
+/**
  * Kameradaten unabhängig von der Auflösung: fx und cx bezogen auf die Bildbreite, fy und cy auf die Bildhöhe. Schreiben: Schachbrett-Kalibrierung (Server) und App-Kameras (app-bridge). Lesen: Tracking.
  */
 export interface Intrinsics {
@@ -150,6 +705,20 @@ export interface LiveFrame {
      */
     q: [number, number, number, number];
     jaw: number;
+  };
+  /**
+   * Gelenkwinkel des Körpers aus SMPL-X (nur mit GVHMR, Entscheidung 0020): Drehung der 22 Gelenke Becken bis Handgelenke in der Reihenfolge von SMPL-X, je als Quaternion [x, y, z, w] in den Achsen des Avatars gegenüber der Ruhehaltung von SMPL-X (Blick +z). Die Bühne dreht damit die Knochen direkt, auch um ihre Längsachse. Fehlt ohne GVHMR.
+   *
+   * @minItems 22
+   * @maxItems 22
+   */
+  rot?: [number, number, number, number][];
+  /**
+   * Fingerwinkel aus MANO (WiLoR, Entscheidung 0021): je Hand 16 Drehungen, Handgelenk und 15 Fingerglieder in der Reihenfolge von SMPL-X (Zeige-, Mittel-, Klein-, Ringfinger, Daumen, je 3 Glieder), als Quaternion [x, y, z, w] in den Achsen des Avatars gegenüber der Ruhehaltung von SMPL-X (flache Hand). Hat Vorrang vor den Handpunkten. null = für diese Hand keine Winkel.
+   */
+  handRot?: {
+    Left: null | [number, number, number, number][];
+    Right: null | [number, number, number, number][];
   };
 }
 

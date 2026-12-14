@@ -176,3 +176,103 @@ pod-do gpus --min-vram 8
 
 LHM++ steht unter Apache-2.0. Die mitgeladenen SMPL-X-Modelldateien sind nur für Forschung und Studium
 freigegeben, dafür braucht es ein eigenes Konto auf https://smpl-x.is.tue.mpg.de.
+
+## GVHMR live simulieren
+
+[GVHMR](https://github.com/zju3dv/GVHMR) schätzt aus einem Video mit einer Kamera SMPL-X-Posen (nur
+Körper, 21 Gelenke, ohne Hände und Gesicht). Es rechnet offline über das ganze Video. Die Aufgabe prüft,
+wie gut es **live mit kurzer Verzögerung** wäre: Jedes Bild t sieht nur die letzten Bilder bis t+D
+(höchstens 120), verglichen wird mit dem vollen Offline-Ergebnis.
+
+```sh
+poddo run --down gvhmr data/exavatar/beni/video.mp4 beni   # Ergebnis in data/gvhmr/beni/
+```
+
+Das Video als SDR-MP4 mit 30 fps, Kamera fest (wie bei ExAvatar vorbereitet). Mit gehen nur
+`models_smplx_v1_1.zip` und `SMPL_python_v.1.1.0.zip` aus `data/models/mpi/`.
+
+Ergebnis:
+- `bericht.md`, `bericht.json`: Abweichung von offline pro Verzögerung (0, 5, 10, 15, 30 Bilder), Jitter,
+  Rechenzeit des Netzes pro Bild und der Vorverarbeitung (ViTPose, HMR2-Merkmale) mit Batch 1
+- `fehler.png`: Abweichung über die Zeit
+- `posen_offline.npz`, `posen_d<D>.npz`: SMPL-X-Parameter pro Bild, im Kamerasystem (`incam_*`) und in
+  Weltkoordinaten (`global_*`)
+- Kontrollvideos von GVHMR (`1_incam.mp4`, `2_global.mp4`) und `hmr4d_results.pt`
+
+Die Lizenz von GVHMR erlaubt nur Forschung und Lehre. Das Einrichten (`setup-gvhmr.sh`) lädt die
+Checkpoints aus dem Google-Drive-Ordner von GVHMR, bei Problemen von einer Kopie auf Hugging Face.
+
+Wo die Zeit hingeht, ohne Video:
+
+```sh
+poddo run --down gvhmr-tempo     # Ergebnis in data/gvhmr/tempo/ (tempo.md, profil.txt)
+```
+
+Misst GVHMR auf einem Fenster (mit und ohne Nachbearbeitung, nur Netz, mit `torch.compile`), ViTPose und
+HMR2 (fp32, fp16, `torch.compile`) mit 1, 2 und 4 Bildern pro Aufruf, dazu ein Profil der teuersten
+Operationen. Die Nachbearbeitung von GVHMR (Fusskontakte, IK) geht nur mit einer Person pro Aufruf.
+
+Nur das kleine GVHMR-Netz, mit den Punkten von MediaPipe statt der grossen Bildmodelle (6 Varianten,
+dazu die Weltpunkte von MediaPipe selbst):
+
+```sh
+uv run python scripts/gvhmr-stream/mediapipe_punkte.py data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz
+poddo run --down gvhmr-lift data/exavatar/beni/video.mp4 data/gvhmr/beni/mediapipe.npz beni
+# Ergebnis in data/gvhmr/beni-lift/ (bericht_lift.md)
+```
+
+## GVHMR live (Streaming-Server)
+
+Der Körper kommt live von GVHMR auf dem Pod, mit kurzer Verzögerung
+([Entscheidung 0017](../../project-documentation/entscheidungen/0017-gvhmr-live-ueber-den-pod.md),
+Vertrag `contracts/gvhmr-stream`). Der Server hört nur auf dem Pod selbst (127.0.0.1:8765), der Zugang
+geht über einen SSH-Tunnel mit dem Schlüssel von poddo.
+
+```sh
+poddo run --detach gvhmr-server                                        # Server starten, läuft weiter
+poddo logs -f                                                          # warten auf «bereit nach … s»
+~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py   # Tunnel, offen lassen
+```
+
+**Finger** ([Entscheidung 0021](../../project-documentation/entscheidungen/0021-finger-mit-wilor.md)): Die
+App schickt mit jedem Bild auch beide Hände als Ausschnitt mit. Der Server gibt sie an WiLoR weiter
+(`wilor_worker.py`, eigener Prozess in der Umgebung von WiLoR) und schickt die Fingerwinkel mit dem Körper
+desselben Bildes zurück. Die Umgebung von WiLoR holt der Server aus ihrem Archiv auf dem Volume. Fehlt es,
+einmal `poddo up wilor` und `poddo down wilor`, sonst läuft der Server ohne Finger. MANO
+(`data/models/mpi/mano_v1_2.zip`) geht beim Start mit hoch.
+
+Test ohne App: ein Video wie eine Kamera abspielen, mit MediaPipe ausschneiden und mit der Simulation
+vergleichen.
+
+```sh
+uv run python scripts/gvhmr-stream/client.py data/exavatar/beni/video.mp4 \
+    --ref data/gvhmr/beni/posen_d10.npz --out data/gvhmr/stream-beni
+```
+
+In der Mac-App: unter Tracking, Einstellungen, «Körper: GVHMR (Pod)» wählen. Den Swift-Weg ohne Kamera
+testet `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `app/Kit`, mit
+`SPLATTWIN_GVHMR_HANDS=1` müssen auch Finger zurückkommen.
+
+Danach `poddo down gvhmr`, sonst läuft der Pod weiter und kostet (RTX 4090 etwa 0.89 $/h). Der erste
+Start kompiliert die Modelle (`torch.compile`), das dauert einige Minuten.
+
+### Vergleichsvideo mit Robotern
+
+Links ein Roboter mit dem Körper von MediaPipe, in der Mitte das Kamerabild, rechts ein Roboter mit dem
+von GVHMR. Hände, Gesicht und Position kommen bei beiden aus derselben Erkennung. GVHMR ist synchron zum
+Kamerabild, die Verzögerung herausgerechnet (mit `--live` so, wie es live ankam). Server und Tunnel wie oben
+starten, dann:
+
+```sh
+cd app/Kit && SPLATTWIN_GVHMR_AUFNAHME=1 SPLATTWIN_GVHMR_SEKUNDEN=45 swift test --filter GvhmrVergleichAufnahme
+poddo down gvhmr                                   # der Pod wird danach nicht mehr gebraucht
+cd web && npx vite --port 5199 &                   # zeigt die Roboter (web/vergleich.html)
+cd scripts/gvhmr-stream && uv run --with playwright python roboter_video.py \
+    ../../data/exavatar/beni/video.mp4 ../../data/gvhmr/vergleich/aufnahme.json ../../data/gvhmr/vergleich/roboter.mp4
+```
+
+Braucht Google Chrome. Ergebnis in `data/gvhmr/vergleich/roboter.mp4`.
+
+Für die Hände (Entscheidung 0018): `swift test --filter HandRulesPruefstand` in `app/Kit` schreibt
+`data/gvhmr/vergleich/haende.json`, dann `roboter_video.py ... haende.json haende.mp4 --nah --labels
+"ohne Handregeln" "mit Handregeln"`.

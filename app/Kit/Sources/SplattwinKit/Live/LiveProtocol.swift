@@ -6,7 +6,7 @@ import Foundation
 //
 //   u8  Version (2)
 //   u8  Flags: 1 = nur Oberkoerper, 2 = gespiegelt, 4 = linke Hand dabei, 8 = rechte Hand dabei,
-//       16 = Gesicht dabei
+//       16 = Gesicht dabei, 32 = Gelenkwinkel dabei, 64 / 128 = Fingerwinkel links / rechts dabei
 //   u32 Zeit beim Sender in ms (fuer die Interpolation)
 //   i16 x, i16 z  Position am Boden in mm
 //   i16 Hoehe der Huefte relativ zum Stehen in mm (-32768 = unbekannt)
@@ -14,6 +14,8 @@ import Foundation
 //   je vorhandenes Gelenk 3 x i16 in 0,1 mm (reicht fuer +-3,2 m um die Huefte)
 //   je vorhandene Hand 21 x 3 x i16 in 0,1 mm
 //   Gesicht (falls dabei): Kopfdrehung 4 x i16 (Quaternion x 32767), u8 Mund offen (x 255)
+//   Gelenkwinkel (falls dabei, nur mit GVHMR): 22 x 4 x i16, Quaternion x 32767 je Gelenk von SMPL-X
+//   Fingerwinkel je Hand (falls dabei, nur mit WiLoR): 16 x 4 x i16, Handgelenk und 15 Fingerglieder
 // Little Endian. Der Server prueft nur die Laenge (server/stage.py: frame_ok).
 
 /** Platz auf der Buehne. */
@@ -53,10 +55,14 @@ public struct LiveFrameInput: Equatable, Sendable {
     public var hands: LiveHands
     /** Kopf und Mund, nil ohne Gesicht */
     public var face: FacePose?
+    /** Gelenkwinkel von SMPL-X (22 Quaternionen x, y, z, w in Avatar-Achsen), nur mit GVHMR */
+    public var rot: [SIMD4<Double>]?
+    /** Fingerwinkel aus MANO je Hand (16 Quaternionen: Handgelenk, 15 Fingerglieder), nur mit WiLoR */
+    public var handRot: LiveHandRot?
 
     public init(t: Double, upper: Bool = false, mirror: Bool = false, pos: SIMD2<Double> = .zero,
                 height: Double? = nil, pts: [SIMD3<Double>?] = [], hands: LiveHands = LiveHands(),
-                face: FacePose? = nil) {
+                face: FacePose? = nil, rot: [SIMD4<Double>]? = nil, handRot: LiveHandRot? = nil) {
         self.t = t
         self.upper = upper
         self.mirror = mirror
@@ -65,6 +71,19 @@ public struct LiveFrameInput: Equatable, Sendable {
         self.pts = pts
         self.hands = hands
         self.face = face
+        self.rot = rot
+        self.handRot = handRot
+    }
+}
+
+/** Fingerwinkel je Hand (contracts/live-frame handRot), Left/Right aus Sicht der Person. */
+public struct LiveHandRot: Equatable, Sendable {
+    public var left: [SIMD4<Double>]?
+    public var right: [SIMD4<Double>]?
+
+    public init(left: [SIMD4<Double>]? = nil, right: [SIMD4<Double>]? = nil) {
+        self.left = left
+        self.right = right
     }
 }
 
@@ -127,6 +146,15 @@ public enum LiveProtocol {
     static let scale = 10000.0  // 0,1 mm
     static let handPoints = 21
     static let faceBytes = 9
+    /** Gelenke von SMPL-X mit Winkel (Becken bis Handgelenke) */
+    public static let rotJoints = 22
+    static let rotBytes = rotJoints * 8
+    /** Fingerwinkel je Hand: Handgelenk und 15 Fingerglieder */
+    public static let handRotJoints = 16
+
+    static func quats(_ q: [SIMD4<Double>]?, _ n: Int) -> [SIMD4<Double>]? {
+        q.flatMap { r in r.count == n && r.allSatisfy { q in (0..<4).allSatisfy { q[$0].isFinite } } ? r : nil }
+    }
 
     /** Math.round aus JavaScript: bei Gleichstand nach oben (-2,5 -> -2), anders als rounded(). */
     static func jsRound(_ v: Double) -> Double {
@@ -163,7 +191,10 @@ public enum LiveProtocol {
         let count = points.filter { $0 != nil }.count
         let face = f.face.flatMap { $0.q.count == 4 && $0.q.allSatisfy(\.isFinite) ? $0 : nil }
         let hands = (left == nil ? 0 : 1) + (right == nil ? 0 : 1)
-        var out = Data(capacity: header + count * 6 + hands * handPoints * 6 + (face == nil ? 0 : faceBytes))
+        let rot = quats(f.rot, rotJoints)
+        let hrL = quats(f.handRot?.left, handRotJoints), hrR = quats(f.handRot?.right, handRotJoints)
+        var out = Data(capacity: header + count * 6 + hands * handPoints * 6 + (face == nil ? 0 : faceBytes)
+            + (rot == nil ? 0 : rotBytes) + ((hrL == nil ? 0 : 1) + (hrR == nil ? 0 : 1)) * handRotJoints * 8)
 
         func u8(_ v: UInt8) { out.append(v) }
         func i16(_ v: Int16) { withUnsafeBytes(of: v.littleEndian) { out.append(contentsOf: $0) } }
@@ -176,6 +207,9 @@ public enum LiveProtocol {
         if left != nil { flags |= 4 }
         if right != nil { flags |= 8 }
         if face != nil { flags |= 16 }
+        if rot != nil { flags |= 32 }
+        if hrL != nil { flags |= 64 }
+        if hrR != nil { flags |= 128 }
         var mask: UInt32 = 0
         for (k, p) in points.enumerated() where p != nil { mask |= 1 << UInt32(k) }
 
@@ -194,6 +228,7 @@ public enum LiveProtocol {
             let jaw = face.jaw.isNaN ? 0 : jsRound(max(0, min(1, face.jaw)) * 255)
             u8(UInt8(jaw))
         }
+        for q in (rot ?? []) + (hrL ?? []) + (hrR ?? []) { for k in 0..<4 { i16(int16(q[k] * 32767)) } }
         return out
     }
 
@@ -211,6 +246,8 @@ public enum LiveProtocol {
         let joints = body.indices.filter { mask & (1 << UInt32($0)) != 0 }.count
         let hands = (flags & 4 != 0 ? 1 : 0) + (flags & 8 != 0 ? 1 : 0)
         let need = header + joints * 6 + hands * handPoints * 6 + (flags & 16 != 0 ? faceBytes : 0)
+            + (flags & 32 != 0 ? rotBytes : 0)
+            + ((flags & 64 != 0 ? 1 : 0) + (flags & 128 != 0 ? 1 : 0)) * handRotJoints * 8
         guard bytes.count >= need else { throw LiveProtocolError.tooShort }
 
         var o = header
@@ -226,11 +263,21 @@ public enum LiveProtocol {
         let face: FacePose? = flags & 16 != 0
             ? FacePose(q: (0..<4).map { Double(i16(o + 2 * $0)) / 32767 }, jaw: Double(bytes[o + 8]) / 255)
             : nil
+        if face != nil { o += faceBytes }
+        func read(_ on: Bool, _ n: Int) -> [SIMD4<Double>]? {
+            guard on else { return nil }
+            let qs = (0..<n).map { j in SIMD4((0..<4).map { Double(i16(o + 8 * j + 2 * $0)) / 32767 }) }
+            o += n * 8
+            return qs
+        }
+        let rot = read(flags & 32 != 0, rotJoints)
+        let hrL = read(flags & 64 != 0, handRotJoints), hrR = read(flags & 128 != 0, handRotJoints)
         let height = i16(10)
         return LiveFrameInput(
             t: Double(u32(2)), upper: flags & 1 != 0, mirror: flags & 2 != 0,
             pos: SIMD2(Double(i16(6)) / 1000, Double(i16(8)) / 1000),
             height: height == noHeight ? nil : Double(height) / 1000,
-            pts: pts, hands: LiveHands(left: left, right: right), face: face)
+            pts: pts, hands: LiveHands(left: left, right: right), face: face, rot: rot,
+            handRot: hrL == nil && hrR == nil ? nil : LiveHandRot(left: hrL, right: hrR))
     }
 }
