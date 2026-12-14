@@ -180,3 +180,32 @@ echo "==> Nur das Netz, verschiedene Eingaben"
 python "$JOB/gvhmr_lift_sim.py" --gvhmr "$G" --video "$JOB/video.mp4" --output-root "$JOB/work" --mediapipe "$JOB/mediapipe.npz" --out "$JOB/out"
 '''
 download = { "out" = "data/gvhmr/{name}-lift" }
+
+# WiLoR: Haende als MANO-Winkel (Entscheidung 0021). Torch 2.3: kein Blackwell.
+[env.wilor]
+image = "runpod/pytorch:2.2.0-py3.10-cuda12.1.1-devel-ubuntu22.04"
+min_vram = 12
+gpus = ["NVIDIA GeForce RTX 4090", "NVIDIA RTX A5000", "NVIDIA L4", "NVIDIA L40S", "NVIDIA RTX A6000", "NVIDIA A40",
+        "NVIDIA GeForce RTX 3090", "NVIDIA RTX 4000 Ada Generation", "NVIDIA RTX A4500"]
+cuda = "12.1"
+disk = 40
+# EGL: WiLoR laedt beim Import einen Renderer (pyrender)
+boot = "apt-get update -qq && DEBIAN_FRONTEND=noninteractive apt-get install -y -qq git unzip libgl1 libglu1-mesa libegl1 libgles2 libglib2.0-0 ffmpeg >/dev/null"
+setup_file = "scripts/pod-do/setup-wilor.sh"
+vars = { PYTHONUNBUFFERED = "1", PYOPENGL_PLATFORM = "egl" }
+
+# Haende eines Videos (scripts/pod-do/wilor_video.py). MANO aus data/models/mpi/mano_v1_2.zip.
+# poddo run --down wilor data/exavatar/beni/video.mp4 beni 900   ->  data/wilor/beni/
+[task.wilor]
+env = "wilor"
+args = ["video", "name?", "frames?"]
+defaults = { name = "{video.stem}", frames = "0" }
+upload = { "video.mp4" = "{video}", "mpi/mano_v1_2.zip" = "data/models/mpi/mano_v1_2.zip", "wilor_video.py" = "scripts/pod-do/wilor_video.py" }
+run = '''
+W="$POD_DO_ENV/WiLoR"
+source "$W/.venv/bin/activate"
+mkdir -p "$W/mano_data" "$JOB/out" && T=$(mktemp -d) && unzip -q -o "$JOB/mpi/mano_v1_2.zip" -d "$T"
+cp "$(find "$T" -name MANO_RIGHT.pkl | head -n 1)" "$W/mano_data/MANO_RIGHT.pkl"
+python "$JOB/wilor_video.py" --wilor "$W" --video "$JOB/video.mp4" --out "$JOB/out" --frames "$FRAMES"
+'''
+download = { "out" = "data/wilor/{name}" }

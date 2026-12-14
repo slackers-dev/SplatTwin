@@ -165,4 +165,32 @@ describe("Gelenkwinkel von SMPL-X", () => {
     expect(finger().angleTo(neutral)).toBeGreaterThan(0.5);
     expect(finger().y).toBeLessThan(-0.7); // zeigt nach unten wie gemessen
   });
+
+  it("dreht die Finger aus den Fingerwinkeln von MANO, vor den Handpunkten", () => {
+    const { root, bones, r } = avatar();
+    const flat = Array.from({ length: 16 }, () => [0, 0, 0, 1]);
+    r.apply([], {}, { rot: identity(), handRot: { Left: flat, Right: null } });
+    root.updateMatrixWorld(true);
+    // Flache Hand: Zeigefinger (25 -> 26) wie in SMPL-X
+    const smplxIndex = new THREE.Vector3(
+      0.1339 - 0.1019,
+      -0.0065 + 0.0087,
+      0.0224 - 0.0194,
+    ).normalize();
+    expect(dir(bones, 25, 26).angleTo(smplxIndex)).toBeLessThan(0.01);
+    // Zeigefinger im Grundgelenk 90 Grad zur Handflaeche (um z): Glieder dahinter drehen mit
+    const curl = new THREE.Quaternion().setFromAxisAngle(
+      new THREE.Vector3(0, 0, 1),
+      -Math.PI / 2,
+    );
+    const bent = flat.map((q, i) =>
+      i >= 1 && i <= 3 ? [curl.x, curl.y, curl.z, curl.w] : q,
+    );
+    r.apply([], {}, { rot: identity(), handRot: { Left: bent, Right: null } });
+    root.updateMatrixWorld(true);
+    expect(
+      dir(bones, 25, 26).angleTo(smplxIndex.clone().applyQuaternion(curl)),
+    ).toBeLessThan(0.01);
+    expect(dir(bones, 25, 26).y).toBeLessThan(-0.9);
+  });
 });

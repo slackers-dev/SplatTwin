@@ -113,6 +113,59 @@
       },
       "minItems": 22,
       "maxItems": 22
+    },
+    "handRot": {
+      "description": "Fingerwinkel aus MANO (WiLoR, Entscheidung 0021): je Hand 16 Drehungen, Handgelenk und 15 Fingerglieder in der Reihenfolge von SMPL-X (Zeige-, Mittel-, Klein-, Ringfinger, Daumen, je 3 Glieder), als Quaternion [x, y, z, w] in den Achsen des Avatars gegenüber der Ruhehaltung von SMPL-X (flache Hand). Hat Vorrang vor den Handpunkten. null = für diese Hand keine Winkel.",
+      "type": "object",
+      "required": [
+        "Left",
+        "Right"
+      ],
+      "properties": {
+        "Left": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "minItems": 16,
+              "maxItems": 16,
+              "tsType": "[number, number, number, number][]"
+            }
+          ]
+        },
+        "Right": {
+          "oneOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 4,
+                "maxItems": 4
+              },
+              "minItems": 16,
+              "maxItems": 16,
+              "tsType": "[number, number, number, number][]"
+            }
+          ]
+        }
+      },
+      "additionalProperties": false
     }
   },
   "$defs": {

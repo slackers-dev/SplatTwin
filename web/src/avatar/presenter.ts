@@ -197,7 +197,7 @@ export class Presenter {
     if (f && online) {
       const r = this.retargeter;
       r.upperBodyOnly = f.upper;
-      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, dt });
+      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, handRot: ROT_ON ? f.handRot : null, dt });
       const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
       r.model.position.x = clamp(f.pos[0]!);
       r.model.position.z = clamp(f.pos[1]!);

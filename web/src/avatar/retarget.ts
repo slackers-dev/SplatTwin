@@ -3,14 +3,20 @@
 // Erwartet Punkte im three.js-Koordinatensystem: x = links der Person,
 // y = oben, z = Richtung Betrachter. Fehlende Punkte duerfen null sein,
 // der betroffene Koerperteil bleibt dann in der Ruhepose.
-import * as THREE from 'three';
-import { LM } from '../core/landmarks';
-import type { HandPoints, Points } from './points';
+import * as THREE from "three";
+import { LM } from "../core/landmarks";
+import type { HandPoints, Points } from "./points";
 
 // MediaPipe Hands: 0 = Handgelenk, danach je 4 Punkte pro Finger.
-const FINGERS: [string, number][] = [['Thumb', 1], ['Index', 5], ['Middle', 9], ['Ring', 13], ['Pinky', 17]];
+const FINGERS: [string, number][] = [
+  ["Thumb", 1],
+  ["Index", 5],
+  ["Middle", 9],
+  ["Ring", 13],
+  ["Pinky", 17],
+];
 const HAND = { wrist: 0, index: 5, pinky: 17 };
-const SIDES = ['Left', 'Right'] as const;
+const SIDES = ["Left", "Right"] as const;
 
 // Neutrale Hand (ohne Fingermessung): Hand folgt dem Unterarm, Finger locker gekruemmt, wie eine entspannte
 // Hand. Beugung je Gelenk (rad) zur Handflaeche hin: Grund-, Mittel-, Endgelenk; Daumen schwaecher.
@@ -30,9 +36,35 @@ const ARM_BLEND_TIME = 0.25;
 const MAX_WRIST_TURN = (50 * Math.PI) / 180;
 
 // Knochen, die im Modus "nur Oberkoerper" in einer festen Haltung bleiben.
-const LOWER_BODY = ['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'LeftToeBase', 'RightUpLeg', 'RightLeg', 'RightFoot', 'RightToeBase'];
-const REQUIRED = ['Hips', 'Spine', 'Neck', 'Head', 'LeftArm', 'LeftForeArm', 'LeftHand', 'RightArm', 'RightForeArm',
-  'RightHand', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot'] as const;
+const LOWER_BODY = [
+  "Hips",
+  "LeftUpLeg",
+  "LeftLeg",
+  "LeftFoot",
+  "LeftToeBase",
+  "RightUpLeg",
+  "RightLeg",
+  "RightFoot",
+  "RightToeBase",
+];
+const REQUIRED = [
+  "Hips",
+  "Spine",
+  "Neck",
+  "Head",
+  "LeftArm",
+  "LeftForeArm",
+  "LeftHand",
+  "RightArm",
+  "RightForeArm",
+  "RightHand",
+  "LeftUpLeg",
+  "LeftLeg",
+  "LeftFoot",
+  "RightUpLeg",
+  "RightLeg",
+  "RightFoot",
+] as const;
 
 const HEAD_PITCH_OFFSET = 0.26; // Nase liegt tiefer als die Ohren (~15 Grad)
 
@@ -53,28 +85,122 @@ const SMPLX_REST: [number, number, number][] = [
  * (Gelenk von, bis) und im Avatar (Knochen von, bis). Steht der Avatar in der Ruhehaltung anders (z. B.
  * A-Pose statt fast waagrechter Arme), dreht die kleinste Drehung zwischen beiden Richtungen das aus.
  */
-const ROT_BONES: { bone: string; joint: number; align?: [number, number, string, string] }[] = [
-  { bone: 'Hips', joint: 0 },
-  { bone: 'Spine', joint: 3 },
-  { bone: 'Spine1', joint: 6 },
-  { bone: 'Spine2', joint: 9 },
-  { bone: 'Neck', joint: 12 },
-  { bone: 'Head', joint: 15 },
-  ...(['Left', 'Right'] as const).flatMap((side, k) => [
-    { bone: `${side}Shoulder`, joint: 13 + k, align: [13 + k, 16 + k, `${side}Shoulder`, `${side}Arm`] as [number, number, string, string] },
-    { bone: `${side}Arm`, joint: 16 + k, align: [16 + k, 18 + k, `${side}Arm`, `${side}ForeArm`] as [number, number, string, string] },
-    { bone: `${side}ForeArm`, joint: 18 + k, align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [number, number, string, string] },
+const ROT_BONES: {
+  bone: string;
+  joint: number;
+  align?: [number, number, string, string];
+}[] = [
+  { bone: "Hips", joint: 0 },
+  { bone: "Spine", joint: 3 },
+  { bone: "Spine1", joint: 6 },
+  { bone: "Spine2", joint: 9 },
+  { bone: "Neck", joint: 12 },
+  { bone: "Head", joint: 15 },
+  ...(["Left", "Right"] as const).flatMap((side, k) => [
+    {
+      bone: `${side}Shoulder`,
+      joint: 13 + k,
+      align: [13 + k, 16 + k, `${side}Shoulder`, `${side}Arm`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
+    {
+      bone: `${side}Arm`,
+      joint: 16 + k,
+      align: [16 + k, 18 + k, `${side}Arm`, `${side}ForeArm`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
+    {
+      bone: `${side}ForeArm`,
+      joint: 18 + k,
+      align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
     // Die Hand liegt in beiden Ruhehaltungen in Verlaengerung des Unterarms
-    { bone: `${side}Hand`, joint: 20 + k, align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [number, number, string, string] },
+    {
+      bone: `${side}Hand`,
+      joint: 20 + k,
+      align: [18 + k, 20 + k, `${side}ForeArm`, `${side}Hand`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
   ]),
-  ...(['Left', 'Right'] as const).flatMap((side, k) => [
-    { bone: `${side}UpLeg`, joint: 1 + k, align: [1 + k, 4 + k, `${side}UpLeg`, `${side}Leg`] as [number, number, string, string] },
-    { bone: `${side}Leg`, joint: 4 + k, align: [4 + k, 7 + k, `${side}Leg`, `${side}Foot`] as [number, number, string, string] },
-    { bone: `${side}Foot`, joint: 7 + k, align: [7 + k, 10 + k, `${side}Foot`, `${side}ToeBase`] as [number, number, string, string] },
+  ...(["Left", "Right"] as const).flatMap((side, k) => [
+    {
+      bone: `${side}UpLeg`,
+      joint: 1 + k,
+      align: [1 + k, 4 + k, `${side}UpLeg`, `${side}Leg`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
+    {
+      bone: `${side}Leg`,
+      joint: 4 + k,
+      align: [4 + k, 7 + k, `${side}Leg`, `${side}Foot`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
+    {
+      bone: `${side}Foot`,
+      joint: 7 + k,
+      align: [7 + k, 10 + k, `${side}Foot`, `${side}ToeBase`] as [
+        number,
+        number,
+        string,
+        string,
+      ],
+    },
   ]),
 ];
 const ROT_JOINTS = SMPLX_REST.length;
-const ROT_LOWER = new Set(['Hips', 'LeftUpLeg', 'LeftLeg', 'LeftFoot', 'RightUpLeg', 'RightLeg', 'RightFoot']);
+
+// Fingerwinkel aus MANO (WiLoR, Entscheidung 0021): Ruhehaltung der Finger von SMPL-X (flache Hand), relativ
+// zum Handgelenk. Je Hand 15 Gelenke: Zeige-, Mittel-, Klein-, Ringfinger, Daumen, je 3 Glieder.
+const SMPLX_FINGERS_LEFT: [number, number, number][] = [
+  [0.1019, -0.0087, 0.0194], [0.1339, -0.0065, 0.0224], [0.1564, -0.0088, 0.0224],
+  [0.1094, -0.0063, -0.004], [0.14, -0.0055, -0.008], [0.1635, -0.0075, -0.0121],
+  [0.084, -0.0145, -0.0437], [0.0995, -0.0157, -0.0557], [0.1151, -0.0173, -0.067],
+  [0.0974, -0.0093, -0.0273], [0.1255, -0.0078, -0.0326], [0.1483, -0.0092, -0.0397],
+  [0.0406, -0.018, 0.0256], [0.0577, -0.017, 0.0506], [0.0782, -0.0222, 0.0661],
+]; // prettier-ignore
+const SMPLX_FINGERS_RIGHT: [number, number, number][] = [
+  [-0.0999, -0.0118, 0.0196], [-0.1318, -0.0096, 0.0226], [-0.1544, -0.0119, 0.0227],
+  [-0.1074, -0.0094, -0.0037], [-0.138, -0.0086, -0.0078], [-0.1615, -0.0106, -0.0119],
+  [-0.082, -0.0176, -0.0435], [-0.0975, -0.0188, -0.0555], [-0.113, -0.0204, -0.0667],
+  [-0.0954, -0.0124, -0.0271], [-0.1235, -0.0109, -0.0324], [-0.1463, -0.0123, -0.0395],
+  [-0.0386, -0.0211, 0.0259], [-0.0556, -0.0201, 0.0508], [-0.0762, -0.0253, 0.0664],
+]; // prettier-ignore
+const FINGER_NAMES = ["Index", "Middle", "Pinky", "Ring", "Thumb"] as const;
+const HAND_ROT_JOINTS = 16;
+const ROT_LOWER = new Set([
+  "Hips",
+  "LeftUpLeg",
+  "LeftLeg",
+  "LeftFoot",
+  "RightUpLeg",
+  "RightLeg",
+  "RightFoot",
+]);
 
 const _v1 = new THREE.Vector3();
 const _v2 = new THREE.Vector3();
@@ -89,7 +215,11 @@ const DOWN = new THREE.Vector3(0, -1, 0);
 type Vec = THREE.Vector3 | null | undefined;
 
 /** Orientierung aus "links"- und "oben"-Vektor (oben wird orthogonalisiert). */
-function basisQuat(left: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+function basisQuat(
+  left: THREE.Vector3,
+  up: THREE.Vector3,
+  out: THREE.Quaternion,
+): THREE.Quaternion {
   _x.copy(left).normalize();
   _z.crossVectors(_x, up).normalize();
   _y.crossVectors(_z, _x);
@@ -97,7 +227,12 @@ function basisQuat(left: THREE.Vector3, up: THREE.Vector3, out: THREE.Quaternion
 }
 
 /** Orientierung der Handflaeche aus Handgelenk, Zeigefinger- und Kleinfinger-Knoechel. */
-function handBasis(wrist: THREE.Vector3, index: THREE.Vector3, pinky: THREE.Vector3, out: THREE.Quaternion): THREE.Quaternion {
+function handBasis(
+  wrist: THREE.Vector3,
+  index: THREE.Vector3,
+  pinky: THREE.Vector3,
+  out: THREE.Quaternion,
+): THREE.Quaternion {
   _v1.subVectors(index, wrist);
   _v2.subVectors(pinky, wrist);
   _z.crossVectors(_v1, _v2).normalize();
@@ -106,7 +241,11 @@ function handBasis(wrist: THREE.Vector3, index: THREE.Vector3, pinky: THREE.Vect
   return out.setFromRotationMatrix(_m.makeBasis(_x, _y, _z));
 }
 
-function mid(a: THREE.Vector3, b: THREE.Vector3, out: THREE.Vector3): THREE.Vector3 {
+function mid(
+  a: THREE.Vector3,
+  b: THREE.Vector3,
+  out: THREE.Vector3,
+): THREE.Vector3 {
   return out.addVectors(a, b).multiplyScalar(0.5);
 }
 
@@ -123,16 +262,24 @@ export function twoBoneKnee(
   fallback: THREE.Vector3,
 ): THREE.Vector3 {
   const axis = new THREE.Vector3().subVectors(ankle, hip);
-  const dist = THREE.MathUtils.clamp(axis.length(), Math.abs(a - b) + 1e-4, a + b - 1e-6);
+  const dist = THREE.MathUtils.clamp(
+    axis.length(),
+    Math.abs(a - b) + 1e-4,
+    a + b - 1e-6,
+  );
   if (axis.lengthSq() < 1e-10) axis.set(0, -1, 0);
   axis.normalize();
   const along = (a * a - b * b + dist * dist) / (2 * dist);
   const side = Math.sqrt(Math.max(0, a * a - along * along));
   const bend = new THREE.Vector3().subVectors(pole, hip);
   bend.addScaledVector(axis, -bend.dot(axis));
-  if (bend.lengthSq() < 1e-8) bend.copy(fallback).addScaledVector(axis, -fallback.dot(axis));
+  if (bend.lengthSq() < 1e-8)
+    bend.copy(fallback).addScaledVector(axis, -fallback.dot(axis));
   if (bend.lengthSq() < 1e-8) bend.set(0, 0, 1);
-  return hip.clone().addScaledVector(axis, along).addScaledVector(bend.normalize(), side);
+  return hip
+    .clone()
+    .addScaledVector(axis, along)
+    .addScaledVector(bend.normalize(), side);
 }
 
 interface LegRig {
@@ -174,6 +321,14 @@ export interface ApplyOptions {
    * kommen weiter aus den Handpunkten, die Hoehe aus height.
    */
   rot?: readonly (readonly number[])[] | null;
+  /**
+   * Fingerwinkel aus MANO je Hand (contracts/live-frame handRot): Handgelenk und 15 Fingerglieder, Drehung
+   * gegenueber der flachen Hand von SMPL-X in Avatar-Achsen. Hat Vorrang vor den Handpunkten.
+   */
+  handRot?: {
+    Left: readonly (readonly number[])[] | null;
+    Right: readonly (readonly number[])[] | null;
+  } | null;
 }
 
 // Kiefer: jawOpen von MediaPipe liegt beim Sprechen meist bei 0.2 bis 0.5, darum verstaerkt (JAW_GAIN).
@@ -194,7 +349,8 @@ const MAX_JUMP = 0.5; // m
 const MIN_HIP = 0.3; // tiefste Huefte als Anteil der Beinlaenge (ganz unten in der Hocke)
 const FLOOR_EPS = 0.01; // m: naeher am Boden gilt der Fuss als aufgesetzt
 
-export type Bones = Record<string, THREE.Bone | undefined> & Record<(typeof REQUIRED)[number], THREE.Bone>;
+export type Bones = Record<string, THREE.Bone | undefined> &
+  Record<(typeof REQUIRED)[number], THREE.Bone>;
 
 export class Retargeter {
   readonly model: THREE.Object3D;
@@ -207,10 +363,21 @@ export class Retargeter {
   /** Anteil der Messung (0..1) je Oberarm und Unterarm, weich zwischen entspannt und gemessen. */
   private readonly armWeight = new Map<string, number>();
   /** Letzte gezeigte Drehung und Drehschritt pro Knochen (Bewegungsbegrenzer). */
-  private readonly motion = new Map<THREE.Bone, { q: THREE.Quaternion; step: number }>();
-  private readonly rest = new Map<THREE.Bone, { local: THREE.Quaternion; world: THREE.Quaternion }>();
+  private readonly motion = new Map<
+    THREE.Bone,
+    { q: THREE.Quaternion; step: number }
+  >();
+  private readonly rest = new Map<
+    THREE.Bone,
+    { local: THREE.Quaternion; world: THREE.Quaternion }
+  >();
   private readonly restBasisInv: THREE.Quaternion;
-  private readonly hands: Partial<Record<(typeof SIDES)[number], { hand: THREE.Bone; restBasisInv: THREE.Quaternion }>> = {};
+  private readonly hands: Partial<
+    Record<
+      (typeof SIDES)[number],
+      { hand: THREE.Bone; restBasisInv: THREE.Quaternion }
+    >
+  > = {};
   /** Lokale Drehung jedes Fingerknochens in der neutralen Hand */
   private readonly neutral = new Map<THREE.Bone, THREE.Quaternion>();
   private readonly footBones: THREE.Bone[];
@@ -222,7 +389,19 @@ export class Retargeter {
   /** Hoehe der Hueftgelenke ueber dem Boden beim aufrechten Stehen (Beine gestreckt nach unten). */
   private readonly standHipY: number;
   /** Knochen mit Gelenkwinkeln von SMPL-X: Gelenk und Angleichung der Ruhehaltung (inverse Drehung) */
-  private readonly rotBones: { bone: THREE.Bone; joint: number; alignInv: THREE.Quaternion }[] = [];
+  private readonly rotBones: {
+    bone: THREE.Bone;
+    joint: number;
+    alignInv: THREE.Quaternion;
+  }[] = [];
+  /** Knochen mit Fingerwinkeln je Hand: Index in handRot (0 = Handgelenk) und Angleichung der Ruhehaltung */
+  private readonly handRotBones: Record<
+    (typeof SIDES)[number],
+    { bone: THREE.Bone; idx: number; alignInv: THREE.Quaternion }[]
+  > = {
+    Left: [],
+    Right: [],
+  };
   /** Ruhehaltung des Avatars -> Ruhehaltung von SMPL-X (Ausrichtung aus Hueften und Hals wie restBasisInv) */
   private readonly toSmplx: THREE.Quaternion;
 
@@ -230,20 +409,27 @@ export class Retargeter {
     this.model = model;
     const bones: Record<string, THREE.Bone> = {};
     model.traverse((o) => {
-      if ((o as THREE.Bone).isBone) bones[o.name.replace(/^mixamorig:?/, '')] = o as THREE.Bone;
+      if ((o as THREE.Bone).isBone)
+        bones[o.name.replace(/^mixamorig:?/, "")] = o as THREE.Bone;
     });
     const missing = REQUIRED.filter((n) => !bones[n]);
-    if (missing.length) throw new Error('Knochen fehlen im Modell: ' + missing.join(', '));
+    if (missing.length)
+      throw new Error("Knochen fehlen im Modell: " + missing.join(", "));
     this.bones = bones as Bones;
     const b = this.bones;
 
     model.updateMatrixWorld(true);
     for (const bone of Object.values(bones)) {
-      this.rest.set(bone, { local: bone.quaternion.clone(), world: bone.getWorldQuaternion(new THREE.Quaternion()) });
+      this.rest.set(bone, {
+        local: bone.quaternion.clone(),
+        world: bone.getWorldQuaternion(new THREE.Quaternion()),
+      });
     }
 
     // Ausrichtung des Modells in der Ruhepose (egal in welche Richtung es schaut).
-    const left = this.pos(b.LeftUpLeg, new THREE.Vector3()).sub(this.pos(b.RightUpLeg, _v1));
+    const left = this.pos(b.LeftUpLeg, new THREE.Vector3()).sub(
+      this.pos(b.RightUpLeg, _v1),
+    );
     const up = this.pos(b.Neck, new THREE.Vector3()).sub(this.pos(b.Hips, _v1));
     this.restBasisInv = basisQuat(left, up, new THREE.Quaternion()).invert();
 
@@ -253,13 +439,20 @@ export class Retargeter {
         index = b[`${side}HandIndex1`],
         pinky = b[`${side}HandPinky1`];
       if (!hand || !index || !pinky) continue;
-      const q = handBasis(this.pos(hand, new THREE.Vector3()), this.pos(index, new THREE.Vector3()),
-        this.pos(pinky, new THREE.Vector3()), new THREE.Quaternion());
+      const q = handBasis(
+        this.pos(hand, new THREE.Vector3()),
+        this.pos(index, new THREE.Vector3()),
+        this.pos(pinky, new THREE.Vector3()),
+        new THREE.Quaternion(),
+      );
       this.hands[side] = { hand, restBasisInv: q.invert() };
       this.buildNeutralHand(side, hand, index, pinky);
     }
 
-    this.footBones = [b.LeftToeBase ?? b.LeftFoot, b.RightToeBase ?? b.RightFoot];
+    this.footBones = [
+      b.LeftToeBase ?? b.LeftFoot,
+      b.RightToeBase ?? b.RightFoot,
+    ];
     this.restFootY = this.lowestFoot();
 
     _z.crossVectors(left, up);
@@ -275,14 +468,29 @@ export class Retargeter {
         A = this.pos(foot, new THREE.Vector3());
       // Knoechel ueber dem Boden, wenn der Fuss flach steht: so hoch wie ueber der Zehe in der Ruhehaltung.
       const ankle = toe ? Math.max(0, A.y - this.pos(toe, _v1).y) : 0;
-      this.legs.push({ side, up, leg, foot, toe, thigh: H.distanceTo(K), shin: K.distanceTo(A), ankle });
+      this.legs.push({
+        side,
+        up,
+        leg,
+        foot,
+        toe,
+        thigh: H.distanceTo(K),
+        shin: K.distanceTo(A),
+        ankle,
+      });
     }
-    this.standHipY = Math.min(...this.legs.map((l) => l.thigh + l.shin + l.ankle));
+    this.standHipY = Math.min(
+      ...this.legs.map((l) => l.thigh + l.shin + l.ankle),
+    );
 
     // Gelenkwinkel: Ausrichtung des Avatars auf die von SMPL-X, gleich gemessen (Hueften, Hals ueber Becken).
     // Steht der Avatar wie SMPL-X, ist das keine Drehung, auch wenn SMPL-X etwas nach hinten geneigt ist.
     const sx = (j: number) => new THREE.Vector3(...SMPLX_REST[j]!);
-    this.toSmplx = basisQuat(sx(1).sub(sx(2)), sx(12).sub(sx(0)), new THREE.Quaternion()).multiply(this.restBasisInv);
+    this.toSmplx = basisQuat(
+      sx(1).sub(sx(2)),
+      sx(12).sub(sx(0)),
+      new THREE.Quaternion(),
+    ).multiply(this.restBasisInv);
     // Danach die Ruherichtung jedes Glieds im Avatar gegenueber SMPL-X.
     for (const { bone: name, joint, align } of ROT_BONES) {
       const bone = b[name];
@@ -291,11 +499,59 @@ export class Retargeter {
       const from = align && b[align[2]],
         to = align && b[align[3]];
       if (align && from && to) {
-        const avatar = this.pos(to, new THREE.Vector3()).sub(this.pos(from, _v1)).applyQuaternion(this.toSmplx);
-        const smplx = new THREE.Vector3(...SMPLX_REST[align[1]]!).sub(_v1.set(...SMPLX_REST[align[0]]!));
-        if (avatar.lengthSq() > 1e-10) alignInv.setFromUnitVectors(smplx.normalize(), avatar.normalize()).invert();
+        const avatar = this.pos(to, new THREE.Vector3())
+          .sub(this.pos(from, _v1))
+          .applyQuaternion(this.toSmplx);
+        const smplx = new THREE.Vector3(...SMPLX_REST[align[1]]!).sub(
+          _v1.set(...SMPLX_REST[align[0]]!),
+        );
+        if (avatar.lengthSq() > 1e-10)
+          alignInv
+            .setFromUnitVectors(smplx.normalize(), avatar.normalize())
+            .invert();
       }
       this.rotBones.push({ bone, joint, alignInv });
+    }
+
+    // Fingerwinkel: Handgelenk nach der Richtung zum Mittelfinger, jedes Fingerglied nach seiner Richtung.
+    const align = (
+      smplxDir: THREE.Vector3,
+      from?: THREE.Bone,
+      to?: THREE.Bone,
+    ): THREE.Quaternion => {
+      const q = new THREE.Quaternion();
+      if (!from || !to) return q;
+      const avatar = this.pos(to, new THREE.Vector3())
+        .sub(this.pos(from, _v1))
+        .applyQuaternion(this.toSmplx);
+      if (avatar.lengthSq() > 1e-10 && smplxDir.lengthSq() > 1e-10)
+        q.setFromUnitVectors(smplxDir.normalize(), avatar.normalize()).invert();
+      return q;
+    };
+    for (const side of SIDES) {
+      const F = side === "Left" ? SMPLX_FINGERS_LEFT : SMPLX_FINGERS_RIGHT;
+      const at = (i: number) => new THREE.Vector3(...F[i]!);
+      const hand = b[`${side}Hand`];
+      if (hand)
+        this.handRotBones[side].push({
+          bone: hand,
+          idx: 0,
+          alignInv: align(at(3), hand, b[`${side}HandMiddle1`]),
+        });
+      FINGER_NAMES.forEach((name, f) => {
+        for (let k = 0; k < 3; k++) {
+          const bone = b[`${side}Hand${name}${k + 1}`];
+          if (!bone) continue;
+          // Letztes Glied: Richtung wie das vorletzte, falls der Avatar keine Fingerspitze hat
+          const i = f * 3 + k;
+          const smplx = k < 2 ? at(i + 1).sub(at(i)) : at(i).sub(at(i - 1));
+          const next = b[`${side}Hand${name}${k + 2}`];
+          const prev = k > 0 ? b[`${side}Hand${name}${k}`] : undefined;
+          const alignInv =
+            k < 2 || next ? align(smplx, bone, next) : align(smplx, prev, bone);
+          this.handRotBones[side].push({ bone, idx: 1 + i, alignInv });
+        }
+      });
     }
   }
 
@@ -318,7 +574,12 @@ export class Retargeter {
   }
 
   /** Dreht einen Knochen so, dass er von "from" nach "to" zeigt. */
-  private aim(bone: THREE.Bone | undefined, child: THREE.Bone | undefined, from: Vec, to: Vec): void {
+  private aim(
+    bone: THREE.Bone | undefined,
+    child: THREE.Bone | undefined,
+    from: Vec,
+    to: Vec,
+  ): void {
     if (!bone || !child || !from || !to) return;
     const cur = this.pos(child, _v1).sub(this.pos(bone, _v2)).normalize();
     const tgt = _v2.subVectors(to, from);
@@ -330,7 +591,11 @@ export class Retargeter {
   }
 
   /** Dreht einen Knochen so, dass er in Richtung dir (Welt) zeigt. */
-  private aimDir(bone: THREE.Bone | undefined, child: THREE.Bone | undefined, dir: THREE.Vector3): void {
+  private aimDir(
+    bone: THREE.Bone | undefined,
+    child: THREE.Bone | undefined,
+    dir: THREE.Vector3,
+  ): void {
     if (!bone || !child) return;
     const from = this.pos(bone, new THREE.Vector3());
     this.aim(bone, child, from, from.clone().add(dir));
@@ -345,28 +610,55 @@ export class Retargeter {
    */
   private aimArms(P: Points, lSh: Vec, rSh: Vec, dt: number | undefined): void {
     const b = this.bones;
-    const spineTurn = b.Spine.getWorldQuaternion(new THREE.Quaternion()).multiply(
-      this.rest.get(b.Spine)!.world.clone().invert(),
-    );
+    const spineTurn = b.Spine.getWorldQuaternion(
+      new THREE.Quaternion(),
+    ).multiply(this.rest.get(b.Spine)!.world.clone().invert());
     const forward = this.restForward.clone().applyQuaternion(spineTurn);
     const k = dt === undefined ? 1 : Math.min(1, dt / ARM_BLEND_TIME);
     for (const [side, sh, el, wr, sign] of [
-      ['Left', lSh, LM.lEl, LM.lWr, 1],
-      ['Right', rSh, LM.rEl, LM.rWr, -1],
+      ["Left", lSh, LM.lEl, LM.lWr, 1],
+      ["Right", rSh, LM.rEl, LM.rWr, -1],
     ] as const) {
-      const outward = this.restLeft.clone().multiplyScalar(sign).applyQuaternion(spineTurn);
+      const outward = this.restLeft
+        .clone()
+        .multiplyScalar(sign)
+        .applyQuaternion(spineTurn);
       const relaxed = (d: readonly [number, number, number]) =>
-        outward.clone().multiplyScalar(d[0]).add(_v1.set(0, d[1], 0)).add(forward.clone().multiplyScalar(d[2]));
+        outward
+          .clone()
+          .multiplyScalar(d[0])
+          .add(_v1.set(0, d[1], 0))
+          .add(forward.clone().multiplyScalar(d[2]));
       const E = P[el],
         W = P[wr];
-      this.blendAim(`${side}Arm`, b[`${side}Arm`], b[`${side}ForeArm`], sh && E ? [sh, E] : null, relaxed(RELAXED_UPPER_ARM), k);
-      this.blendAim(`${side}ForeArm`, b[`${side}ForeArm`], b[`${side}Hand`], E && W ? [E, W] : null, relaxed(RELAXED_FOREARM), k);
+      this.blendAim(
+        `${side}Arm`,
+        b[`${side}Arm`],
+        b[`${side}ForeArm`],
+        sh && E ? [sh, E] : null,
+        relaxed(RELAXED_UPPER_ARM),
+        k,
+      );
+      this.blendAim(
+        `${side}ForeArm`,
+        b[`${side}ForeArm`],
+        b[`${side}Hand`],
+        E && W ? [E, W] : null,
+        relaxed(RELAXED_FOREARM),
+        k,
+      );
     }
   }
 
   /** Knochen weich zwischen entspannter Richtung und Messung (from, to), Anteil der Messung folgt k. */
-  private blendAim(key: string, bone: THREE.Bone | undefined, child: THREE.Bone | undefined,
-    measured: [THREE.Vector3, THREE.Vector3] | null, relaxedDir: THREE.Vector3, k: number): void {
+  private blendAim(
+    key: string,
+    bone: THREE.Bone | undefined,
+    child: THREE.Bone | undefined,
+    measured: [THREE.Vector3, THREE.Vector3] | null,
+    relaxedDir: THREE.Vector3,
+    k: number,
+  ): void {
     if (!bone || !child) return;
     const prev = this.armWeight.get(key) ?? (measured ? 1 : 0);
     const w = prev + ((measured ? 1 : 0) - prev) * k;
@@ -394,8 +686,8 @@ export class Retargeter {
       this.rest.get(b.Hips)!.world.clone().invert(),
     );
     for (const [side, hip, kn, an, toe] of [
-      ['Left', lHip, LM.lKn, LM.lAn, LM.lToe],
-      ['Right', rHip, LM.rKn, LM.rAn, LM.rToe],
+      ["Left", lHip, LM.lKn, LM.lAn, LM.lToe],
+      ["Right", rHip, LM.rKn, LM.rAn, LM.rToe],
     ] as const) {
       const up = b[`${side}UpLeg`],
         leg = b[`${side}Leg`],
@@ -408,7 +700,12 @@ export class Retargeter {
       else this.aimDir(up, leg, DOWN);
       // Ohne Knoechel: Unterschenkel in Verlaengerung des Oberschenkels (gestrecktes Bein).
       if (K && A) this.aim(leg, foot, K, A);
-      else this.aimDir(leg, foot, this.pos(leg, new THREE.Vector3()).sub(this.pos(up, _v1)));
+      else
+        this.aimDir(
+          leg,
+          foot,
+          this.pos(leg, new THREE.Vector3()).sub(this.pos(up, _v1)),
+        );
       if (A && T) this.aim(foot, toeBone, A, T);
       else {
         // Fuss flach wie in der Ruhehaltung, nur mit dem Becken gedreht.
@@ -424,29 +721,44 @@ export class Retargeter {
    * auf dem Boden bleiben. Getrackte Beine geben vor, wohin Knie und Fuss zeigen; ungesehene Beine
    * stehen senkrecht unter der Huefte, das Knie knickt nach vorne.
    */
-  private standAt(height: number, P: Points | null, lHip: Vec, rHip: Vec): void {
+  private standAt(
+    height: number,
+    P: Points | null,
+    lHip: Vec,
+    rHip: Vec,
+  ): void {
     const legLen = this.standHipY;
-    let d = height < 0 ? Math.min(0, height + DEADZONE_DOWN) : Math.max(0, height - DEADZONE_UP);
+    let d =
+      height < 0
+        ? Math.min(0, height + DEADZONE_DOWN)
+        : Math.max(0, height - DEADZONE_UP);
     d = THREE.MathUtils.clamp(d, -(1 - MIN_HIP) * legLen, MAX_JUMP);
 
     // Hueftgelenke auf Hoehe standHipY + d ueber dem Boden. Der Boden liegt in Weltkoordinaten bei
     // restFootY (dort standen die Zehen in der Ruhehaltung).
     const floor = this.restFootY;
-    const hipNow = (this.pos(this.legs[0]!.up, _v1).y + this.pos(this.legs[1]!.up, _v2).y) / 2;
+    const hipNow =
+      (this.pos(this.legs[0]!.up, _v1).y + this.pos(this.legs[1]!.up, _v2).y) /
+      2;
     this.model.position.y += floor + legLen + d - hipNow;
     this.model.updateMatrixWorld(true);
 
     const b = this.bones;
-    const hipsTurn = b.Hips.getWorldQuaternion(new THREE.Quaternion()).multiply(this.rest.get(b.Hips)!.world.clone().invert());
+    const hipsTurn = b.Hips.getWorldQuaternion(new THREE.Quaternion()).multiply(
+      this.rest.get(b.Hips)!.world.clone().invert(),
+    );
     const forward = this.restForward.clone().applyQuaternion(hipsTurn).setY(0);
     if (forward.lengthSq() < 1e-6) forward.copy(this.restForward);
     forward.normalize();
     // Nur die Drehung um die senkrechte Achse: ein aufgesetzter Fuss bleibt flach.
-    const yaw = new THREE.Quaternion().setFromUnitVectors(_v1.copy(this.restForward).setY(0).normalize(), forward);
+    const yaw = new THREE.Quaternion().setFromUnitVectors(
+      _v1.copy(this.restForward).setY(0).normalize(),
+      forward,
+    );
 
     for (const rig of this.legs) {
       const hip = this.pos(rig.up, new THREE.Vector3());
-      const L = rig.side === 'Left';
+      const L = rig.side === "Left";
       const K = P?.[L ? LM.lKn : LM.rKn],
         A = P?.[L ? LM.lAn : LM.rAn],
         T = P?.[L ? LM.lToe : LM.rToe];
@@ -455,12 +767,19 @@ export class Retargeter {
         pole = new THREE.Vector3();
       if (H && K && A) {
         // Richtung der getrackten Glieder, Laengen des Avatars.
-        const knee = hip.clone().addScaledVector(_v1.subVectors(K, H).normalize(), rig.thigh);
-        ankle.copy(knee).addScaledVector(_v1.subVectors(A, K).normalize(), rig.shin);
+        const knee = hip
+          .clone()
+          .addScaledVector(_v1.subVectors(K, H).normalize(), rig.thigh);
+        ankle
+          .copy(knee)
+          .addScaledVector(_v1.subVectors(A, K).normalize(), rig.shin);
         pole.copy(knee);
       } else {
         ankle.set(hip.x, hip.y - rig.thigh - rig.shin, hip.z);
-        pole.copy(hip).addScaledVector(forward, 1).addScaledVector(DOWN, rig.thigh);
+        pole
+          .copy(hip)
+          .addScaledVector(forward, 1)
+          .addScaledVector(DOWN, rig.thigh);
       }
       const planted = ankle.y <= floor + rig.ankle + FLOOR_EPS;
       if (planted) ankle.y = floor + rig.ankle;
@@ -469,7 +788,12 @@ export class Retargeter {
       this.aim(rig.leg, rig.foot, knee, ankle);
       if (!planted && A && T) this.aim(rig.foot, rig.toe, A, T);
       // Fuss flach (nur mit dem Becken gedreht), wenn er aufsteht oder die Zehe sonst im Boden steckt.
-      if (planted || !A || !T || (rig.toe && this.pos(rig.toe, _v1).y < floor)) {
+      if (
+        planted ||
+        !A ||
+        !T ||
+        (rig.toe && this.pos(rig.toe, _v1).y < floor)
+      ) {
         _q.copy(yaw).multiply(this.rest.get(rig.foot)!.world);
         rig.foot.parent!.getWorldQuaternion(_pq).invert();
         rig.foot.quaternion.copy(_pq).multiply(_q);
@@ -481,22 +805,40 @@ export class Retargeter {
    * Neutrale Hand aus der Ruhehaltung: jeder Fingerknochen um seine Scharnierachse zur Handflaeche hin
    * gebeugt. Seite der Handflaeche wie palmSide in der App (HandRules.swift): rechts -n, links +n.
    */
-  private buildNeutralHand(side: (typeof SIDES)[number], hand: THREE.Bone, index: THREE.Bone, pinky: THREE.Bone): void {
+  private buildNeutralHand(
+    side: (typeof SIDES)[number],
+    hand: THREE.Bone,
+    index: THREE.Bone,
+    pinky: THREE.Bone,
+  ): void {
     const w = this.pos(hand, new THREE.Vector3());
-    const n = this.pos(index, new THREE.Vector3()).sub(w).cross(this.pos(pinky, _v1).sub(w)).normalize();
-    const palmar = side === 'Right' ? n.negate() : n;
+    const n = this.pos(index, new THREE.Vector3())
+      .sub(w)
+      .cross(this.pos(pinky, _v1).sub(w))
+      .normalize();
+    const palmar = side === "Right" ? n.negate() : n;
     for (const [name] of FINGERS) {
-      const curl = name === 'Thumb' ? NEUTRAL_THUMB : NEUTRAL_CURL;
+      const curl = name === "Thumb" ? NEUTRAL_THUMB : NEUTRAL_CURL;
       for (let k = 0; k < 3; k++) {
         const bone = this.bones[`${side}Hand${name}${k + 1}`],
           next = this.bones[`${side}Hand${name}${k + 2}`];
         if (!bone || !next) continue;
-        const dir = this.pos(next, new THREE.Vector3()).sub(this.pos(bone, _v1)).normalize();
+        const dir = this.pos(next, new THREE.Vector3())
+          .sub(this.pos(bone, _v1))
+          .normalize();
         const axis = dir.clone().cross(palmar); // dreht dir zur Handflaeche hin
         if (axis.lengthSq() < 1e-8) continue;
         // Achse in die lokalen Achsen des Knochens (Ruhe), dann lokal drehen
-        axis.normalize().applyQuaternion(this.rest.get(bone)!.world.clone().invert());
-        this.neutral.set(bone, this.rest.get(bone)!.local.clone().multiply(new THREE.Quaternion().setFromAxisAngle(axis, curl[k]!)));
+        axis
+          .normalize()
+          .applyQuaternion(this.rest.get(bone)!.world.clone().invert());
+        this.neutral.set(
+          bone,
+          this.rest
+            .get(bone)!
+            .local.clone()
+            .multiply(new THREE.Quaternion().setFromAxisAngle(axis, curl[k]!)),
+        );
       }
     }
   }
@@ -527,7 +869,11 @@ export class Retargeter {
         continue;
       }
       const angle = prev.q.angleTo(bone.quaternion);
-      const step = Math.min(angle, MAX_TURN_SPEED * dt, prev.step + MAX_TURN_ACCEL * dt * dt);
+      const step = Math.min(
+        angle,
+        MAX_TURN_SPEED * dt,
+        prev.step + MAX_TURN_ACCEL * dt * dt,
+      );
       if (step < angle) {
         _q.copy(bone.quaternion);
         bone.quaternion.copy(prev.q).rotateTowards(_q, step);
@@ -544,9 +890,13 @@ export class Retargeter {
     if (!jaw || !(open > 0)) return;
     // Querachse des Kopfes in der Welt: die Ruhe-Querachse mit der Drehung des Kopfes seit der Ruhehaltung.
     const head = this.bones.Head;
-    const turn = head.getWorldQuaternion(new THREE.Quaternion()).multiply(this.rest.get(head)!.world.clone().invert());
+    const turn = head
+      .getWorldQuaternion(new THREE.Quaternion())
+      .multiply(this.rest.get(head)!.world.clone().invert());
     const axis = _v1.copy(this.restLeft).applyQuaternion(turn);
-    _q.setFromAxisAngle(axis, Math.min(1, open * JAW_GAIN) * JAW_MAX).multiply(jaw.getWorldQuaternion(_pq));
+    _q.setFromAxisAngle(axis, Math.min(1, open * JAW_GAIN) * JAW_MAX).multiply(
+      jaw.getWorldQuaternion(_pq),
+    );
     jaw.parent!.getWorldQuaternion(_pq).invert();
     jaw.quaternion.copy(_pq).multiply(_q);
   }
@@ -555,12 +905,42 @@ export class Retargeter {
    * Knochen aus den Gelenkwinkeln von SMPL-X: Welt = Winkel * Glied * Ausrichtung * Ruhe. skip: diese
    * Knochen nicht (z. B. Huefte und Beine im Modus nur Oberkoerper). only: nur dieser Knochen.
    */
-  private applyRot(rot: readonly (readonly number[])[], skip?: Set<string>, only?: THREE.Bone): void {
+  private applyRot(
+    rot: readonly (readonly number[])[],
+    skip?: Set<string>,
+    only?: THREE.Bone,
+  ): void {
     for (const { bone, joint, alignInv } of this.rotBones) {
-      if ((only && bone !== only) || skip?.has(bone.name.replace(/^mixamorig:?/, ''))) continue;
+      if (
+        (only && bone !== only) ||
+        skip?.has(bone.name.replace(/^mixamorig:?/, ""))
+      )
+        continue;
       const q = rot[joint];
       if (!q || q.length !== 4 || !q.every(Number.isFinite)) continue;
-      _q.set(q[0]!, q[1]!, q[2]!, q[3]!).normalize().multiply(alignInv).multiply(this.toSmplx).multiply(this.rest.get(bone)!.world);
+      _q.set(q[0]!, q[1]!, q[2]!, q[3]!)
+        .normalize()
+        .multiply(alignInv)
+        .multiply(this.toSmplx)
+        .multiply(this.rest.get(bone)!.world);
+      bone.parent!.getWorldQuaternion(_pq).invert();
+      bone.quaternion.copy(_pq).multiply(_q);
+    }
+  }
+
+  /** Hand und Finger aus den Fingerwinkeln (Handgelenk zuerst, dann die Glieder der Reihe nach). */
+  private applyHandRot(
+    side: (typeof SIDES)[number],
+    rot: readonly (readonly number[])[],
+  ): void {
+    for (const { bone, idx, alignInv } of this.handRotBones[side]) {
+      const q = rot[idx];
+      if (!q || q.length !== 4 || !q.every(Number.isFinite)) continue;
+      _q.set(q[0]!, q[1]!, q[2]!, q[3]!)
+        .normalize()
+        .multiply(alignInv)
+        .multiply(this.toSmplx)
+        .multiply(this.rest.get(bone)!.world);
       bone.parent!.getWorldQuaternion(_pq).invert();
       bone.quaternion.copy(_pq).multiply(_q);
     }
@@ -570,7 +950,9 @@ export class Retargeter {
   holdLowerBody(): void {
     this.lowerPose = LOWER_BODY.flatMap((n) => {
       const bone = this.bones[n];
-      return bone ? [[bone, bone.quaternion.clone()] as [THREE.Bone, THREE.Quaternion]] : [];
+      return bone
+        ? [[bone, bone.quaternion.clone()] as [THREE.Bone, THREE.Quaternion]]
+        : [];
     });
   }
 
@@ -579,7 +961,8 @@ export class Retargeter {
     const b = this.bones;
     for (const [bone, rest] of this.rest) bone.quaternion.copy(rest.local);
     const upper = this.upperBodyOnly;
-    if (upper && this.lowerPose) for (const [bone, q] of this.lowerPose) bone.quaternion.copy(q);
+    if (upper && this.lowerPose)
+      for (const [bone, q] of this.lowerPose) bone.quaternion.copy(q);
 
     const lSh = P[LM.lSh],
       rSh = P[LM.rSh];
@@ -606,17 +989,23 @@ export class Retargeter {
       lEar = P[LM.lEar],
       rEar = P[LM.rEar];
     const face = options.face;
-    const rot = options.rot && options.rot.length === ROT_JOINTS ? options.rot : null;
+    const rot =
+      options.rot && options.rot.length === ROT_JOINTS ? options.rot : null;
     // Gelenkwinkel: Rumpf, Kopf, Arme und Beine direkt. Nur Oberkoerper: Huefte und Beine bleiben.
     if (rot) this.applyRot(rot, upper ? ROT_LOWER : undefined);
     if (face) {
-      this.orient(b.Head, basis.set(face.q[0], face.q[1], face.q[2], face.q[3]));
+      this.orient(
+        b.Head,
+        basis.set(face.q[0], face.q[1], face.q[2], face.q[3]),
+      );
       this.openJaw(face.jaw);
     } else if (rot) {
       // Kopf schon aus den Winkeln
     } else if (nose && lEar && rEar) {
       left.subVectors(lEar, rEar).normalize();
-      const fwd = a.subVectors(nose, mid(lEar, rEar, c)).applyAxisAngle(left, -HEAD_PITCH_OFFSET);
+      const fwd = a
+        .subVectors(nose, mid(lEar, rEar, c))
+        .applyAxisAngle(left, -HEAD_PITCH_OFFSET);
       up.crossVectors(fwd, left);
       this.orient(b.Head, basisQuat(left, up, basis));
     }
@@ -632,6 +1021,11 @@ export class Retargeter {
     for (const side of SIDES) {
       const H = hands[side];
       const rig = this.hands[side];
+      const fingerRot = options.handRot?.[side];
+      if (fingerRot && fingerRot.length === HAND_ROT_JOINTS) {
+        this.applyHandRot(side, fingerRot);
+        continue;
+      }
       const wrist = H?.[HAND.wrist],
         index = H?.[HAND.index],
         pinky = H?.[HAND.pinky];
@@ -645,15 +1039,24 @@ export class Retargeter {
       handBasis(wrist, index, pinky, basis);
       // Ohne Messung folgt die Hand dem Unterarm (lokale Ruhedrehung); gemessen hoechstens MAX_WRIST_TURN davon weg.
       const follow = this.rest.get(rig.hand)!.local;
-      _q.copy(basis).multiply(rig.restBasisInv).multiply(this.rest.get(rig.hand)!.world);
+      _q.copy(basis)
+        .multiply(rig.restBasisInv)
+        .multiply(this.rest.get(rig.hand)!.world);
       rig.hand.parent!.getWorldQuaternion(_pq).invert();
       rig.hand.quaternion.copy(_pq).multiply(_q);
       if (follow.angleTo(rig.hand.quaternion) > MAX_WRIST_TURN) {
-        rig.hand.quaternion.copy(follow.clone().rotateTowards(rig.hand.quaternion, MAX_WRIST_TURN));
+        rig.hand.quaternion.copy(
+          follow.clone().rotateTowards(rig.hand.quaternion, MAX_WRIST_TURN),
+        );
       }
       for (const [name, i0] of FINGERS) {
         for (let k = 0; k < 3; k++) {
-          this.aim(b[`${side}Hand${name}${k + 1}`], b[`${side}Hand${name}${k + 2}`], H[i0 + k], H[i0 + k + 1]);
+          this.aim(
+            b[`${side}Hand${name}${k + 1}`],
+            b[`${side}Hand${name}${k + 2}`],
+            H[i0 + k],
+            H[i0 + k + 1],
+          );
         }
       }
     }
@@ -664,7 +1067,8 @@ export class Retargeter {
       this.model.position.y = this.restFootY - this.lowestFoot();
     } else this.standAt(height, upper ? null : P, lHip, rHip);
 
-    if (options.dt !== undefined && options.dt > 0) this.limitMotion(Math.min(options.dt, 0.1));
+    if (options.dt !== undefined && options.dt > 0)
+      this.limitMotion(Math.min(options.dt, 0.1));
 
     for (const f of this.followers) {
       f.upperBodyOnly = upper;

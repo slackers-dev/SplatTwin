@@ -78,4 +78,50 @@ final class SmplxRotationsTests: XCTestCase {
         // Gleich wie web/src/live/protocol.ts (Test dort: 16 + 6 + 9 + 176 Bytes)
         XCTAssertThrowsError(try LiveProtocol.decode(bytes.dropLast()))
     }
+
+    // MARK: Fingerwinkel aus MANO (Entscheidung 0021)
+
+    private static let flip = [1.0, 0, 0, 0, -1, 0, 0, 0, -1] // 180 Grad um x: Hand zur Kamera
+    private static let eye = [1.0, 0, 0, 0, 1, 0, 0, 0, 1]
+
+    func testManoFlatHandFacingCameraIsRest() throws {
+        let q = try XCTUnwrap(ManoRotations.world(globalOrient: Self.flip, handPose: Array((0..<15).map { _ in Self.eye }.joined()), left: false))
+        XCTAssertEqual(q.count, 16)
+        for (j, r) in q.enumerated() { assertSameRotation(r, [0, 0, 0, 1], "Gelenk \(j)") }
+    }
+
+    func testManoChainsFingerJoints() throws {
+        // Zeigefinger: Grundgelenk 90 Grad um z, Mittelgelenk noch einmal 90 Grad: Spitze 180 Grad
+        let rz: [Double] = [0, -1, 0, 1, 0, 0, 0, 0, 1]
+        var pose = Array(repeating: Self.eye, count: 15)
+        pose[0] = rz
+        pose[1] = rz
+        let q = try XCTUnwrap(ManoRotations.world(globalOrient: Self.flip, handPose: Array(pose.joined()), left: false))
+        let s = 0.5.squareRoot()
+        assertSameRotation(q[1], [0, 0, s, s], "Grundglied")
+        assertSameRotation(q[2], [0, 0, 1, 0], "Mittelglied")
+        assertSameRotation(q[3], [0, 0, 1, 0], "Endglied folgt")
+        assertSameRotation(q[4], [0, 0, 0, 1], "Mittelfinger unberuehrt")
+        // Linke Hand: die Winkel kommen schon gespiegelt (wilor_video.py), gespiegelt wird nur die Ruhehaltung
+        let l = try XCTUnwrap(ManoRotations.world(globalOrient: Self.flip, handPose: Array(pose.joined()), left: true))
+        for j in 0..<16 { assertSameRotation(l[j], [q[j].x, q[j].y, q[j].z, q[j].w], "links \(j)") }
+        XCTAssertNil(ManoRotations.world(globalOrient: Self.eye, handPose: [], left: false))
+    }
+
+    func testLiveFrameCarriesFingerAngles() throws {
+        let id = SIMD4<Double>(0, 0, 0, 1)
+        var right = Array(repeating: id, count: 16)
+        right[5] = SIMD4(0.6, 0, 0, 0.8)
+        let frame = LiveFrameInput(t: 7, pts: [SIMD3(0, 0.5, 0)], rot: Array(repeating: id, count: 22),
+                                   handRot: LiveHandRot(left: nil, right: right))
+        let bytes = LiveProtocol.encode(frame)
+        XCTAssertEqual(bytes.count, 16 + 6 + 176 + 128) // wie web/src/live/protocol.test.ts
+        XCTAssertEqual(bytes[1] & 192, 128)
+        let back = try LiveProtocol.decode(bytes)
+        XCTAssertNil(back.handRot?.left)
+        let q = try XCTUnwrap(back.handRot?.right?[5])
+        XCTAssertEqual(q.x, 0.6, accuracy: 1e-4)
+        XCTAssertEqual(LiveProtocol.encode(back), bytes)
+    }
 }
+

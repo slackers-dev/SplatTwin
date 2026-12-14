@@ -7,19 +7,31 @@
 // Bildern, die den Abspielzeitpunkt einrahmen. So laeuft die Bewegung so gleichmaessig wie beim
 // Sender, und Geschwindigkeiten stimmen (wichtig fuer die Drehbegrenzung im Avatar). Die
 // Verzoegerung passt sich an: ein Bildabstand plus die groesste Schwankung der Laufzeit, 60 bis 250 ms.
-import type { LiveFrame } from '../contracts';
-import { mixFace, mixQuat } from './face';
-import type { Vec3 } from './vec';
+import type { LiveFrame } from "../contracts";
+import { mixFace, mixQuat } from "./face";
+import type { Vec3 } from "./vec";
 
 type Points = (Vec3 | null)[];
 
 /** Punkt zwischen a und b; fehlt einer, gilt der neuere (b). */
-export function mixPoint(a: Vec3 | null | undefined, b: Vec3 | null, k: number): Vec3 | null {
+export function mixPoint(
+  a: Vec3 | null | undefined,
+  b: Vec3 | null,
+  k: number,
+): Vec3 | null {
   if (!a || !b) return b;
-  return [a[0] + (b[0] - a[0]) * k, a[1] + (b[1] - a[1]) * k, a[2] + (b[2] - a[2]) * k];
+  return [
+    a[0] + (b[0] - a[0]) * k,
+    a[1] + (b[1] - a[1]) * k,
+    a[2] + (b[2] - a[2]) * k,
+  ];
 }
 
-export function mixPoints(a: Points | null | undefined, b: Points | null, k: number): Points | null {
+export function mixPoints(
+  a: Points | null | undefined,
+  b: Points | null,
+  k: number,
+): Points | null {
   return b ? b.map((p, i) => mixPoint(a?.[i], p, k)) : null;
 }
 
@@ -36,22 +48,51 @@ export function blendable(a: LiveFrame, b: LiveFrame): boolean {
     const p = a.pts[i],
       q = b.pts[i];
     if (!p || !q) continue;
-    if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > TORSO_JUMP) return false;
+    if (Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]) > TORSO_JUMP)
+      return false;
   }
   return true;
 }
+
+type Quats = [number, number, number, number][];
+const mixQuats = (
+  a: Quats | null | undefined,
+  b: Quats | null,
+  k: number,
+): Quats | null =>
+  a && b && a.length === b.length ? b.map((q, j) => mixQuat(a[j]!, q, k)) : b;
 
 export function mixFrames(a: LiveFrame, b: LiveFrame, k: number): LiveFrame {
   if (!blendable(a, b)) return b;
   return {
     ...b,
-    pos: [a.pos[0]! + (b.pos[0]! - a.pos[0]!) * k, a.pos[1]! + (b.pos[1]! - a.pos[1]!) * k],
-    height: a.height === null || b.height === null ? b.height : a.height + (b.height - a.height) * k,
+    pos: [
+      a.pos[0]! + (b.pos[0]! - a.pos[0]!) * k,
+      a.pos[1]! + (b.pos[1]! - a.pos[1]!) * k,
+    ],
+    height:
+      a.height === null || b.height === null
+        ? b.height
+        : a.height + (b.height - a.height) * k,
     pts: mixPoints(a.pts, b.pts, k)!,
-    hands: { Left: mixPoints(a.hands.Left, b.hands.Left, k), Right: mixPoints(a.hands.Right, b.hands.Right, k) },
+    hands: {
+      Left: mixPoints(a.hands.Left, b.hands.Left, k),
+      Right: mixPoints(a.hands.Right, b.hands.Right, k),
+    },
     face: mixFace(a.face, b.face, k),
     // Gelenkwinkel (nur mit GVHMR): nur wenn beide Bilder sie haben, sonst die des neueren
-    ...(b.rot ? { rot: a.rot ? b.rot.map((q, j) => mixQuat(a.rot![j]!, q, k)) : b.rot } : {}),
+    ...(b.rot
+      ? { rot: a.rot ? b.rot.map((q, j) => mixQuat(a.rot![j]!, q, k)) : b.rot }
+      : {}),
+    // Fingerwinkel (nur mit WiLoR): je Hand wie die Gelenkwinkel
+    ...(b.handRot
+      ? {
+          handRot: {
+            Left: mixQuats(a.handRot?.Left, b.handRot.Left, k),
+            Right: mixQuats(a.handRot?.Right, b.handRot.Right, k),
+          },
+        }
+      : {}),
   };
 }
 
@@ -82,15 +123,20 @@ export class FrameBlend {
     // Uhrenabstand Empfaenger - Sender: die kuerzeste Laufzeit der letzten Sekunden (Verzoegerungen im
     // Netz machen sie nur laenger, nie kuerzer).
     this.offsets.push({ at: now, off: now - frame.t });
-    while (this.offsets.length > 1 && now - this.offsets[0]!.at > OFFSET_WINDOW) this.offsets.shift();
-    while (this.frames.length > 2 && frame.t - this.frames[0]!.t > KEEP_MS) this.frames.shift();
+    while (this.offsets.length > 1 && now - this.offsets[0]!.at > OFFSET_WINDOW)
+      this.offsets.shift();
+    while (this.frames.length > 2 && frame.t - this.frames[0]!.t > KEEP_MS)
+      this.frames.shift();
   }
 
   /** Verzoegerung beim Abspielen in ms: Bildabstand plus Schwankung der Laufzeit, damit das naechste Bild da ist. */
   get delay(): number {
     const offs = this.offsets.map((o) => o.off);
     const jitter = offs.length ? Math.max(...offs) - Math.min(...offs) : 0;
-    return Math.max(MIN_DELAY, Math.min(MAX_DELAY, this.interval + jitter + 10));
+    return Math.max(
+      MIN_DELAY,
+      Math.min(MAX_DELAY, this.interval + jitter + 10),
+    );
   }
 
   /** Stand zum Zeitpunkt now, null vor dem ersten Bild. */

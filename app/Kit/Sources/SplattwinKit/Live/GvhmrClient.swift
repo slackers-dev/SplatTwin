@@ -24,18 +24,21 @@ public final class GvhmrClient: @unchecked Sendable {
         public var img: [(x: Double, y: Double)]?
         /** Gelenkwinkel aus den SMPL-X-Parametern (SmplxRotations.world), nil ohne smplx */
         public var rot: [SIMD4<Double>]?
+        /** Fingerwinkel aus MANO (ManoRotations.world), nil ohne Haende */
+        public var handRot: LiveHandRot?
 
         public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil,
-                    rot: [SIMD4<Double>]? = nil) {
+                    rot: [SIMD4<Double>]? = nil, handRot: LiveHandRot? = nil) {
             self.t = t
             self.pts = pts
             self.ms = ms
             self.img = img
             self.rot = rot
+            self.handRot = handRot
         }
 
         public static func == (a: Pose, b: Pose) -> Bool {
-            a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.rot == b.rot
+            a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.rot == b.rot && a.handRot == b.handRot
                 && a.img?.map(\.x) == b.img?.map(\.x) && a.img?.map(\.y) == b.img?.map(\.y)
         }
     }
