@@ -342,6 +342,13 @@ export interface LiveFrame {
    * @maxItems 22
    */
   rot?: [number, number, number, number][];
+  /**
+   * Fingerwinkel aus MANO (WiLoR, Entscheidung 0021): je Hand 16 Drehungen, Handgelenk und 15 Fingerglieder in der Reihenfolge von SMPL-X (Zeige-, Mittel-, Klein-, Ringfinger, Daumen, je 3 Glieder), als Quaternion [x, y, z, w] in den Achsen des Avatars gegenüber der Ruhehaltung von SMPL-X (flache Hand). Hat Vorrang vor den Handpunkten. null = für diese Hand keine Winkel.
+   */
+  handRot?: {
+    Left: null | [number, number, number, number][];
+    Right: null | [number, number, number, number][];
+  };
 }
 
 /**

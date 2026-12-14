@@ -60,6 +60,10 @@ def test_frame_length_must_match_mask_and_hands():
     assert not frame_ok(frame(face=True)[:-9])  # Gesicht angemeldet, aber nicht dabei
     assert frame_ok(frame(joints=17, left=True, face=True, rot=True))  # Gelenkwinkel von GVHMR
     assert not frame_ok(frame(rot=True)[:-176])  # Winkel angemeldet, aber nicht dabei
+    right_fingers = struct.pack("<B", 32 | 128)
+    f = frame(rot=True)
+    assert frame_ok(f[:1] + right_fingers + f[2:] + bytes(128))  # Fingerwinkel der rechten Hand (WiLoR)
+    assert not frame_ok(f[:1] + right_fingers + f[2:])
     assert not frame_ok(frame()[:-1])
     assert not frame_ok(frame() + b"x")
     assert not frame_ok(frame(version=1))
