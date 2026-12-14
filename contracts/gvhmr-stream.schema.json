@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "gvhmr-stream.schema.json",
   "title": "GvhmrStream",
-  "description": "Nachrichten zwischen Tracking (Mac-App, Test-Client scripts/gvhmr-stream/) und dem GVHMR-Server auf dem Pod (scripts/pod-do/gvhmr_server.py, Entscheidung 0017), WebSocket ws://<host>:8765/?delay=<bilder>. Anfrage: binär, u32 Länge des Kopfs (Little Endian), Kopf als JSON (request), danach der Ausschnitt als JPEG (256 x 256, RGB). Antwort: Text, JSON (pose oder status). Koordinaten der Punkte wie die Weltpunkte von MediaPipe: Meter, Ursprung Mitte der Hüfte, x nach rechts im Bild, y nach unten, z von der Kamera weg.",
+  "description": "Nachrichten zwischen Tracking (Mac-App, Test-Client scripts/gvhmr-stream/) und dem GVHMR-Server auf dem Pod (scripts/pod-do/gvhmr_server.py, Entscheidung 0017), WebSocket ws://<host>:8765/?delay=<bilder>. Anfrage: binär, u32 Länge des Kopfs (Little Endian), Kopf als JSON (request), danach der Ausschnitt als JPEG (256 x 256, RGB), dahinter die Hand-Ausschnitte aus hands (je bytes lang, in dieser Reihenfolge). Antwort: Text, JSON (pose oder status). Koordinaten der Punkte wie die Weltpunkte von MediaPipe: Meter, Ursprung Mitte der Hüfte, x nach rechts im Bild, y nach unten, z von der Kamera weg.",
   "oneOf": [
     {
       "$ref": "#/$defs/request"
@@ -62,6 +62,43 @@
           },
           "minItems": 2,
           "maxItems": 2
+        },
+        "hands": {
+          "type": "array",
+          "description": "Hand-Ausschnitte für die Finger (Entscheidung 0021), optional. Je Hand ein Quadrat doppelt so gross wie die Hand, 256 x 256 als JPEG, hinter dem Ausschnitt der Person.",
+          "maxItems": 2,
+          "items": {
+            "type": "object",
+            "required": [
+              "side",
+              "box",
+              "bytes"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "side": {
+                "enum": [
+                  "left",
+                  "right"
+                ],
+                "description": "Hand der Person (nicht Bildseite)."
+              },
+              "box": {
+                "type": "array",
+                "description": "Hand im ganzen Bild [Mitte x, Mitte y, Seitenlänge] in Pixeln; der Ausschnitt ist doppelt so gross.",
+                "items": {
+                  "type": "number"
+                },
+                "minItems": 3,
+                "maxItems": 3
+              },
+              "bytes": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "Länge des JPEG in Bytes."
+              }
+            }
+          }
         }
       }
     },
@@ -147,13 +184,82 @@
             }
           }
         },
+        "mano": {
+          "type": "object",
+          "description": "Finger desselben Bildes aus WiLoR (MANO, linke Hand zurückgespiegelt), nur wenn die Anfrage Hand-Ausschnitte hatte und der Server sie rechnen konnte.",
+          "additionalProperties": false,
+          "properties": {
+            "left": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "required": [
+                "global_orient",
+                "hand_pose"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "global_orient": {
+                  "type": "array",
+                  "description": "Drehmatrix des Handgelenks im Kamerasystem (OpenCV), 9 Werte zeilenweise.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 9,
+                  "maxItems": 9
+                },
+                "hand_pose": {
+                  "type": "array",
+                  "description": "15 Fingergelenke lokal als Drehmatrizen, je 9 Werte zeilenweise, Reihenfolge von MANO.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 135,
+                  "maxItems": 135
+                }
+              }
+            },
+            "right": {
+              "type": [
+                "object",
+                "null"
+              ],
+              "required": [
+                "global_orient",
+                "hand_pose"
+              ],
+              "additionalProperties": false,
+              "properties": {
+                "global_orient": {
+                  "type": "array",
+                  "description": "Drehmatrix des Handgelenks im Kamerasystem (OpenCV), 9 Werte zeilenweise.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 9,
+                  "maxItems": 9
+                },
+                "hand_pose": {
+                  "type": "array",
+                  "description": "15 Fingergelenke lokal als Drehmatrizen, je 9 Werte zeilenweise, Reihenfolge von MANO.",
+                  "items": {
+                    "type": "number"
+                  },
+                  "minItems": 135,
+                  "maxItems": 135
+                }
+              }
+            }
+          }
+        },
         "ms": {
           "type": "number",
           "description": "Rechenzeit des Servers für das letzte Bild in ms."
         },
         "parts": {
           "type": "object",
-          "description": "Aufteilung von ms nach Schritten (jpeg, vitpose, hmr2, punkte, netz, dekodieren, smplx), zur Diagnose.",
+          "description": "Aufteilung von ms nach Schritten (jpeg, vitpose, hmr2, punkte, netz, dekodieren, smplx, wilor), zur Diagnose.",
           "additionalProperties": {
             "type": "number"
           }

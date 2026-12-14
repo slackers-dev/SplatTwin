@@ -7,6 +7,8 @@ import XCTest
 //
 //   SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests
 //
+// Mit SPLATTWIN_GVHMR_HANDS=1 muss der Server auch Finger liefern (WiLoR, Entscheidung 0021).
+//
 // Vorher Server und Tunnel (scripts/pod-do/README.md, Abschnitt GVHMR live). Video ueberschreibbar mit
 // SPLATTWIN_GVHMR_VIDEO, Standard data/exavatar/beni/video.mp4. Die ersten Ausschnitte landen zum Ansehen
 // in data/gvhmr/swift-crops.
@@ -35,9 +37,10 @@ final class GvhmrLiveTests: XCTestCase {
         let session = LiveTrackingSession(sink: sink)
         let client = GvhmrClient()
         let poses = Counter(), status = Log()
-        let withImage = Counter(), imageOff = Log()
+        let withImage = Counter(), imageOff = Log(), withHands = Counter()
         client.onPose = { p in
             poses.add()
+            if p.handRot != nil { withHands.add() }
             if let img = p.img {
                 withImage.add()
                 // Schultern von GVHMR im Bild gegen die Mitte: grob plausibel (0..1)
@@ -72,6 +75,11 @@ final class GvhmrLiveTests: XCTestCase {
             if i % 60 == 30, let image = f.image, let box = GvhmrClient.box(image, width: f.width, height: f.height),
                let crop = client.crop(jpeg: jpeg, box: box) {
                 try? crop.write(to: crops.appendingPathComponent(String(format: "crop_%04d.jpg", i)))
+                for h in GvhmrClient.handBoxes(image, width: f.width, height: f.height) {
+                    let b = [h.box[0], h.box[1], 2 * h.box[2]]
+                    try? client.crop(jpeg: jpeg, box: b)?.write(
+                        to: crops.appendingPathComponent(String(format: "hand_%04d_%@.jpg", i, h.right ? "r" : "l")))
+                }
             }
             let wait = start.addingTimeInterval(Double(i + 1) / fps).timeIntervalSinceNow
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
@@ -86,6 +94,8 @@ final class GvhmrLiveTests: XCTestCase {
             + String(format: "%.1f Bilder/s. ", Double(frames.count) / -start.timeIntervalSinceNow)
             + "Status: \(status.lines.suffix(3))")
         print("GVHMR-Swift: Bildpunkte in \(withImage.value) Antworten, ausserhalb des Bildes: \(imageOff.lines.count)")
+        print("GVHMR-Swift: Finger (WiLoR) in \(withHands.value) Antworten, Livebilder mit Fingerwinkeln: \(sink.withHands)")
+        if env["SPLATTWIN_GVHMR_HANDS"] == "1" { XCTAssertGreaterThan(withHands.value, poses.value / 2) }
         XCTAssertGreaterThan(answered, 0.7)
         XCTAssertEqual(withImage.value, poses.value)
         XCTAssertLessThan(imageOff.lines.count, poses.value / 20)
@@ -107,9 +117,16 @@ final class GvhmrLiveTests: XCTestCase {
 
 private final class CountingSink: LiveFrameSink, @unchecked Sendable {
     private let lock = NSLock()
-    private var n = 0
+    private var n = 0, h = 0
     var count: Int { lock.withLock { n } }
-    func send(_ frame: LiveFrameInput, meta: StageMeta?) -> Bool { lock.withLock { n += 1 }; return true }
+    var withHands: Int { lock.withLock { h } }
+    func send(_ frame: LiveFrameInput, meta: StageMeta?) -> Bool {
+        lock.withLock {
+            n += 1
+            if frame.handRot != nil { h += 1 }
+        }
+        return true
+    }
 }
 
 private final class Counter: @unchecked Sendable {
