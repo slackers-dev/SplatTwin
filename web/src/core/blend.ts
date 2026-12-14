@@ -8,7 +8,7 @@
 // Sender, und Geschwindigkeiten stimmen (wichtig fuer die Drehbegrenzung im Avatar). Die
 // Verzoegerung passt sich an: ein Bildabstand plus die groesste Schwankung der Laufzeit, 60 bis 250 ms.
 import type { LiveFrame } from '../contracts';
-import { mixFace } from './face';
+import { mixFace, mixQuat } from './face';
 import type { Vec3 } from './vec';
 
 type Points = (Vec3 | null)[];
@@ -50,6 +50,8 @@ export function mixFrames(a: LiveFrame, b: LiveFrame, k: number): LiveFrame {
     pts: mixPoints(a.pts, b.pts, k)!,
     hands: { Left: mixPoints(a.hands.Left, b.hands.Left, k), Right: mixPoints(a.hands.Right, b.hands.Right, k) },
     face: mixFace(a.face, b.face, k),
+    // Gelenkwinkel (nur mit GVHMR): nur wenn beide Bilder sie haben, sonst die des neueren
+    ...(b.rot ? { rot: a.rot ? b.rot.map((q, j) => mixQuat(a.rot![j]!, q, k)) : b.rot } : {}),
   };
 }
 

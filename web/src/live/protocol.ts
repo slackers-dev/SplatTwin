@@ -2,7 +2,7 @@
 //
 //   u8  Version (2)
 //   u8  Flags: 1 = nur Oberkoerper, 2 = gespiegelt, 4 = linke Hand dabei, 8 = rechte Hand dabei,
-//       16 = Gesicht dabei
+//       16 = Gesicht dabei, 32 = Gelenkwinkel dabei
 //   u32 Zeit beim Sender in ms (fortlaufende Uhr des Senders, fuer die Interpolation)
 //   i16 x, i16 z  Position am Boden in mm
 //   i16 Hoehe der Huefte relativ zum Stehen in mm (-32768 = unbekannt)
@@ -10,7 +10,9 @@
 //   je vorhandenes Gelenk 3 x i16 in 0,1 mm (reicht fuer +-3,2 m um die Huefte)
 //   je vorhandene Hand 21 x 3 x i16 in 0,1 mm
 //   Gesicht (falls dabei): Kopfdrehung 4 x i16 (Quaternion x 32767), u8 Mund offen (x 255)
-// Little Endian. Etwa 120 Bytes ohne, 370 Bytes mit beiden Haenden (JSON war 1 bis 2,3 KB).
+//   Gelenkwinkel (falls dabei, nur mit GVHMR): 22 x 4 x i16, Quaternion x 32767 je Gelenk von SMPL-X
+// Little Endian. Etwa 120 Bytes ohne, 370 Bytes mit beiden Haenden (JSON war 1 bis 2,3 KB), Gelenkwinkel
+// 176 Bytes mehr.
 // Der Server prueft nur die Laenge (server/stage.py: frame_ok) und stellt fuer die Zuschauer ein Byte
 // mit dem Platz davor (0 = A, 1 = B).
 import type { LiveFrame } from '../contracts';
@@ -29,6 +31,9 @@ const NO_HEIGHT = -32768;
 const SCALE = 10000; // 0,1 mm
 const HAND_POINTS = 21;
 const FACE_BYTES = 9;
+/** Gelenke von SMPL-X mit Winkel: Becken bis Handgelenke */
+export const ROT_JOINTS = 22;
+const ROT_BYTES = ROT_JOINTS * 8;
 
 const int16 = (v: number) => Math.max(-32767, Math.min(32767, Math.round(v)));
 
@@ -45,6 +50,8 @@ export interface FrameInput {
   hands: Hands<readonly (Vec3 | null)[]>;
   /** Kopf und Mund (core/face), null ohne Gesicht */
   face: FacePose | null;
+  /** Gelenkwinkel von SMPL-X (22 Quaternionen [x, y, z, w]), nur mit GVHMR */
+  rot?: readonly (readonly [number, number, number, number])[] | null;
 }
 
 /** Hand nur, wenn alle 21 Punkte da sind (sonst fehlt sie fuer den Avatar ohnehin). */
@@ -57,10 +64,13 @@ export function encodeFrame(f: FrameInput): ArrayBuffer {
     right = fullHand(f.hands.Right);
   const count = body.filter((p) => p !== null).length;
   const face = f.face && f.face.q.every(Number.isFinite) ? f.face : null;
-  const buf = new ArrayBuffer(HEADER + count * 6 + ((left ? 1 : 0) + (right ? 1 : 0)) * HAND_POINTS * 6 + (face ? FACE_BYTES : 0));
+  const rot = f.rot && f.rot.length === ROT_JOINTS && f.rot.every((q) => q.length === 4 && q.every(Number.isFinite)) ? f.rot : null;
+  const buf = new ArrayBuffer(
+    HEADER + count * 6 + ((left ? 1 : 0) + (right ? 1 : 0)) * HAND_POINTS * 6 + (face ? FACE_BYTES : 0) + (rot ? ROT_BYTES : 0),
+  );
   const v = new DataView(buf);
   v.setUint8(0, VERSION);
-  v.setUint8(1, (f.upper ? 1 : 0) | (f.mirror ? 2 : 0) | (left ? 4 : 0) | (right ? 8 : 0) | (face ? 16 : 0));
+  v.setUint8(1, (f.upper ? 1 : 0) | (f.mirror ? 2 : 0) | (left ? 4 : 0) | (right ? 8 : 0) | (face ? 16 : 0) | (rot ? 32 : 0));
   v.setUint32(2, Math.round(f.t) >>> 0, true);
   v.setInt16(6, int16(f.pos[0] * 1000), true);
   v.setInt16(8, int16(f.pos[1] * 1000), true);
@@ -82,7 +92,12 @@ export function encodeFrame(f: FrameInput): ArrayBuffer {
   if (face) {
     face.q.forEach((x, k) => v.setInt16(o + 2 * k, int16(x * 32767), true));
     v.setUint8(o + 8, Math.round(Math.max(0, Math.min(1, face.jaw)) * 255));
+    o += FACE_BYTES;
   }
+  rot?.forEach((q) => {
+    q.forEach((x, k) => v.setInt16(o + 2 * k, int16(x * 32767), true));
+    o += 8;
+  });
   return buf;
 }
 
@@ -110,6 +125,13 @@ export function decodeFrame(buf: ArrayBuffer, offset = 0): LiveFrame {
     flags & 16
       ? { q: [0, 1, 2, 3].map((k) => v.getInt16(o + 2 * k, true) / 32767) as FacePose['q'], jaw: v.getUint8(o + 8) / 255 }
       : null;
+  if (face) o += FACE_BYTES;
+  const rot =
+    flags & 32
+      ? Array.from({ length: ROT_JOINTS }, (_, j) =>
+          [0, 1, 2, 3].map((k) => v.getInt16(o + 8 * j + 2 * k, true) / 32767) as [number, number, number, number],
+        )
+      : undefined;
   return {
     t: v.getUint32(2, true),
     upper: !!(flags & 1),
@@ -119,5 +141,6 @@ export function decodeFrame(buf: ArrayBuffer, offset = 0): LiveFrame {
     pts,
     hands: { Left, Right },
     face,
+    ...(rot ? { rot } : {}),
   };
 }

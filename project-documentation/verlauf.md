@@ -2,6 +2,15 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 14.12.2026: Gelenkwinkel von GVHMR direkt auf den Avatar
+
+- [Entscheidung 0020](entscheidungen/0020-gelenkwinkel-von-gvhmr.md): Die App nimmt von GVHMR jetzt auch die
+  SMPL-X-Winkel und schickt sie im Livebild mit (`rot`). Die Bühne dreht die Knochen damit direkt, auch um
+  die Längsachse. Vorher gingen die Winkel verloren, weil nur Punkte ankamen.
+- Offline mit `data/gvhmr/beni`: Die Drehung von Unterarm, Hand, Becken und Fuss wich vorher im Mittel 11°
+  bis 33° von GVHMR ab, jetzt 0°. Das gilt auch für den LHM-Avatar in A-Pose, den Roboter und Avaturn.
+- Vergleich auf der Bühne mit `live.html?winkel=0`. Offen: Test mit Kamera, Pod und Bühne.
+
 ## 04.12.2026: Avatare von Avaturn auf der Bühne
 
 - Modelle mit Mixamo-Skelett als `data/runs/<name>/avatar.glb`: Die Bühne stellt sie statt Roboter oder
