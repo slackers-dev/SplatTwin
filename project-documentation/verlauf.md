@@ -12,6 +12,10 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Tiefe zittert (mm/Bild²): MediaPipe 13,6, GVHMR 3,2, EasyMocap offline 1,7, EasyMocap live 4,5. Knie im
   Mittel bei allen 29 bis 31° gebeugt. EasyMocap live etwa 0,14 s später, auf dem Mac ohne Pod.
 - EasyMocap live mit einer Kamera ist nur simuliert, noch nicht in Server und App.
+- Video umgebaut: Live-Varianten (MediaPipe, GVHMR live, EasyMocap live) über dem Kamerabild und von vorne
+  und von der Seite, darunter GVHMR offline und EasyMocap offline als Bestwert. Live kostet wenig: GVHMR live
+  15 mm neben GVHMR offline, EasyMocap live 34 mm neben EasyMocap offline. Die beiden Offline-Ergebnisse liegen
+  aber 10 cm auseinander (Schultern bis Knöchel, relativ zur Hüfte): Mit einer Kamera bleibt offen, welches stimmt.
 
 ## 15.12.2026: Vergleich mit drei Kameras vorbereitet
 
