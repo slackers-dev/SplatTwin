@@ -200,6 +200,8 @@ class Slot:
             else max(self.first + 1, min(round(end * FPS), len(self.times)))
         )
         self.video = d / "video.mp4"
+        self.lag = 0  # Kamerabilder, um die das Handyvideo spaeter gezeigt wird (synchron zur Buehne)
+        self.lag_info = ""
         if self.run and not (DATA / "runs" / self.run).is_dir():
             sys.exit(f"Lauf {self.run} fehlt in data/runs")
 
@@ -209,6 +211,10 @@ class Slot:
     def index(self, i: int) -> int:
         """Kamerabild zu Videobild i; nach dem Ende bleibt es beim letzten (halten)."""
         return min(self.first + i, self.end - 1)
+
+    def camera_index(self, i: int) -> int:
+        """Kamerabild fuer das Handyvideo daneben: um die Verzoegerung der Buehne spaeter."""
+        return max(0, self.index(i) - self.lag)
 
 
 def start_servers(folien: Path | None) -> list[subprocess.Popen]:
@@ -279,6 +285,118 @@ def label(img, text: str) -> None:
         )
 
 
+def open_page(pw, w: int, h: int, ruhig: bool = True):
+    browser = pw.chromium.launch(
+        channel="chrome", args=["--use-angle=metal", "--enable-gpu"]
+    )
+    page = browser.new_page(viewport={"width": w, "height": h}, device_scale_factor=1)
+    page.on(
+        "console",
+        lambda m: (
+            m.type in ("error", "warning") and print("Seite:", m.text, flush=True)
+        ),
+    )
+    page.goto(
+        f"http://127.0.0.1:{VITE_PORT}/buehne-video.html"
+        + ("" if ruhig else "?ruhig=0")
+    )
+    page.wait_for_function("window.buehne?.ready", timeout=120000)
+    return browser, page
+
+
+def lag_corr(cams, st, win, lag: int, swap: bool) -> float:
+    """Mittlere Korrelation der Armmerkmale Kamera (Bild i) gegen Buehne (Bild i + lag)."""
+    import numpy as np
+
+    n = len(st)
+    rs = []
+    for j in range(2):
+        k = (
+            1 - j if swap else j
+        )  # Spiegeln: linker Arm der Person ist der rechte des Avatars
+        for f in range(2):
+            x, y = cams[j][f][: n - lag], st[lag:n, 2 * k + f]
+            ok = np.isfinite(x) & np.isfinite(y) & win[: n - lag]
+            if ok.sum() > 5 * FPS:
+                rs.append(np.corrcoef(x[ok], y[ok])[0, 1])
+    return float(np.mean(rs)) if rs else -1.0
+
+
+def lag_file(person: str, quelle: str) -> Path:
+    return person_dir(person) / f"versatz-{quelle}.json"
+
+
+def measure(args: argparse.Namespace) -> None:
+    """Verzoegerung Kamera -> Buehne je Person: Armhoehe im Handyvideo (MediaPipe, ohne Glaettung) gegen
+    die Armhoehe des Avatars auf der Buehne, bester Versatz der Kreuzkorrelation."""
+    import numpy as np
+    from playwright.sync_api import sync_playwright
+
+    procs = start_servers(None)
+    try:
+        with sync_playwright() as pw:
+            for person in args.personen:
+                s = Slot("A", person, args.quelle, None, None, 0)
+                pts = person_dir(person) / "kamera-punkte.npz"
+                if not pts.exists():
+                    subprocess.run(["uv", "run", "python", "scripts/gvhmr-stream/mediapipe_punkte.py", str(s.video),
+                                    str(pts)], cwd=ROOT, check=True)  # fmt: skip
+                cam = np.load(pts)
+                img, found = cam["image"], cam["found"]
+                # Kamera je Arm: Hoehe der Hand ueber der Schulter und Abstand seitlich, in Rumpflaengen
+                sh = img[:, [11, 12], :2].mean(1)
+                hip = img[:, [23, 24], :2].mean(1)
+                torso = np.maximum(np.linalg.norm(hip - sh, axis=1), 1)
+                cams = []
+                for shi, wri in ((11, 15), (12, 16)):
+                    up = (img[:, shi, 1] - img[:, wri, 1]) / torso
+                    side = np.abs(img[:, wri, 0] - img[:, shi, 0]) / torso
+                    vis = found & (img[:, wri, 2] > 0.5)
+                    cams.append(
+                        [np.where(vis, up, np.nan), np.where(vis, side, np.nan)]
+                    )
+                browser, page = open_page(pw, 640, 360)
+                page.evaluate("(s) => window.buehne.setup(s)",
+                              {"slots": {"A": {"meta": {"name": s.name, "run": s.run}, "frames": s.frames}}})  # fmt: skip
+                stage = []
+                n = len(s.times)
+                for k in range(0, n, 300):
+                    steps = [
+                        {"t": i * 1000 / FPS, "times": {"A": s.times[i] * 1000}}
+                        for i in range(k, min(n, k + 300))
+                    ]
+                    for pr in page.evaluate("(st) => window.buehne.measure(st)", steps):
+                        a = pr.get("A")
+                        row = [float("nan")] * 4
+                        if a:
+                            for j in range(2):
+                                (hx, hy), (sx, sy) = a["hand"][j], a["shoulder"][j]
+                                row[2 * j : 2 * j + 2] = [hy - sy, abs(hx - sx)]
+                        stage.append(row)
+                browser.close()
+                n = min(len(stage), len(img))
+                st = np.array(stage[:n], float)
+                win = np.zeros(n, bool)
+                win[s.first : min(n, round(args.bis * FPS) if args.bis else n)] = True
+                if args.ab:
+                    win[: round(args.ab * FPS)] = False
+
+                best = max(((lag, sw, lag_corr(cams, st, win, lag, sw)) for lag in range(int(3 * FPS)) for sw in (False, True)),
+                           key=lambda q: q[2])  # fmt: skip
+                best = (best[0], best[2])
+                info = {
+                    "lag_frames": best[0],
+                    "lag_s": best[0] / FPS,
+                    "corr": round(best[1], 3),
+                }
+                lag_file(person, args.quelle).write_text(json.dumps(info) + "\n")
+                print(
+                    f"{person} ({args.quelle}): Buehne {info['lag_s']:.2f} s hinter der Kamera, r = {info['corr']}"
+                )
+    finally:
+        stop_servers(procs)
+
+
 def render(args: argparse.Namespace) -> None:
     import cv2
     import numpy as np
@@ -311,6 +429,17 @@ def render(args: argparse.Namespace) -> None:
                 args.bis_b,
             )
         )
+    for s in slots:
+        if args.versatz == "auto":
+            f = lag_file(s.person, args.quelle)
+            if f.exists():
+                s.lag = json.loads(f.read_text())["lag_frames"]
+                s.lag_info = "gemessen"
+            else:
+                print(f"{f} fehlt (messen {s.person}), Handyvideo ohne Versatz")
+        else:
+            s.lag = round(float(args.versatz) * FPS)
+            s.lag_info = "von Hand"
     n = (
         min(len(s) for s in slots)
         if args.kuerzer == "schneiden"
@@ -324,6 +453,12 @@ def render(args: argparse.Namespace) -> None:
     out.parent.mkdir(parents=True, exist_ok=True)
 
     w, h = STAGE_SIZE
+    if args.ansicht == "nah" and len(slots) == 2:
+        w = (
+            args.breite or 2560
+        )  # zwei Plaetze 7 m auseinander: breiteres Bild, damit die Avatare gross sind
+    elif args.breite:
+        w = args.breite
     caps = {s.slot: cv2.VideoCapture(str(s.video)) for s in slots}
     cam_w = {}
     for s in slots:
@@ -332,7 +467,7 @@ def render(args: argparse.Namespace) -> None:
             caps[s.slot].get(cv2.CAP_PROP_FRAME_HEIGHT),
         )
         cam_w[s.slot] = round(vw * h / vh / 2) * 2
-        caps[s.slot].set(cv2.CAP_PROP_POS_FRAMES, s.first)
+        caps[s.slot].set(cv2.CAP_PROP_POS_FRAMES, s.camera_index(0))
     total_w = w + sum(cam_w.values())
 
     def ffmpeg(path: Path, width: int) -> subprocess.Popen:
@@ -349,35 +484,26 @@ def render(args: argparse.Namespace) -> None:
     ff_cam = ffmpeg(out_cam, total_w)
     try:
         with sync_playwright() as pw:
-            browser = pw.chromium.launch(
-                channel="chrome", args=["--use-angle=metal", "--enable-gpu"]
-            )
-            page = browser.new_page(
-                viewport={"width": w, "height": h}, device_scale_factor=1
-            )
-            page.on(
-                "console",
-                lambda m: (
-                    m.type in ("error", "warning")
-                    and print("Seite:", m.text, flush=True)
-                ),
-            )
-            page.goto(f"http://127.0.0.1:{VITE_PORT}/buehne-video.html")
-            page.wait_for_function("window.buehne?.ready", timeout=120000)
+            browser, page = open_page(pw, w, h, ruhig=not args.ohne_ruhig)
             # Livebilder auf der Zeitachse ihrer Aufnahme; Bilder vor dem Start kommen beim ersten Rendern an
             setup = {
                 "slots": {
-                    s.slot: {"meta": {"name": s.name, "run": s.run}, "frames": s.frames}
+                    s.slot: {
+                        "meta": {"name": s.name, "run": s.run},
+                        "frames": s.frames,
+                        "window": [s.times[s.first], s.times[s.end - 1]],
+                    }
                     for s in slots
                 },
-                "view": args.ansicht,
+                "view": "publikum" if args.ansicht == "nah" else args.ansicht,
+                "zoom": args.ansicht == "nah",
                 "slides": {"doc": str(int(time.time())), "page": args.folie}
                 if folien
                 else None,
             }
             counts = page.evaluate("(s) => window.buehne.setup(s)", setup)
             print(f"Livebilder auf der Buehne: {counts}", flush=True)
-            last = {}
+            last, pos = {}, {sl.slot: sl.camera_index(0) - 1 for sl in slots}
             for i in range(n):
                 times = {s.slot: s.times[s.index(i)] * 1000 for s in slots}
                 page.evaluate(
@@ -391,13 +517,18 @@ def render(args: argparse.Namespace) -> None:
                 ff.stdin.write(stage.tobytes())
                 cams = {}
                 for s in slots:
-                    if s.first + i < s.end:
+                    # Handyvideo der Reihe nach lesen bis zum Bild, das jetzt dran ist (um lag spaeter)
+                    while pos[s.slot] < s.camera_index(i):
                         ok, img = caps[s.slot].read()
+                        pos[s.slot] += 1
                         if ok:
-                            last[s.slot] = cv2.resize(img, (cam_w[s.slot], h))
-                    cam = last.get(
-                        s.slot, np.zeros((h, cam_w[s.slot], 3), np.uint8)
-                    ).copy()
+                            last[s.slot] = img
+                    cam_img = last.get(s.slot)
+                    cam = (
+                        cv2.resize(cam_img, (cam_w[s.slot], h))
+                        if cam_img is not None
+                        else np.zeros((h, cam_w[s.slot], 3), np.uint8)
+                    )
                     label(cam, f"Kamera {s.name}")
                     cams[s.slot] = cam
                 row = (
@@ -418,6 +549,9 @@ def render(args: argparse.Namespace) -> None:
     for s in slots:
         print(
             f"Platz {s.slot}: {s.name}, Lauf {s.run or 'Roboter'}, {args.quelle}: {s.stats}"
+        )
+        print(
+            f"  Handyvideo {s.lag / FPS:.2f} s spaeter ({s.lag_info or 'ohne Versatz'})"
         )
 
 
@@ -482,9 +616,16 @@ def main() -> None:
     a.add_argument("--folie", type=int, default=1, help="Seite der Folien")
     a.add_argument(
         "--ansicht",
-        default="publikum",
-        choices=["publikum", "buehne", "folie", "A", "B"],
+        default="nah",
+        choices=["nah", "publikum", "buehne", "folie", "A", "B"],
+        help="nah: feste Kamera eng um die Presenter (Standard), sonst wie die Tasten der Buehne",
     )
+    a.add_argument("--breite", type=int,
+                   help="Breite der Buehne in px bei 1080 Hoehe (Standard 1920, mit nah und zwei Plaetzen 2560)")  # fmt: skip
+    a.add_argument("--versatz", default="auto",
+                   help="Handyvideo so viele s spaeter zeigen, synchron zur Buehne; auto: aus messen")  # fmt: skip
+    a.add_argument("--ohne-ruhig", action="store_true",
+                   help="Standort ohne core/root-hold (zum Vergleich)")  # fmt: skip
     a.add_argument(
         "--sekunden", type=float, help="nur so viele Sekunden (zum Ausprobieren)"
     )
@@ -492,6 +633,17 @@ def main() -> None:
         "--out", help="Ausgabe (Standard data/buehne-video/buehne-<personen>.mp4)"
     )
     a.set_defaults(func=render)
+
+    a = sub.add_parser("messen", help="Verzoegerung Kamera -> Buehne je Person messen")
+    a.add_argument("personen", nargs="+")
+    a.add_argument(
+        "--ab",
+        type=float,
+        help="nur ab dieser Sekunde vergleichen (Person steht im Bild)",
+    )
+    a.add_argument("--bis", type=float, help="nur bis zu dieser Sekunde vergleichen")
+    a.add_argument("--quelle", choices=["mediapipe", "gvhmr"], default="gvhmr")
+    a.set_defaults(func=measure)
 
     args = p.parse_args()
     args.func(args)

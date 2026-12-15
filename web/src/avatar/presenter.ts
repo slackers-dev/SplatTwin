@@ -4,6 +4,7 @@
 import * as THREE from 'three';
 import type { LiveFrame, StageMeta } from '../contracts';
 import { FrameBlend } from '../core/blend';
+import { RootHold } from '../core/root-hold';
 import type { Slot } from '../live/protocol';
 import { toVectors } from './points';
 import type { Retargeter } from './retarget';
@@ -19,6 +20,8 @@ const ROAM = 1.4; // so weit (m) darf ein Presenter von seinem Platz weglaufen
 // Gelenkwinkel von GVHMR (Entscheidung 0020) nutzen; zum Vergleich mit ?winkel=0 aus: dann wie bisher aus
 // den Punkten.
 const ROT_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('winkel') !== '0';
+// Standort ruhig halten (core/root-hold); zum Vergleich mit ?ruhig=0 aus: Position direkt aus dem Livebild.
+const HOLD_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ruhig') !== '0';
 
 // Splats nacheinander laden: auf schwachen Geraeten sonst zwei schwere Rechnungen gleichzeitig.
 let splatQueue: Promise<void> = Promise.resolve();
@@ -49,6 +52,8 @@ export class Presenter {
   private readonly spot: THREE.SpotLight;
   private readonly label: Label;
   private readonly blend = new FrameBlend();
+  /** Standort ruhig halten: Tiefe zittert, nur echte Schritte gehen durch (core/root-hold) */
+  private readonly hold = new RootHold();
   private splat: SplatAvatar | null = null;
   private splatRun = '';
   private splatOn = true;
@@ -199,8 +204,10 @@ export class Presenter {
       r.upperBodyOnly = f.upper;
       r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, handRot: ROT_ON ? f.handRot : null, dt });
       const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
-      r.model.position.x = clamp(f.pos[0]!);
-      r.model.position.z = clamp(f.pos[1]!);
+      if (!this.online) this.hold.reset(); // wieder da: Standort sofort, nicht hingleiten
+      const [x, z] = HOLD_ON ? this.hold.step(f.pos, dt ?? 0) : [f.pos[0]!, f.pos[1]!];
+      r.model.position.x = clamp(x);
+      r.model.position.z = clamp(z);
     }
     if (online !== this.online) {
       this.online = online;

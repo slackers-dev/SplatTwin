@@ -5,10 +5,12 @@
 // Presenter an (receive), dann update und frame wie in der Bildschleife der Buehne. So ist jedes Videobild
 // genau zu seiner Zeit, auch wenn das Rendern langsamer ist als Echtzeit.
 import '../live/style.css';
+import * as THREE from 'three';
 import type { LiveFrame, StageMeta } from '../../contracts';
 import { Presenter } from '../../avatar/presenter';
+import { RootHold } from '../../core/root-hold';
 import { loadRobotTemplate } from '../../avatar/robot';
-import { createRoom, seatPosition, type ViewName } from '../../avatar/room';
+import { createRoom, seatPosition, STAGE_Y, type ViewName } from '../../avatar/room';
 import { decodeFrame, type Slot } from '../../live/protocol';
 import { drawPlaceholder, loadSlides, renderSlide } from '../../slides/slides';
 import { byId } from '../../ui/dom';
@@ -21,13 +23,36 @@ interface Recorded {
 interface SlotSetup {
   meta: StageMeta;
   frames: Recorded[];
+  /** Zeitraum der Aufnahme im Video (s), fuer die Kamera der Ansicht nah */
+  window?: [number, number];
 }
 interface Setup {
   slots: Partial<Record<Slot, SlotSetup>>;
   view?: ViewName;
   /** Seite des Folien-PDFs (/stage/slides.pdf des eigenen Servers), null = Platzhalter der Buehne */
   slides?: { doc: string; page: number } | null;
+  /** Kamera nah an die Presenter: ganzer Koerper mit etwas Rand, die Leinwand darf angeschnitten sein */
+  zoom?: boolean;
 }
+
+/** Weltpunkte einiger Knochen je Platz, zum Messen der Verzoegerung gegen das Kamerabild */
+type XY = [number, number];
+type Probe = Partial<Record<Slot, { hand: [XY, XY]; shoulder: [XY, XY]; hips: [number, number, number] } | null>>;
+const PROBE_BONES = ['LeftHand', 'RightHand', 'LeftArm', 'RightArm', 'Hips'] as const;
+const boneCache = new WeakMap<THREE.Object3D, Map<string, THREE.Object3D>>();
+function bones(model: THREE.Object3D): Map<string, THREE.Object3D> {
+  let m = boneCache.get(model);
+  if (!m) {
+    m = new Map();
+    model.traverse((o) => {
+      const name = o.name.replace(/^mixamorig:?/, '');
+      if ((PROBE_BONES as readonly string[]).includes(name) && !m!.has(name)) m!.set(name, o);
+    });
+    boneCache.set(model, m);
+  }
+  return m;
+}
+const ROAM = 1.4; // wie presenter.ts
 
 const statusEl = byId('status');
 const presenters: Partial<Record<Slot, Presenter>> = {};
@@ -61,6 +86,82 @@ function drawHeader(): void {
   statusEl.textContent = live ? `live · ${live === 2 ? 'beide Presenter' : '1 Presenter'} auf der Bühne` : 'verbunden · warte auf die Presenter …';
 }
 
+/** Feste Kamera ueber die Plaetze, so nah, dass jeder Platz in seinem ganzen Bereich im Bild bleibt. */
+function frameSlots(setup: Setup): void {
+  // Bereich je Platz im gezeigten Zeitraum: wo der Presenter auf der Buehne steht (Standort ruhig gehalten wie im
+  // Presenter), 2. bis 98. Perzentil seitlich und in der Tiefe
+  const pts = (Object.entries(setup.slots) as [Slot, SlotSetup][]).flatMap(([slot, s]) => {
+    const [t0, t1] = s.window ?? [0, Infinity];
+    const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
+    const hold = new RootHold();
+    const xs: number[] = [],
+      zs: number[] = [];
+    let last: number | null = null;
+    for (const q of queues[slot]!.frames) {
+      if (q.frame.pos[0] === 0 && q.frame.pos[1] === 0) continue;
+      const [x, z] = hold.step(q.frame.pos, last === null ? 0 : (q.at - last) / 1000);
+      last = q.at;
+      if (q.at < t0 * 1000 || q.at > t1 * 1000) continue;
+      xs.push(clamp(x));
+      zs.push(clamp(z));
+    }
+    const pct = (vals: number[], k: number) => [...vals].sort((a, b) => a - b)[Math.floor(k * (vals.length - 1))] ?? 0;
+    return [0.02, 0.98].flatMap((kx) => [0.02, 0.98].map((kz) => seatPosition(slot).add(new THREE.Vector3(pct(xs, kx), 0, pct(zs, kz)))));
+  });
+  const xs = pts.map((p) => p.x),
+    zs = pts.map((p) => p.z);
+  const margin = 0.7; // m seitlich: ausgestreckte Arme
+  const target = new THREE.Vector3((Math.max(...xs) + Math.min(...xs)) / 2, STAGE_Y + 1.0, (Math.max(...zs) + Math.min(...zs)) / 2);
+  const cam = room.camera;
+  const t = Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  // Abstand zur Mitte: hoch genug fuer den ganzen Koerper, und jeder Punkt samt Rand seitlich im Bild (wer
+  // naeher an der Kamera steht, wirkt weiter aussen)
+  let d = 2.4 / 2 / t;
+  for (const p of pts) d = Math.max(d, (Math.abs(p.x - target.x) + margin) / (t * cam.aspect) + (p.z - target.z));
+  d *= 1.03;
+  cam.position.copy(target).addScaledVector(new THREE.Vector3(0, 0.12, 1).normalize(), d);
+  room.controls.target.copy(target);
+  room.controls.update();
+}
+
+function advance(t: number, times: Partial<Record<Slot, number>>): void {
+  for (const slot of ['A', 'B'] as const) {
+    const q = queues[slot];
+    const p = presenters[slot]!;
+    const now = times[slot] ?? t;
+    while (q && q.next < q.frames.length && q.frames[q.next]!.at <= now) {
+      const f = q.frames[q.next++]!;
+      p.receive(f.frame, f.at);
+    }
+    p.update(now);
+  }
+}
+
+const v = new THREE.Vector3();
+function probe(): Probe {
+  const out: Probe = {};
+  for (const slot of ['A', 'B'] as const) {
+    const p = presenters[slot]!;
+    if (!queues[slot]) continue;
+    const m = p.retargeter.model;
+    if (!p.online) {
+      out[slot] = null;
+      continue;
+    }
+    m.updateMatrixWorld(true);
+    const b = bones(m);
+    const xy = (n: string): XY => {
+      const o = b.get(n);
+      if (!o) return [NaN, NaN];
+      o.getWorldPosition(v);
+      return [v.x, v.y];
+    };
+    const hip = b.get('Hips')?.getWorldPosition(v) ?? v.set(NaN, NaN, NaN);
+    out[slot] = { hand: [xy('LeftHand'), xy('RightHand')], shoulder: [xy('LeftArm'), xy('RightArm')], hips: [hip.x, hip.y, hip.z] };
+  }
+  return out;
+}
+
 const api = {
   ready: true,
   /** Rueckgabe je Platz: Livebilder, davon mit Gelenkwinkeln (rot) und mit Fingerwinkeln (handRot) */
@@ -81,6 +182,7 @@ const api = {
       : drawPlaceholder(room.screenCanvas, 'Gleich geht es los');
     room.screenChanged(aspect);
     room.setView(setup.view ?? 'publikum', true);
+    if (setup.zoom) frameSlots(setup);
     // warten, bis Modelle und Splats geladen sind (Presenter.loading, dazu das Modell aus avatar.glb)
     for (let i = 0; i < 600; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -91,16 +193,7 @@ const api = {
   /** Buehne zeichnen; je Platz die Zeit seiner Aufnahme (ms), bis zu der die Livebilder angekommen sind.
    *  Jeder Platz hat seine eigene Aufnahme und damit seine eigene Uhr. t: Zeit des Videos (ms). */
   async render(t: number, times: Partial<Record<Slot, number>>): Promise<void> {
-    for (const slot of ['A', 'B'] as const) {
-      const q = queues[slot];
-      const p = presenters[slot]!;
-      const now = times[slot] ?? t;
-      while (q && q.next < q.frames.length && q.frames[q.next]!.at <= now) {
-        const f = q.frames[q.next++]!;
-        p.receive(f.frame, f.at);
-      }
-      p.update(now);
-    }
+    advance(t, times);
     drawHeader();
     // Spark sortiert die Kleckse nebenher: ein paar Durchgaenge mit derselben Haltung, dann ist das Bild fertig
     for (let k = 0; k < 2; k++) {
@@ -108,6 +201,13 @@ const api = {
       await nextFrame();
     }
     room.frame(t);
+  },
+  /** Ohne Zeichnen weiterrechnen (Messen): viele Zeitpunkte auf einmal, je einer pro Videobild. */
+  measure(steps: { t: number; times: Partial<Record<Slot, number>> }[]): Probe[] {
+    return steps.map(({ t, times }) => {
+      advance(t, times);
+      return probe();
+    });
   },
 };
 (window as unknown as { buehne: typeof api }).buehne = api;

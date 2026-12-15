@@ -91,7 +91,7 @@ Der Browser erkennt und trackt nichts: Er empfängt die Punkte und baut daraus d
 
 | Ordner | Aufgabe | Darf benutzen |
 |---|---|---|
-| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
+| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Standort ruhig halten, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
 | `contracts/` | aus `contracts/*.schema.json` erzeugte Typen | – |
 | `avatar/` | three.js: Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++ und ExAvatar), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
 | `live/` | Binärformat der Live-Bilder, Empfang über WebSockets, `/api/info` | `core`, `contracts` |
@@ -123,6 +123,11 @@ Boden.
 
 **Überblendung.** Die Bühne spielt die Bilder mit kurzer Verzögerung im Takt des Senders ab und blendet
 zwischen ihnen (`core/blend.ts`), damit die Bewegung auch bei 10 bis 30 Bildern pro Sekunde flüssig ist.
+
+**Standort.** Die Position am Boden (`pos`) kommt aus einer Kamera und schwankt in der Tiefe um 10 bis
+20 cm von Bild zu Bild. Der Presenter bleibt darum stehen, solange die geglättete Position in einer Zone um
+seinen Standort bleibt (seitlich 12 cm, in der Tiefe 30 cm), und geht erst bei einem echten Schritt weich
+hinterher (`core/root-hold.ts`, Zeitkonstanten in Sekunden). Zum Vergleich `live.html?ruhig=0`.
 
 **Arme auf der Bühne.** Fehlt ein Ellbogen oder Handgelenk, hängt der Arm entspannt statt in der
 Ruhehaltung des Modells (T-Pose), ein auftauchendes Gelenk blendet in etwa 0,25 s weich ein

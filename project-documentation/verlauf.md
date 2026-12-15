@@ -2,6 +2,14 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 15.12.2026: Avatar steht still, Bühnenvideo synchron
+
+- Die Bühne hält den Standort eines Presenters ruhig (`core/root-hold.ts`): Die Position aus der Kamera
+  zittert vor allem in der Tiefe, die Avatare wankten vor und zurück, obwohl die Personen still standen.
+  Beim Stehen schwankte der Standort im Mittel um 1 bis 8 cm, jetzt um 0 cm; echte Schritte gehen weiter mit.
+- Bühnenvideo: `messen` bestimmt die Verzögerung Kamera bis Bühne aus den Armbewegungen (Beni 1,0 s,
+  Kevin 0,9 s mit GVHMR), das Handyvideo daneben läuft um so viel später. Neue Ansicht `nah` als Standard.
+
 ## 14.12.2026: Bühnenvideo aus Handyvideos
 
 - [`scripts/buehne-video`](../scripts/buehne-video/README.md): Ein Handyvideo läuft als Kamera durch die

@@ -44,6 +44,13 @@ uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --b
 uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --a beni --b kevin    # beide
 ```
 
+Verzögerung Kamera bis Bühne einmal pro Person und Quelle messen (Armbewegung im Handyvideo gegen die des
+Avatars, bester Versatz; braucht die Bildpunkte des Handyvideos, rechnet sie beim ersten Mal):
+
+```sh
+uv run --with playwright python scripts/buehne-video/buehne_video.py messen kevin --ab 6.5 --bis 36.5 --quelle gvhmr
+```
+
 Ergebnis in `data/buehne-video/`: `buehne-<personen>-<quelle>.mp4` (Bühne, 1920×1080) und
 `…-mit-kamera.mp4` (Handyvideo von A links, von B rechts der Bühne).
 
@@ -62,6 +69,19 @@ nie ab. Beginnt das Video mit dem Weg zur Kamera, kann der Bezug zu hoch landen,
 ganze Zeit in den Knien. Live drückt man dafür aufrecht stehend «Position zurücksetzen»; hier dasselbe mit
 `aufnehmen <person> --zuruecksetzen 15` (Sekunde im Video, mehrere möglich).
 
+Die Hauptversion für die Präsentation (Kevin auf A, Beni auf B, Gehen zur Kamera und weg weggeschnitten):
+
+```sh
+uv run --with playwright python scripts/buehne-video/buehne_video.py messen kevin --ab 6.5 --bis 36.5
+uv run --with playwright python scripts/buehne-video/buehne_video.py messen beni --ab 4 --bis 37.5
+uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --quelle gvhmr \
+    --a kevin --ab-a 6.5 --bis-a 36.5 --b beni --ab-b 4 --bis-b 37.5 --kuerzer schneiden \
+    --out data/buehne-video/buehne-kevin-beni-gvhmr-nah.mp4
+```
+
+Mit der Ansicht `nah` und zwei Plätzen ist die Bühne 2560×1080 breit: Die Plätze stehen 7 m auseinander,
+in 16:9 wären die Avatare klein.
+
 `aufnehmen --gvhmr` schreibt `aufnahme-gvhmr.json` und `aufnahme-mediapipe.json` aus derselben Erkennung.
 
 ## Optionen beim Rendern
@@ -75,7 +95,9 @@ ganze Zeit in den Knien. Live drückt man dafür aufrecht stehend «Position zur
 | `--kuerzer halten` | Standard: Das Video dauert so lang wie die längere Aufnahme, die kürzere bleibt am Ende in ihrer letzten Haltung stehen (die Zeit ihres Platzes steht still, darum wird der Presenter nicht «wartet») |
 | `--kuerzer schneiden` | Video endet mit der kürzeren Aufnahme |
 | `--folien x.pdf`, `--folie 3` | Folien auf der Leinwand, sonst der Platzhalter der Bühne («Gleich geht es los») |
-| `--ansicht` | `publikum` (Standard), `buehne`, `folie`, `A`, `B` wie die Tasten 1 bis 5 der Bühne |
+| `--ansicht` | `nah` (Standard): feste Kamera eng um die Presenter, ganzer Körper mit etwas Rand, die Leinwand angeschnitten. Sonst `publikum`, `buehne`, `folie`, `A`, `B` wie die Tasten 1 bis 5 der Bühne |
+| `--versatz auto` | Standard: Handyvideo um die gemessene Verzögerung der Bühne später (aus `messen`), damit Kamera und Avatar gleichzeitig dasselbe tun. `--versatz 0` zeigt beide wie live, Zahl = Sekunden von Hand |
+| `--ohne-ruhig` | Standort ohne Ruhighalten (`core/root-hold.ts`), zum Vergleich |
 | `--sekunden` | nur so viele Sekunden, zum Ausprobieren |
 
 Eine Schleife der kürzeren Aufnahme gibt es nicht: Beim Sprung zurück liefe die Zeit im Livebild rückwärts,
