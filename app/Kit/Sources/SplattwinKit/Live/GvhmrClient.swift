@@ -13,44 +13,13 @@ import simd
 // Finger (Entscheidung 0021): Mit hands schneidet der Client auch beide Haende aus (Box aus Handgelenk,
 // Zeige- und kleinem Finger und Ellbogen), der Server rechnet sie mit WiLoR und schickt MANO-Winkel zurueck.
 //
-// Alles auf einer eigenen Warteschlange. Faellt die Verbindung weg, verbindet der Client alle 2 s neu.
+// Alles auf einer eigenen Warteschlange. Faellt die Verbindung weg, verbindet der Client alle 2 s neu
+// (PoseSocket, geteilt mit EasymocapClient).
 
 public final class GvhmrClient: @unchecked Sendable {
     /** Koerper eines Bildes vom Server (pose in gvhmr-stream). */
-    public struct Pose: Sendable, Equatable {
-        /** t der Anfrage dieses Bildes (Aufnahmezeit in ms) */
-        public var t: Double
-        /** 17 Punkte in der Reihenfolge von bodyIndices, Meter, Ursprung Mitte der Huefte */
-        public var pts: [Vec3]
-        /** Rechenzeit des Servers in ms */
-        public var ms: Double
-        /** Dieselben Punkte im ganzen Bild (0..1 von oben links), fuer die Vorschau; nil bei aelteren Servern */
-        public var img: [(x: Double, y: Double)]?
-        /** Gelenkwinkel aus den SMPL-X-Parametern (SmplxRotations.world), nil ohne smplx */
-        public var rot: [SIMD4<Double>]?
-        /** Fingerwinkel aus MANO (ManoRotations.world), nil ohne Haende */
-        public var handRot: LiveHandRot?
-
-        public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil,
-                    rot: [SIMD4<Double>]? = nil, handRot: LiveHandRot? = nil) {
-            self.t = t
-            self.pts = pts
-            self.ms = ms
-            self.img = img
-            self.rot = rot
-            self.handRot = handRot
-        }
-
-        public static func == (a: Pose, b: Pose) -> Bool {
-            a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.rot == b.rot && a.handRot == b.handRot
-                && a.img?.map(\.x) == b.img?.map(\.x) && a.img?.map(\.y) == b.img?.map(\.y)
-        }
-    }
-
-    public enum Reply: Equatable {
-        case pose(Pose)
-        case status(state: String, message: String?)
-    }
+    public typealias Pose = RemoteBodyPose
+    public typealias Reply = RemoteBodyReply
 
     /** MediaPipe-Indizes der 17 Punkte (BODY in web/src/live/protocol.ts) */
     public static let bodyIndices = [0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32]
@@ -73,57 +42,46 @@ public final class GvhmrClient: @unchecked Sendable {
     /** Koerper eines Bildes, auf der Warteschlange des Clients */
     public var onPose: (@Sendable (Pose) -> Void)?
     /** Zustand fuer die Oberflaeche (deutsch), auf der Warteschlange des Clients */
-    public var onStatus: (@Sendable (String) -> Void)?
+    public var onStatus: (@Sendable (String) -> Void)? {
+        didSet { socket.onStatus = onStatus }
+    }
 
-    private let queue = DispatchQueue(label: "splattwin.gvhmr", qos: .userInteractive)
-    private let urlSession = URLSession(configuration: .ephemeral)
+    private let socket = PoseSocket(label: "splattwin.gvhmr")
+    private var queue: DispatchQueue { socket.queue }
     private let ci = CIContext(options: [.cacheIntermediates: false])
 
     // Nur auf `queue`
-    private var task: URLSessionWebSocketTask?
-    private var url: URL?
-    private var running = false
-    private var connected = false
-    private var inFlight = 0
-    private var generation = 0
     private var sent = 0
     /** Kuerzeste Zeit von Aufnahme bis Antwort seit dem Verbinden (s) und ob die Haende wegen Stau ruhen */
     private var minLag: Double?
     private var handsPaused = false
 
-    public init() {}
+    public init() {
+        socket.onText = { [weak self] text in
+            guard let self, let reply = Self.parse(text) else { return }
+            self.handle(reply)
+        }
+    }
 
     /** Verbinden (oder mit neuer Adresse neu verbinden). base z. B. ws://127.0.0.1:8765, delay in Bildern. */
     public func start(base: String, delay: Int) {
         queue.async { [self] in
-            let trimmed = base.trimmingCharacters(in: .whitespaces)
-            guard var c = URLComponents(string: trimmed.isEmpty ? Self.defaultURL : trimmed) else {
+            guard let url = PoseSocket.url(base: base, fallback: Self.defaultURL, delay: delay, maxDelay: 60) else {
                 onStatus?("Adresse ungültig: \(base)")
                 return
             }
-            c.path = c.path.isEmpty ? "/" : c.path
-            c.queryItems = [URLQueryItem(name: "delay", value: String(max(0, min(60, delay))))]
-            url = c.url
-            running = true
-            connect()
+            socket.start(url)
         }
     }
 
     public func stop() {
-        queue.async { [self] in
-            running = false
-            generation += 1
-            task?.cancel(with: .goingAway, reason: nil)
-            task = nil
-            connected = false
-            onStatus?("aus")
-        }
+        queue.async { [self] in socket.stop() }
     }
 
     /** Bild von Kamera A mit dem Ergebnis der Erkennung. Ohne Person, ohne Verbindung oder bei Stau: nichts. */
     public func submit(jpeg: Data, frame: PoseFrame) {
         queue.async { [self] in
-            guard running, connected, let task, inFlight < 3 else { return }
+            guard socket.running, socket.connected else { return }
             guard let image = frame.image, let box = Self.box(image, width: frame.width, height: frame.height)
             else { return }
             let withHands = hands && !handsPaused && sent % max(1, handEvery) == 0
@@ -136,55 +94,7 @@ public final class GvhmrClient: @unchecked Sendable {
             let handCrops = zip(handBoxes, crops.dropFirst()).map { (right: $0.right, box: $0.box, jpeg: $1) }
             let data = Self.request(t: frame.stamp * 1000, box: box, focal: nil,
                                     width: frame.width, height: frame.height, jpeg: crop, hands: handCrops)
-            inFlight += 1
-            sent += 1
-            task.send(.data(data)) { [weak self] error in
-                guard let self else { return }
-                self.queue.async {
-                    self.inFlight -= 1
-                    if let error { self.onStatus?("Senden: \(error.localizedDescription)") }
-                }
-            }
-        }
-    }
-
-    // MARK: Verbindung (auf `queue`)
-
-    private func connect() {
-        guard running, let url else { return }
-        generation += 1
-        let gen = generation
-        task?.cancel(with: .goingAway, reason: nil)
-        connected = false
-        inFlight = 0
-        minLag = nil
-        handsPaused = false
-        let t = urlSession.webSocketTask(with: url)
-        t.maximumMessageSize = 1 << 22
-        task = t
-        onStatus?("verbinde mit \(url.host ?? "?"):\(url.port ?? 0) …")
-        t.resume()
-        receive(t, gen: gen)
-    }
-
-    private func receive(_ t: URLSessionWebSocketTask, gen: Int) {
-        t.receive { [weak self] result in
-            guard let self else { return }
-            self.queue.async {
-                guard gen == self.generation else { return }
-                switch result {
-                case let .success(message):
-                    if case let .string(text) = message, let reply = Self.parse(text) { self.handle(reply) }
-                    self.receive(t, gen: gen)
-                case let .failure(error):
-                    self.connected = false
-                    self.onStatus?("getrennt (\(error.localizedDescription)), neuer Versuch in 2 s")
-                    self.queue.asyncAfter(deadline: .now() + 2) { [weak self] in
-                        guard let self, gen == self.generation, self.running else { return }
-                        self.connect()
-                    }
-                }
-            }
+            if socket.send(.data(data)) { sent += 1 }
         }
     }
 
@@ -206,8 +116,9 @@ public final class GvhmrClient: @unchecked Sendable {
         case let .status(state, message):
             switch state {
             case "ready":
-                connected = true
-                onStatus?("verbunden")
+                minLag = nil
+                handsPaused = false
+                socket.markReady()
             case "error":
                 onStatus?("Fehler vom Server: \(message ?? "?")")
             default:

@@ -154,6 +154,7 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.server.terminate()
+                self?.tracking.terminate()
                 self?.runner.cancel()
             }
         }

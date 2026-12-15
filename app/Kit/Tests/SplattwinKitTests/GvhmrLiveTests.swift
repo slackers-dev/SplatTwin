@@ -55,7 +55,7 @@ final class GvhmrLiveTests: XCTestCase {
         }
         client.onStatus = { status.add($0) }
         let viaGvhmr = Counter(), viaMediaPipe = Counter()
-        session.onSnapshot = { $0.gvhmrActive ? viaGvhmr.add() : viaMediaPipe.add() }
+        session.onSnapshot = { $0.remoteActive ? viaGvhmr.add() : viaMediaPipe.add() }
         session.setGvhmr(true)
         client.start(base: "", delay: 10)
 

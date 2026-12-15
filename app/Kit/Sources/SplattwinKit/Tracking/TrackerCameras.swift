@@ -72,6 +72,17 @@ public struct TrackerCameras: Sendable {
         return .pinhole(aspect: aspect, focal: focal(cam))
     }
 
+    /**
+     * Punkt im System der Kamera (Meter, y nach unten, z in Blickrichtung) -> Bildpunkt 0..1 von oben links,
+     * das Gegenstueck zu model(cam).normalize ohne Verzeichnung (fuer die Vorschau). nil hinter der Kamera.
+     */
+    public func project(_ cam: TrackCamera, _ p: Vec3) -> (x: Double, y: Double)? {
+        guard p.z > 1e-3 else { return nil }
+        if let k = intrinsics[cam] { return (k.fx * p.x / p.z + k.cx, k.fy * p.y / p.z + k.cy) }
+        let f = focal(cam), a = aspect[cam] ?? 16.0 / 9.0
+        return (p.x / p.z * f / a + 0.5, p.y / p.z * f + 0.5)
+    }
+
     /** Seitenverhaeltnis aus der Bildgroesse nachfuehren (ungueltige Groessen ignorieren). */
     public mutating func setImageSize(_ cam: TrackCamera, width: Int, height: Int) {
         guard width > 0, height > 0 else { return }

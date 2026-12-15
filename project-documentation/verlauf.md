@@ -2,6 +2,35 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 15.12.2026: Vergleichsvideo mit einer Kamera, EasyMocap live mit einer Kamera
+
+- Zwei Kameras fallen aus dem Umfang des Projekts. Der Vergleich läuft darum mit einer Kamera auf derselben
+  echten Aufnahme: MediaPipe, GVHMR (Pod, live 0,53 s später), EasyMocap offline (lokal gerechnet) und neu
+  EasyMocap live (`scripts/easymocap-live/livefit_mono.py`, gleitendes Fenster wie mono-smpl, SPIN pro Bild).
+- Video mit Ansicht von vorne und von der Seite, Teil «wie live» und Vor- und Nachteilen:
+  `scripts/gvhmr-stream/varianten_video.py`, Ergebnis `data/vergleich/varianten.mp4`.
+- Tiefe zittert (mm/Bild²): MediaPipe 13,6, GVHMR 3,2, EasyMocap offline 1,7, EasyMocap live 4,5. Knie im
+  Mittel bei allen 29 bis 31° gebeugt. EasyMocap live etwa 0,14 s später, auf dem Mac ohne Pod.
+- EasyMocap live mit einer Kamera ist nur simuliert, noch nicht in Server und App.
+- Video umgebaut: Live-Varianten (MediaPipe, GVHMR live, EasyMocap live) über dem Kamerabild und von vorne
+  und von der Seite, darunter GVHMR offline und EasyMocap offline als Bestwert. Live kostet wenig: GVHMR live
+  15 mm neben GVHMR offline, EasyMocap live 34 mm neben EasyMocap offline. Die beiden Offline-Ergebnisse liegen
+  aber 10 cm auseinander (Schultern bis Knöchel, relativ zur Hüfte): Mit einer Kamera bleibt offen, welches stimmt.
+- Video in einer Reihe: Kamerabild mit den Live-Varianten, daneben Live von der Seite, rechts GVHMR offline und
+  EasyMocap offline als 3D-Figuren (SMPL-Netz), um die der Blick kreist. GVHMR sass im Bild 13 cm zu tief: SMPL-X
+  dreht um sein eigenes Becken, das anders liegt als das von SMPL. Jetzt wird das Becken von SMPL-X verwendet.
+- Danach nochmals umgebaut: drei gleich grosse Felder, alle Varianten auf demselben Bild ohne Verzögerung.
+  Die Seitenansicht hat den Massstab des Kamerabilds, die Offline-Figuren liegen halbtransparent über dem Video.
+
+## 15.12.2026: Vergleich mit drei Kameras vorbereitet
+
+- `scripts/vergleich-3kam`: misst MediaPipe (eine und zwei Kameras), EasyMocap (zwei Kameras) und GVHMR
+  (eine Kamera) an einer echten Aufnahme. Kamera C rechnet bei keinem Verfahren mit und dient als Prüfstein:
+  Fehler in der Sicht von C, dazu 3D, Knie- und Ellbogenwinkel, Rumpf, Zittern und Rechenzeit.
+- Zeitabgleich über einen Klatscher, Kalibrierung mit einem ChArUco-Brett. Linse und Lage von B und C werden
+  an einer Punktwolke aus A gemeinsam angepasst (bei gerenderten Brettern 7 mm statt 70 mm daneben).
+- Geprüft mit künstlichen Daten. Die echte Aufnahme fehlt noch, die Anleitung steht in der README.
+
 ## 14.12.2026: Finger live über den GVHMR-Server
 
 - Die App schickt jedes zweite Bild beide Hände als Ausschnitt mit, der GVHMR-Server rechnet sie mit WiLoR
@@ -27,6 +56,17 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Offline mit `data/gvhmr/beni`: Die Drehung von Unterarm, Hand, Becken und Fuss wich vorher im Mittel 11°
   bis 33° von GVHMR ab, jetzt 0°. Das gilt auch für den LHM-Avatar in A-Pose, den Roboter und Avaturn.
 - Vergleich auf der Bühne mit `live.html?winkel=0`. Offen: Test mit Kamera, Pod und Bühne.
+
+## 04.12.2026: Körper live mit EasyMocap aus zwei Kameras
+
+- [Entscheidung 0019](entscheidungen/0019-easymocap-live-zwei-kameras.md): dritte Wahl «Körper» in der
+  Mac-App. Ein Server auf dem Mac (`scripts/easymocap-live`) passt SMPL an die triangulierten Punkte beider
+  Kameras an, im gleitenden Fenster mit 3 Bildern Verzögerung. Ausgangspunkt war Kevins Versuch mit
+  EasyMocap offline und einer Kamera (Branch `feat/avaturn-easymocap`).
+- Eigenes Gauss-Newton statt LBFGS, gleiche Terme und Gewichte: 10 ms statt 91 ms pro Bild.
+- Synthetisch (Bewegung aus GVHMR, zwei virtuelle Kameras, 5 px Rauschen): 19 mm statt 45 mm nur
+  trianguliert, Zittern 7 statt 117 mm/Bild². Ganzer Weg der App mit Server: 297 von 300 Posen.
+- Noch nicht mit echten Kameras getestet.
 
 ## 04.12.2026: Avatare von Avaturn auf der Bühne
 
