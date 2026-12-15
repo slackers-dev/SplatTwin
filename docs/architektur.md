@@ -27,7 +27,7 @@
                      WebSocket /ws/stage (+ contracts/stage-slides)
                                    ▼
         web: live.html (Bühne für alle)   control.html (Regie: Folien)
-        Punkte → Skelett → Splat (avatar/)
+        Punkte (mit GVHMR auch Gelenkwinkel) → Skelett → Splat (avatar/)
 ```
 
 Die Naht zwischen Rekonstruktion und Avatar ist der Lauf-Ordner, die Naht zwischen Tracking und Bühne das

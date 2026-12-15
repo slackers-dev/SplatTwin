@@ -8,8 +8,12 @@ Bildern, als 17 Punkte wie MediaPipe und als SMPL-X-Parameter. Kamera fest, ohne
 Fenster wie in der Simulation (gvhmr_stream_sim.py): die echten Bilder vorne, hinten aufgefuellt und
 ueber `length` ausgeblendet. So bleibt die Form fest (CUDA Graphs) und das Ergebnis gleich.
 
+Finger (Entscheidung 0021): Schickt die App Hand-Ausschnitte mit, rechnet sie ein Helfer in der Umgebung
+von WiLoR (wilor_worker.py, eigener Prozess). Sie gehen gleich beim Eintreffen an den Helfer und kommen
+mit dem Koerper desselben Bildes zurueck (Feld mano), also mit derselben Verzoegerung.
+
 Start auf dem Pod (poddo-Aufgabe gvhmr-server):
-  python gvhmr_server.py --gvhmr $POD_DO_ENV/GVHMR --port 8765
+  python gvhmr_server.py --gvhmr $POD_DO_ENV/GVHMR --port 8765 [--wilor .../WiLoR --worker wilor_worker.py]
 """
 
 from __future__ import annotations
@@ -19,7 +23,9 @@ import asyncio
 import json
 import os
 import struct
+import subprocess
 import sys
+import threading
 import time
 from collections import deque
 from concurrent.futures import ThreadPoolExecutor
@@ -62,6 +68,10 @@ def parse_args() -> argparse.Namespace:
         "--no-compile",
         action="store_true",
         help="ohne torch.compile (schneller Start, langsam)",
+    )
+    p.add_argument("--wilor", help="WiLoR mit eigener .venv: Finger rechnen")
+    p.add_argument(
+        "--worker", default="wilor_worker.py", help="Pfad zu wilor_worker.py"
     )
     p.add_argument(
         "--no-flip",
@@ -157,6 +167,8 @@ class Engine:
             err.round(1).tolist(),
             flush=True,
         )
+
+    hands: HandWorker | None = None
 
     def stream(self, delay: int) -> Stream:
         return Stream(delay, self.torch)
@@ -301,6 +313,9 @@ class Engine:
         }
         tick("dekodieren")
         ms = 1000 * (time.perf_counter() - t0)
+        mano = self.hands.take(st.t[idx]) if self.hands else None
+        if mano is not None:
+            parts["wilor"] = self.hands.ms
         return {
             "type": "pose",
             "t": st.t[idx],
@@ -310,6 +325,7 @@ class Engine:
                 k: out_np[k].round(5).tolist()
                 for k in ("global_orient", "body_pose", "betas", "transl")
             },
+            **({"mano": mano} if mano is not None else {}),
             "ms": round(ms, 2),
             "parts": {k: round(v, 2) for k, v in parts.items()},
         }
@@ -428,13 +444,86 @@ class Stream:
         self.length.fill_(self.n)
 
 
-def parse_request(msg: bytes) -> tuple[dict, bytes]:
+class HandWorker:
+    """WiLoR im eigenen Prozess (wilor_worker.py). Ergebnisse je t, bis der Koerper dieses Bildes rausgeht."""
+
+    MAX_IN_FLIGHT = 2
+
+    def __init__(self, wilor: str, worker: str):
+        py = str(Path(wilor) / ".venv" / "bin" / "python")
+        self.proc = subprocess.Popen(
+            [py, str(Path(worker).resolve()), "--wilor", wilor],
+            stdin=subprocess.PIPE,
+            stdout=subprocess.PIPE,
+        )
+        self.lock = threading.Lock()
+        self.results: dict[float, dict] = {}
+        self.in_flight = 0
+        self.ms = 0.0
+        ready = self._read()
+        if not ready or not ready.get("ready"):
+            raise RuntimeError("WiLoR-Helfer nicht bereit")
+        print(f"WiLoR bereit: {ready}", flush=True)
+        threading.Thread(target=self._reader, daemon=True).start()
+
+    def _read(self) -> dict | None:
+        head = self.proc.stdout.read(4)
+        if len(head) < 4:
+            return None
+        (n,) = struct.unpack("<I", head)
+        return json.loads(self.proc.stdout.read(n))
+
+    def _reader(self) -> None:
+        while (msg := self._read()) is not None:
+            with self.lock:
+                self.in_flight = max(0, self.in_flight - 1)
+                if "mano" in msg:
+                    self.results[msg["t"]] = msg["mano"]
+                    self.ms = msg.get("ms", 0.0)
+                    # alte Ergebnisse, deren Koerper verworfen wurde, nicht ewig halten
+                    while len(self.results) > 2 * WINDOW:
+                        self.results.pop(next(iter(self.results)))
+                else:
+                    print(f"WiLoR: {msg.get('error')}", flush=True)
+        print("WiLoR-Helfer beendet", flush=True)
+
+    def submit(self, t: float, hands: list[tuple[bool, bytes]]) -> None:
+        """Ausschnitte an den Helfer; bei Stau verworfen (die App haelt die Finger dann)."""
+        if not hands:
+            return
+        with self.lock:
+            if self.in_flight >= self.MAX_IN_FLIGHT:
+                return
+            self.in_flight += 1
+        hdr = {"t": t, "hands": [{"right": r, "bytes": len(j)} for r, j in hands]}
+        head = json.dumps(hdr).encode()
+        self.proc.stdin.write(
+            struct.pack("<I", len(head)) + head + b"".join(j for _, j in hands)
+        )
+        self.proc.stdin.flush()
+
+    def take(self, t: float) -> dict | None:
+        with self.lock:
+            return self.results.pop(t, None)
+
+
+def parse_request(msg: bytes) -> tuple[dict, bytes, list[tuple[bool, bytes]]]:
+    """Kopf, JPEG der Person und Hand-Ausschnitte (hinter der Person, je hands[i].bytes lang)."""
     (n,) = struct.unpack_from("<I", msg, 0)
     hdr = json.loads(msg[4 : 4 + n].decode())
     for key in ("t", "box", "size"):
         if key not in hdr:
             raise ValueError(f"Kopf ohne {key}")
-    return hdr, msg[4 + n :]
+    body = msg[4 + n :]
+    sizes = [int(h["bytes"]) for h in hdr.get("hands") or []]
+    if sum(sizes) > len(body):
+        raise ValueError("Hand-Ausschnitte laenger als die Nachricht")
+    end = len(body) - sum(sizes)
+    hands, o = [], end
+    for h, size in zip(hdr.get("hands") or [], sizes):
+        hands.append((h.get("side") == "right", body[o : o + size]))
+        o += size
+    return hdr, body[:end], hands
 
 
 async def main() -> None:
@@ -476,7 +565,7 @@ async def main() -> None:
                     # Rueckstau: aelteste Bilder verwerfen, nur das neueste rechnen (Puffer bleibt zeitlich echt)
                     while len(pending) > 2:
                         pending.popleft()
-                    hdr, jpeg = pending.popleft()
+                    hdr, jpeg, _ = pending.popleft()
                     try:
                         res = await loop.run_in_executor(
                             gpu, engine.step, st, hdr, jpeg
@@ -497,7 +586,10 @@ async def main() -> None:
                 if isinstance(msg, str):
                     continue
                 try:
-                    pending.append(parse_request(msg))
+                    req = parse_request(msg)
+                    if engine.hands and req[2]:
+                        engine.hands.submit(req[0]["t"], req[2])
+                    pending.append(req)
                 except Exception as e:  # noqa: BLE001
                     await ws.send(
                         json.dumps(
@@ -509,6 +601,17 @@ async def main() -> None:
                     asyncio.ensure_future(work())
         finally:
             print(f"getrennt: {peer}, {st.n} Bilder im Puffer", flush=True)
+
+    hands = None
+    if args.wilor:
+        print("WiLoR laden ...", flush=True)
+        try:
+            hands = await loop.run_in_executor(
+                None, HandWorker, args.wilor, args.worker
+            )
+        except Exception as e:  # noqa: BLE001
+            print(f"ohne Finger weiter: {e}", flush=True)
+    engine.hands = hands
 
     async with websockets.serve(handle, args.host, args.port, max_size=2**22):
         await asyncio.Future()

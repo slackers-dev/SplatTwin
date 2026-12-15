@@ -17,12 +17,12 @@ PASSWORDS = {"A": "pw-a", "B": "pw-b"}
 PRESENT = "present.localhost:8931"
 
 
-def frame(joints=17, left=False, right=False, version=2, face=False) -> bytes:
+def frame(joints=17, left=False, right=False, version=2, face=False, rot=False) -> bytes:
     """Bild im Format von web/src/live/protocol.ts (Inhalt egal, nur die Laenge zaehlt)."""
     mask = (1 << joints) - 1
-    flags = (4 if left else 0) | (8 if right else 0) | (16 if face else 0)
+    flags = (4 if left else 0) | (8 if right else 0) | (16 if face else 0) | (32 if rot else 0)
     head = struct.pack("<BBIhhhI", version, flags, 1234, 0, 0, 0, mask)
-    return head + bytes(joints * 6 + (left + right) * 126 + (9 if face else 0))
+    return head + bytes(joints * 6 + (left + right) * 126 + (9 if face else 0) + (176 if rot else 0))
 
 
 @pytest.fixture
@@ -58,6 +58,12 @@ def test_frame_length_must_match_mask_and_hands():
     assert frame_ok(frame(joints=5, left=True, right=True))
     assert frame_ok(frame(joints=5, right=True, face=True))
     assert not frame_ok(frame(face=True)[:-9])  # Gesicht angemeldet, aber nicht dabei
+    assert frame_ok(frame(joints=17, left=True, face=True, rot=True))  # Gelenkwinkel von GVHMR
+    assert not frame_ok(frame(rot=True)[:-176])  # Winkel angemeldet, aber nicht dabei
+    right_fingers = struct.pack("<B", 32 | 128)
+    f = frame(rot=True)
+    assert frame_ok(f[:1] + right_fingers + f[2:] + bytes(128))  # Fingerwinkel der rechten Hand (WiLoR)
+    assert not frame_ok(f[:1] + right_fingers + f[2:])
     assert not frame_ok(frame()[:-1])
     assert not frame_ok(frame() + b"x")
     assert not frame_ok(frame(version=1))

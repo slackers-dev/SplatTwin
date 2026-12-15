@@ -116,6 +116,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
     private var remoteLast = 0.0
     /** EasyMocap: die letzten Bilder von B, um B auf die Aufnahmezeit von A umzurechnen */
     private var recentB: [PoseFrame] = []
+    /** Fingerwinkel von WiLoR geglaettet und bei Luecken gehalten (Entscheidung 0021) */
+    private let handFilters = (left: HandRotFilter(left: true), right: HandRotFilter(left: false))
+    private var handStamp: Double?
     /** Laufende Rechnungen der Stereo-Kalibrierung (flush wartet darauf) */
     private let solving = DispatchGroup()
     private let solveQueue = DispatchQueue(label: "splattwin.tracking.calibrate", qos: .userInitiated)
@@ -199,7 +202,7 @@ public final class LiveTrackingSession: @unchecked Sendable {
             frame.world = Self.withRemoteBody(frame.world, pose)
             snap.remoteActive = true
             snap.remoteImage = Self.remoteImage(pose, cameras: tracker.cameras)
-            process(frame, live: false)
+            process(frame, live: false, rot: pose.rot, handRot: pose.handRot)
         }
     }
 
@@ -399,8 +402,10 @@ public final class LiveTrackingSession: @unchecked Sendable {
     }
 
     /** Ein Bild von A durch den Tracker, senden, Snapshot (auf `queue`). live: false bei einem Bild, das
-     *  auf den Server gewartet hat; dessen Vorschau hat pushA schon ohne Verzoegerung gezeigt. */
-    private func process(_ frame: PoseFrame, live: Bool) {
+     *  auf den Server gewartet hat; dessen Vorschau hat pushA schon ohne Verzoegerung gezeigt. rot: Gelenkwinkel
+     *  von GVHMR fuer dieses Bild (Entscheidung 0020), gehen ungefiltert mit, die Buehne dreht damit die Knochen.
+     *  handRot: Fingerwinkel von WiLoR (Entscheidung 0021). */
+    private func process(_ frame: PoseFrame, live: Bool, rot: [SIMD4<Double>]? = nil, handRot: LiveHandRot? = nil) {
         do {
             let now = clock()
             let f = tracker.stepA(frame, settings: settings.track)
@@ -435,7 +440,9 @@ public final class LiveTrackingSession: @unchecked Sendable {
             }
             if let job = tracker.takePendingCalibration() { solve(job) }
             if sending, let sink {
-                let live = builder.make(f, now: now * 1000, settings: settings.output)
+                var live = builder.make(f, now: now * 1000, settings: settings.output)
+                live.rot = rot
+                live.handRot = filterHands(handRot, rot: rot, stamp: frame.stamp)
                 if sink.send(live, meta: meta) { snap.sent += 1 } else { snap.skipped += 1 }
             }
             // Unplausible Werte (Geraetezeit vor dem Uhrabgleich) verfaelschten den Mittelwert lange.
@@ -446,6 +453,17 @@ public final class LiveTrackingSession: @unchecked Sendable {
     }
 
     // MARK: Hilfen
+
+    /** Fingerwinkel durch die Filter je Hand; das Handgelenk von GVHMR (rot 20 links, 21 rechts) haelt sie am Arm. */
+    private func filterHands(_ hands: LiveHandRot?, rot: [SIMD4<Double>]?, stamp: Double) -> LiveHandRot? {
+        let dt = handStamp.map { min(0.2, max(0, stamp - $0)) } ?? 0
+        handStamp = stamp
+        let arm = rot?.count == SmplxRotations.parents.count ? rot : nil
+        let out = LiveHandRot(
+            left: handFilters.left.step(hands?.left, arm: arm?[20], dt: dt),
+            right: handFilters.right.step(hands?.right, arm: arm?[21], dt: dt))
+        return out.left == nil && out.right == nil ? nil : out
+    }
 
     /** Stereo-Kalibrierung im Hintergrund rechnen, Ergebnis zurueck auf die Warteschlange. */
     private func solve(_ job: (run: Int, frames: [CalibrationFrame])) {

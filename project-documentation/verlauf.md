@@ -31,6 +31,32 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   an einer Punktwolke aus A gemeinsam angepasst (bei gerenderten Brettern 7 mm statt 70 mm daneben).
 - Geprüft mit künstlichen Daten. Die echte Aufnahme fehlt noch, die Anleitung steht in der README.
 
+## 14.12.2026: Finger live über den GVHMR-Server
+
+- Die App schickt jedes zweite Bild beide Hände als Ausschnitt mit, der GVHMR-Server rechnet sie mit WiLoR
+  in einem eigenen Prozess und schickt die Fingerwinkel mit dem Körper zurück
+  ([Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md)).
+- Testvideo über den Pod: 530 ms von Bild bis Antwort (ohne Finger 515 ms), 94 % der Bilder beantwortet.
+  Die Grenze war der Upload zum Pod (0,9 MB/s), nicht die GPU.
+
+## 14.12.2026: Finger als MANO-Winkel aus WiLoR
+
+- [Entscheidung 0021](entscheidungen/0021-finger-mit-wilor.md): Die Finger nehmen denselben Weg wie die
+  Körperwinkel. WiLoR schätzt die MANO-Winkel, die App schickt sie im Livebild mit (`handRot`).
+- Offline über das Testvideo: 820 von 900 Bildern mit Hand, 62 ms pro Bild auf einer RTX 4090. Im
+  Vergleichsvideo sehen die Hände natürlicher aus als mit den Punkten von MediaPipe. Live noch offen.
+- Ohne Detektor, mit Hand-Ausschnitten aus den Körperpunkten wie live: 31 ms pro Bild statt 62 ms, und die
+  Seite der Hand stimmt auch von hinten.
+
+## 14.12.2026: Gelenkwinkel von GVHMR direkt auf den Avatar
+
+- [Entscheidung 0020](entscheidungen/0020-gelenkwinkel-von-gvhmr.md): Die App nimmt von GVHMR jetzt auch die
+  SMPL-X-Winkel und schickt sie im Livebild mit (`rot`). Die Bühne dreht die Knochen damit direkt, auch um
+  die Längsachse. Vorher gingen die Winkel verloren, weil nur Punkte ankamen.
+- Offline mit `data/gvhmr/beni`: Die Drehung von Unterarm, Hand, Becken und Fuss wich vorher im Mittel 11°
+  bis 33° von GVHMR ab, jetzt 0°. Das gilt auch für den LHM-Avatar in A-Pose, den Roboter und Avaturn.
+- Vergleich auf der Bühne mit `live.html?winkel=0`. Offen: Test mit Kamera, Pod und Bühne.
+
 ## 04.12.2026: Körper live mit EasyMocap aus zwei Kameras
 
 - [Entscheidung 0019](entscheidungen/0019-easymocap-live-zwei-kameras.md): dritte Wahl «Körper» in der
@@ -41,6 +67,22 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Synthetisch (Bewegung aus GVHMR, zwei virtuelle Kameras, 5 px Rauschen): 19 mm statt 45 mm nur
   trianguliert, Zittern 7 statt 117 mm/Bild². Ganzer Weg der App mit Server: 297 von 300 Posen.
 - Noch nicht mit echten Kameras getestet.
+
+## 04.12.2026: Avatare von Avaturn auf der Bühne
+
+- Modelle mit Mixamo-Skelett als `data/runs/<name>/avatar.glb`: Die Bühne stellt sie statt Roboter oder
+  Splat auf den Platz und bewegt sie mit demselben Retargeting, die neutrale Hand inklusive.
+- Drei Exporte von Avaturn geprüft (`avaturn-1` bis `-3`): 1 und 3 laufen, 2 ist ohne Outfit exportiert
+  und zeigt nur Kopf, Arme und Füsse.
+
+## 04.12.2026: Regeln für die Hände
+
+- Hände kommen von Apple Vision nur in 2D. Neu: Tiefe der Finger aus ihrer gelernten Länge,
+  Gelenkgrenzen und kein Durchdringen von Rumpf, Kopf und der anderen Hand (Entscheidung 0018).
+- Prüfstand auf der Aufnahme von heute: Fingergelenke ausserhalb der Grenzen von 16 888 auf 668, Hand
+  im Körper von 37 auf 2. Vergleichsvideo in `data/gvhmr/vergleich/haende.mp4`.
+- Neutrale Hand als Grundhaltung: Die Hand folgt dem Unterarm, die Finger sind locker gekrümmt. Getrackte
+  Finger nur auf Wunsch und nur bei sicherer Erkennung, dann 0 Gelenke ausserhalb der Grenzen.
 
 ## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
 
