@@ -16,6 +16,9 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   und von der Seite, darunter GVHMR offline und EasyMocap offline als Bestwert. Live kostet wenig: GVHMR live
   15 mm neben GVHMR offline, EasyMocap live 34 mm neben EasyMocap offline. Die beiden Offline-Ergebnisse liegen
   aber 10 cm auseinander (Schultern bis Knöchel, relativ zur Hüfte): Mit einer Kamera bleibt offen, welches stimmt.
+- Video in einer Reihe: Kamerabild mit den Live-Varianten, daneben Live von der Seite, rechts GVHMR offline und
+  EasyMocap offline als 3D-Figuren (SMPL-Netz), um die der Blick kreist. GVHMR sass im Bild 13 cm zu tief: SMPL-X
+  dreht um sein eigenes Becken, das anders liegt als das von SMPL. Jetzt wird das Becken von SMPL-X verwendet.
 
 ## 15.12.2026: Vergleich mit drei Kameras vorbereitet
 
