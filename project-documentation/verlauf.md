@@ -19,6 +19,8 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Video in einer Reihe: Kamerabild mit den Live-Varianten, daneben Live von der Seite, rechts GVHMR offline und
   EasyMocap offline als 3D-Figuren (SMPL-Netz), um die der Blick kreist. GVHMR sass im Bild 13 cm zu tief: SMPL-X
   dreht um sein eigenes Becken, das anders liegt als das von SMPL. Jetzt wird das Becken von SMPL-X verwendet.
+- Danach nochmals umgebaut: drei gleich grosse Felder, alle Varianten auf demselben Bild ohne Verzögerung.
+  Die Seitenansicht hat den Massstab des Kamerabilds, die Offline-Figuren liegen halbtransparent über dem Video.
 
 ## 15.12.2026: Vergleich mit drei Kameras vorbereitet
 

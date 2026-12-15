@@ -1,9 +1,9 @@
 """Video: Koerper mit einer Kamera live (MediaPipe, GVHMR, EasyMocap live) gegen den Bestwert offline.
 
-Eine Reihe: links das Kamerabild mit den drei Live-Varianten darueber, daneben dieselben von der Seite (die
-Seite zeigt die geschaetzte Tiefe), rechts GVHMR offline und EasyMocap offline (ganzes Video, live nicht
-moeglich) als 3D-Figuren, um die die Kamera langsam kreist. Drei Teile: (1) gleiche Bildzeit, (2) wie live,
-jede Variante so spaet wie gemessen, (3) Tafel mit Vor- und Nachteilen und Zahlen.
+Eine Reihe, drei Felder gleich gross: links das Kamerabild mit den drei Live-Varianten darueber, in der Mitte
+dieselben von der Seite im Massstab des Kamerabilds (zeigt die geschaetzte Tiefe), rechts GVHMR offline und
+EasyMocap offline (ganzes Video, live nicht moeglich) als halbtransparente Figuren ueber dem Video. Alle auf
+demselben Bild, ohne Verzoegerung; am Schluss eine Tafel mit Vor- und Nachteilen und Zahlen.
 
 Quellen: mediapipe.npz und posen_d10.npz / posen_offline.npz (GVHMR, SMPL-X im System der Kamera, K aus
 hmr4d_results.pt; gezeigt mit SMPL, das Becken an die Stelle von SMPL-X gesetzt), joints25_live.npz
@@ -196,30 +196,32 @@ def project(X: np.ndarray, K: np.ndarray) -> np.ndarray:
     return p[..., :2] / p[..., 2:]
 
 
-def rot_y(deg: float) -> np.ndarray:
-    a = np.radians(deg)
-    return np.array([[np.cos(a), 0, np.sin(a)], [0, 1, 0], [-np.sin(a), 0, np.cos(a)]])
-
-
 def draw_mesh(
-    img: np.ndarray, V: np.ndarray, faces: np.ndarray, cx: int, cy: int, s: float, color
+    img: np.ndarray,
+    V: np.ndarray,
+    faces: np.ndarray,
+    K: np.ndarray,
+    sc: float,
+    color,
+    alpha: float,
 ) -> None:
-    """Figur mit dem Maleralgorithmus: Dreiecke von hinten nach vorne, Licht von vorne. V (n, 3) relativ zur
-    Huefte, schon gedreht; Blick entlang +z, y nach unten."""
+    """Figur halbtransparent ins Bild: V (n, 3) im System der Kamera, Dreiecke von hinten nach vorne (Maler),
+    Licht von der Kamera her."""
     T = V[faces]  # (F, 3, 3)
+    c = T.mean(1)
     nrm = np.cross(T[:, 1] - T[:, 0], T[:, 2] - T[:, 0])
     nrm /= np.linalg.norm(nrm, axis=1, keepdims=True) + 1e-12
-    front = nrm[:, 2] < 0
-    T, nrm = T[front], nrm[front]
-    order = np.argsort(-T[:, :, 2].mean(1))
-    shade = 0.3 + 0.7 * np.clip(-nrm[order, 2], 0, 1)
-    pts = np.round(
-        np.stack([cx + T[order, :, 0] * s, cy + T[order, :, 1] * s], -1)
-    ).astype(np.int32)
-    base = np.array(color[::-1], np.float64)
-    cols = (shade[:, None] * base).astype(np.int32)
-    for p, c in zip(pts, cols, strict=True):
-        cv2.fillConvexPoly(img, p, (int(c[0]), int(c[1]), int(c[2])), cv2.LINE_8)
+    cos = (nrm * c).sum(1) / np.linalg.norm(c, axis=1)
+    front = cos < 0
+    T, cos, c = T[front], cos[front], c[front]
+    order = np.argsort(-c[:, 2])
+    shade = 0.35 + 0.65 * np.clip(-cos[order], 0, 1)
+    pts = np.round(project(T[order], K) * sc).astype(np.int32)
+    cols = (shade[:, None] * np.array(color[::-1], np.float64)).astype(np.int32)
+    layer = img.copy()
+    for p_, c_ in zip(pts, cols, strict=True):
+        cv2.fillConvexPoly(layer, p_, (int(c_[0]), int(c_[1]), int(c_[2])), cv2.LINE_AA)
+    cv2.addWeighted(layer, alpha, img, 1 - alpha, 0, dst=img)
 
 
 def main() -> None:
@@ -234,18 +236,7 @@ def main() -> None:
     ap.add_argument(
         "--out", type=Path, default=ROOT / "data" / "vergleich" / "varianten.mp4"
     )
-    ap.add_argument(
-        "--teil1", default="900:1815", help="Bilder fuer den Teil gleiche Bildzeit"
-    )
-    ap.add_argument(
-        "--teil2", default="1500:1815", help="Bilder fuer den Teil wie live"
-    )
-    ap.add_argument(
-        "--drehung",
-        type=float,
-        default=24.0,
-        help="Grad pro Sekunde fuer die 3D-Figuren",
-    )
+    ap.add_argument("--bilder", default="900:1815", help="Bilder aus dem Video")
     ap.add_argument(
         "--easymocap", default=str(ROOT / "data" / "tools" / "easymocap" / "EasyMocap")
     )
@@ -261,9 +252,8 @@ def main() -> None:
     mpw = mp["world"][:, BODY33].astype(np.float64)
     mpw[~mp["found"]] = np.nan
     mp_img = mp["image"]
-    s1 = slice(*(int(v) for v in a.teil1.split(":")))
-    s2 = slice(*(int(v) for v in a.teil2.split(":")))
-    lo = min(s1.start, s2.start)
+    s1 = slice(*(int(v) for v in a.bilder.split(":")))
+    lo = s1.start
 
     model = Model(a.easymocap)
     K_gv = torch.load(
@@ -427,29 +417,34 @@ def main() -> None:
         [
             ("Körper mit einer Kamera: live gegen den Bestwert", 54, True, white),
             (
-                "Echte Aufnahme (Beni, 30 fps), alle auf demselben Video.",
+                "Echte Aufnahme (Beni, 30 fps), alle auf demselben Bild, ohne Verzögerung.",
                 32,
                 False,
                 grey,
             ),
             ("", 16, False, grey),
-            ("Live (im Bild und von der Seite)", 38, True, white),
+            (
+                "Live (im Bild und von der Seite, gleich gross wie im Bild)",
+                38,
+                True,
+                white,
+            ),
             ("MediaPipe  –  Mac, sofort", 34, True, MP_COL),
             (
-                f"GVHMR live  –  Pod mit GPU, {gv_lag_ms / 1000:.2f} s später (im Stream gemessen)",
+                f"GVHMR live  –  Pod mit GPU, live {gv_lag_ms / 1000:.2f} s später (im Stream gemessen)",
                 34,
                 True,
                 GV_COL,
             ),
             (
-                f"EasyMocap live  –  Mac, {el_lag_ms / 1000:.2f} s später (Fenster von 10 Bildern, neu)",
+                f"EasyMocap live  –  Mac, live {el_lag_ms / 1000:.2f} s später (Fenster von 10 Bildern, neu)",
                 34,
                 True,
                 EL_COL,
             ),
             ("", 16, False, grey),
             (
-                "Bestwert offline (als 3D-Figur, rechnet über das ganze Video, live nicht möglich)",
+                "Bestwert offline (Figuren halbtransparent im Bild, rechnet über das ganze Video)",
                 38,
                 True,
                 white,
@@ -457,165 +452,147 @@ def main() -> None:
             ("GVHMR offline", 34, True, GO_COL),
             ("EasyMocap offline", 34, True, EM_COL),
             ("", 16, False, grey),
-            (
-                "Teil 1: gleiche Bildzeit   Teil 2: wie live   Teil 3: Vor- und Nachteile",
-                30,
-                False,
-                grey,
-            ),
+            ("Zum Schluss: Vor- und Nachteile", 30, False, grey),
         ],
         7,
         top=110,
     )
 
-    CH, Y0 = 960, 90  # Kamerabild
-    X1 = 30 + 540 + 20  # Live von der Seite
-    W1 = 520
-    X2 = X1 + W1 + 20  # Bestwert offline
-    W2 = W - X2 - 30
-    S_SIDE, S_MESH = 280, 260  # Pixel pro Meter
-    frames_done = {"n": 0}
+    Y0, CH = 105, 850  # drei Felder gleich gross wie das Kamerabild
+    PW = round(CH * 1080 / 1920)
+    GAP = 40
+    XS = [(W - 3 * PW - 2 * GAP) // 2 + n * (PW + GAP) for n in range(3)]
+    gvo = by["GVHMR offline"]
+    f_gv = float(K_gv[0, 0])
+    z_med = float(np.nanmedian(gvo["hip_abs"][s1, 2]))
 
-    def render(i: int, title: str, sub: str, as_live: bool) -> np.ndarray:
+    def cell(c: str, val, fmt: str) -> str:
+        return format(val, fmt) if np.isfinite(val) else c
+
+    def stats(m, k: int, with_dist: bool) -> str:
+        if not (0 <= k < N and np.isfinite(m["rel"][k]).all()):
+            return "–"
+        kn = m["knee"][k]
+        jit = np.nanmean(m["jit"][max(0, k - 15) : k + 1])
+        t = f"Knie {kn[0]:.0f}°/{kn[1]:.0f}°  Tiefe {jit:.1f}"
+        if with_dist:
+            t += f"  zu GV {cell('–', m['to_gv'][k], '.0f')} / EM {cell('–', m['to_em'][k], '.0f')} mm"
+        return t
+
+    def render(i: int) -> np.ndarray:
         img = np.full((H, W, 3), BG[::-1], np.uint8)
         cam = frame(i)
         sc = CH / cam.shape[0]
-        cw = int(cam.shape[1] * sc)
-        small = cv2.resize(cam, (cw, CH), interpolation=cv2.INTER_AREA)
-        idx = {m["name"]: (i - m["lag"] if as_live else i) for m in live + offline}
+        small = cv2.resize(cam, (PW, CH), interpolation=cv2.INTER_AREA)
+        back = small.copy()
+        # 1: Kamerabild mit den Live-Varianten
         for m in reversed(live):
-            k = idx[m["name"]]
-            if not 0 <= k < N:
-                continue
             if m["K"] is None:
-                p2 = mp_img[k, BODY33, :2].astype(np.float64)
-                p2[mp_img[k, BODY33, 2] < 0.5] = np.nan
+                p2 = mp_img[i, BODY33, :2].astype(np.float64)
+                p2[mp_img[i, BODY33, 2] < 0.5] = np.nan
             else:
-                p2 = project(m["abs"][k], m["K"])[BODY_FROM_BODY25]
+                p2 = project(m["abs"][i], m["K"])[BODY_FROM_BODY25]
             draw_skel(small, p2 * sc, m["col"], 3)
-        img[Y0 : Y0 + CH, 30 : 30 + cw] = small
-        texts = []
-        # Live von der Seite
-        panel_bg(img, X1, Y0, W1, CH)
-        cx, cy = X1 + W1 // 2, Y0 + CH // 2 - 80
-        for dz in (-0.5, 0.0, 0.5):
-            gx = int(cx + dz * S_SIDE)
-            cv2.line(
-                img, (gx, Y0 + 60), (gx, Y0 + CH - 170), (60, 64, 72), 1, cv2.LINE_AA
-            )
+        img[Y0 : Y0 + CH, XS[0] : XS[0] + PW] = small
+        # 2: Live von der Seite, Massstab und Hoehe der Huefte wie im Kamerabild (aus GVHMR offline)
+        x1 = XS[1]
+        panel_bg(img, x1, Y0, PW, CH)
+        hip_c = gvo["hip_abs"][i]
+        if not np.isfinite(hip_c).all():
+            hip_c = np.array([0.0, 0.0, z_med])
+        s_px = f_gv * sc / hip_c[2]
+        cx = x1 + PW // 2
+        cy = Y0 + project(hip_c, K_gv)[1] * sc
+        for dz in (-1.0, -0.5, 0.0, 0.5, 1.0):
+            gx = int(cx + dz * s_px)
+            if x1 < gx < x1 + PW:
+                cv2.line(
+                    img, (gx, Y0 + 10), (gx, Y0 + CH - 10), (60, 64, 72), 1, cv2.LINE_AA
+                )
         for m in reversed(live):
-            k = idx[m["name"]]
-            if 0 <= k < N and np.isfinite(m["rel"][k]).all():
-                draw_skel(img, view(m["rel"][k], "z", cx, cy, S_SIDE), m["col"], 4)
-        texts.append(((X1 + 18, Y0 + 14), "Live von der Seite", 26, True, white))
-        texts.append(
-            ((X1 + 18, Y0 + 46), "Kamera links, Tiefe nach rechts", 19, False, grey)
-        )
-        ty = Y0 + CH - 150
-        for m in live:
-            k = idx[m["name"]]
-            lag = f"  +{m['lag_ms'] / 1000:.2f} s" if as_live and m["lag"] else ""
-            texts.append(((X1 + 18, ty), m["name"] + lag, 21, True, m["col"]))
-            if 0 <= k < N and np.isfinite(m["rel"][k]).all():
-                kn = m["knee"][k]
-                jit = np.nanmean(m["jit"][max(0, k - 15) : k + 1])
-                info = (
-                    f"Knie {kn[0]:.0f}°/{kn[1]:.0f}°  Tiefe {jit:.1f}  "
-                    f"zu offline GV {m['to_gv'][k]:.0f} / EM {m['to_em'][k]:.0f} mm"
+            if np.isfinite(m["rel"][i]).all():
+                draw_skel(img, view(m["rel"][i], "z", cx, cy, s_px), m["col"], 3)
+        # 3: Bestwert offline halbtransparent ueber dem Video
+        back = (back * 0.75).astype(np.uint8)
+        for m in offline:
+            if np.isfinite(m["verts"][i]).all():
+                draw_mesh(
+                    back,
+                    m["verts"][i].astype(np.float64),
+                    m["faces"],
+                    m["K"],
+                    sc,
+                    m["col"],
+                    0.55,
                 )
-            else:
-                info = "–"
-            texts.append(((X1 + 18, ty + 25), info, 17, False, grey))
-            ty += 50
-        # Bestwert offline als Figuren, Kamera kreist um die Hochachse
-        panel_bg(img, X2, Y0, W2, CH)
-        ang = (frames_done["n"] / fps * a.drehung) % 360
-        Rv = rot_y(ang)
-        half = W2 // 2
-        for col, m in enumerate(offline):
-            k = idx[m["name"]]
-            ccx, ccy = X2 + col * half + half // 2, Y0 + CH // 2 + 20
-            if 0 <= k < N and np.isfinite(m["verts"][k]).all():
-                V = (m["verts"][k].astype(np.float64) - m["hip_abs"][k]) @ Rv.T
-                draw_mesh(img, V, m["faces"], ccx, ccy, S_MESH, m["col"])
-            texts.append(
-                ((X2 + col * half + 18, Y0 + 60), m["name"], 24, True, m["col"])
-            )
-            if 0 <= k < N and np.isfinite(m["rel"][k]).all():
-                kn = m["knee"][k]
-                jit = np.nanmean(m["jit"][max(0, k - 15) : k + 1])
-                texts.append(
-                    (
-                        (X2 + col * half + 18, Y0 + 92),
-                        f"Knie {kn[0]:.0f}°/{kn[1]:.0f}°  Tiefe {jit:.1f}",
-                        17,
-                        False,
-                        grey,
-                    )
-                )
-        texts.append(
-            ((X2 + 18, Y0 + 14), "Bestwert offline (ganzes Video)", 26, True, white)
-        )
-        texts.append(
-            (
-                (X2 + 18, Y0 + CH - 36),
-                f"Blick dreht um die Figur: {ang:3.0f}° (0° = wie die Kamera)",
-                19,
-                False,
-                grey,
-            )
-        )
+        img[Y0 : Y0 + CH, XS[2] : XS[2] + PW] = back
+
         im = Image.fromarray(img[..., ::-1].copy())
         d = ImageDraw.Draw(im)
-        d.text((30, 18), title, font=font(38, True), fill=white)
+        d.text((XS[0], 14), "Körper mit einer Kamera", font=font(36, True), fill=white)
         d.text(
-            (30 + d.textlength(title, font=font(38, True)) + 24, 30),
-            sub,
-            font=font(26),
+            (XS[0] + 470, 26),
+            f"Bild {i}, alle ohne Verzögerung",
+            font=font(22),
             fill=grey,
         )
-        for (x_, y_), t, size, bold, colr in texts:
-            d.text((x_, y_), t, font=font(size, bold), fill=colr)
+        heads = [
+            "Live im Bild",
+            "Live von der Seite (Kamera links)",
+            "Bestwert offline im Bild",
+        ]
+        for x_, t in zip(XS, heads, strict=True):
+            d.text((x_, 70), t, font=font(24, True), fill=white)
+        ty = Y0 + CH + 8
+        for n, m in enumerate(live):
+            d.text((XS[0], ty + 26 * n), m["name"], font=font(19, True), fill=m["col"])
+            d.text(
+                (XS[1], ty + 26 * n),
+                {"MediaPipe": "MP", "GVHMR live": "GV", "EasyMocap live": "EM"}[
+                    m["name"]
+                ],
+                font=font(17, True),
+                fill=m["col"],
+            )
+            d.text(
+                (XS[1] + 62, ty + 26 * n + 1),
+                stats(m, i, True),
+                font=font(17),
+                fill=grey,
+            )
+        lag_txt = [
+            "sofort, Mac",
+            f"live +{gv_lag_ms / 1000:.2f} s, Pod",
+            f"live +{el_lag_ms / 1000:.2f} s, Mac",
+        ]
+        for n, t in enumerate(lag_txt):
+            d.text((XS[0] + 175, ty + 26 * n + 1), t, font=font(17), fill=grey)
+        for n, m in enumerate(offline):
+            d.text((XS[2], ty + 26 * n), m["name"], font=font(19, True), fill=m["col"])
+            d.text(
+                (XS[2] + 190, ty + 26 * n + 1),
+                stats(m, i, False),
+                font=font(17),
+                fill=grey,
+            )
         d.text(
-            (30, Y0 + CH + 2),
-            "Tiefe: zittert in mm/Bild². Zu offline GV / EM: Abstand zu GVHMR / EasyMocap offline "
-            "(Schultern bis Knöchel, relativ zur Hüfte). Zahlen pro Bild.",
-            font=font(18),
+            (XS[0], ty + 80),
+            "Tiefe: zittert in mm/Bild². Zu GV / EM: Abstand zu GVHMR / EasyMocap offline "
+            "(Schultern bis Knöchel, relativ zur Hüfte). Linien in der Mitte alle 50 cm Tiefe.",
+            font=font(16),
             fill=grey,
         )
-        frames_done["n"] += 1
         return np.array(im)
 
-    print("Teil 1", flush=True)
+    print("Video", flush=True)
     for i in range(s1.start, min(s1.stop, N)):
-        write(render(i, "Teil 1: gleiche Bildzeit", "Wie gut sind die Posen?", False))
-
-    card(
-        [
-            ("Teil 2: wie live", 58, True, white),
-            ("Jede Live-Variante so spät, wie sie live ankommt:", 34, False, grey),
-            ("MediaPipe sofort,", 40, True, MP_COL),
-            (f"EasyMocap live {el_lag_ms / 1000:.2f} s später,", 40, True, EL_COL),
-            (f"GVHMR live {gv_lag_ms / 1000:.2f} s später.", 40, True, GV_COL),
-            (
-                "Der Bestwert rechts bleibt auf dem aktuellen Bild (offline, zum Vergleich).",
-                34,
-                False,
-                grey,
-            ),
-        ],
-        4,
-        top=220,
-    )
-    print("Teil 2", flush=True)
-    for i in range(s2.start, min(s2.stop, N)):
-        write(render(i, "Teil 2: wie live", "Wer läuft hinterher?", True))
+        write(render(i))
 
     mpm, gvm, elm = by["MediaPipe"], by["GVHMR live"], by["EasyMocap live"]
     L, T = 26, 34
     card(
         [
-            ("Teil 3: Vor- und Nachteile", 46, True, white),
+            ("Vor- und Nachteile", 46, True, white),
             ("MediaPipe", T, True, MP_COL),
             (
                 f"+ sofort, etwa {mp_ms:.0f} ms pro Bild, auf dem Mac; Hände und Gesicht aus demselben Modell",
