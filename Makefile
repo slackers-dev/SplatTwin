@@ -1,6 +1,6 @@
 # Ein Einstieg fuer beide Haelften des Projekts. `make` zeigt die Ziele.
 .DEFAULT_GOAL := help
-.PHONY: help setup web serve dev test lint check swift-test clean lhm easymocap-setup easymocap
+.PHONY: help setup web serve dev test lint check swift-test clean lhm easymocap-setup easymocap vergleich-vorbereiten vergleich
 
 help: ## Ziele anzeigen
 	@grep -E "^[a-z-]+:.*## " $(MAKEFILE_LIST) | awk -F ":.*## " '{printf "  make %-11s %s\n", $$1, $$2}'
@@ -42,6 +42,15 @@ easymocap-setup: ## EasyMocap fuer das Tracking mit zwei Kameras einrichten (dat
 
 easymocap: ## EasyMocap-Server fuer die Mac-App starten (zwei Kameras): ws://127.0.0.1:8766
 	data/tools/easymocap/.venv/bin/python scripts/easymocap-live/server.py
+
+vergleich-vorbereiten: ## Drei Kameras vorbereiten: make vergleich-vorbereiten NAME=<name> FELD=<m>
+	@test -n "$(NAME)" -a -n "$(FELD)" || { echo "make vergleich-vorbereiten NAME=<name> FELD=<feld in m>"; exit 1; }
+	uv run python scripts/vergleich-3kam/vorbereiten.py data/vergleich/$(NAME) --feld $(FELD)
+
+vergleich: ## MediaPipe, EasyMocap, GVHMR vergleichen: make vergleich NAME=<name> [GVHMR=<posen_d10.npz>]
+	@test -n "$(NAME)" || { echo "make vergleich NAME=<name> [GVHMR=<posen_d10.npz>]"; exit 1; }
+	data/tools/easymocap/.venv/bin/python scripts/vergleich-3kam/auswerten.py data/vergleich/$(NAME) --video \
+		$(if $(GVHMR),--gvhmr $(GVHMR))
 
 clean: ## Gebaute Dateien loeschen (nicht data/)
 	rm -rf web/dist web/.tsbuild

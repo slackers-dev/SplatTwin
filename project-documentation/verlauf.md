@@ -2,6 +2,15 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 15.12.2026: Vergleich mit drei Kameras vorbereitet
+
+- `scripts/vergleich-3kam`: misst MediaPipe (eine und zwei Kameras), EasyMocap (zwei Kameras) und GVHMR
+  (eine Kamera) an einer echten Aufnahme. Kamera C rechnet bei keinem Verfahren mit und dient als Prüfstein:
+  Fehler in der Sicht von C, dazu 3D, Knie- und Ellbogenwinkel, Rumpf, Zittern und Rechenzeit.
+- Zeitabgleich über einen Klatscher, Kalibrierung mit einem ChArUco-Brett. Linse und Lage von B und C werden
+  an einer Punktwolke aus A gemeinsam angepasst (bei gerenderten Brettern 7 mm statt 70 mm daneben).
+- Geprüft mit künstlichen Daten. Die echte Aufnahme fehlt noch, die Anleitung steht in der README.
+
 ## 04.12.2026: Körper live mit EasyMocap aus zwei Kameras
 
 - [Entscheidung 0019](entscheidungen/0019-easymocap-live-zwei-kameras.md): dritte Wahl «Körper» in der

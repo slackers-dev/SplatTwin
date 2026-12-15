@@ -41,7 +41,7 @@ step "Python-Umgebung (3.12, CPU)"
 [ -d "$DIR/.venv" ] || uv venv -q --python 3.12 "$DIR/.venv"
 PY="$DIR/.venv/bin/python"
 uv pip install -q --python "$PY" pip setuptools wheel
-uv pip install -q --python "$PY" torch numpy==1.26.4 scipy opencv-python-headless tqdm yacs tabulate termcolor websockets
+uv pip install -q --python "$PY" torch numpy==1.26.4 scipy opencv-python-headless tqdm yacs tabulate termcolor websockets matplotlib
 # chumpy braucht es zum Lesen von SMPL (.pkl). Die Fassung auf PyPI laeuft mit neuem Python nicht, die von
 # GitHub schon; setup.py importiert pip: ohne Isolation bauen
 uv pip install -q --python "$PY" --no-build-isolation "chumpy @ git+https://github.com/mattloper/chumpy"
