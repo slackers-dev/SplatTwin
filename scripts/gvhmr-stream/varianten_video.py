@@ -1,8 +1,8 @@
 """Video: MediaPipe, GVHMR und EasyMocap mit einer Kamera, auf derselben echten Aufnahme.
 
 Drei Teile: (1) gleiche Bildzeit, von vorne und von der Seite (die Seite zeigt die geschaetzte Tiefe),
-(2) wie live, GVHMR so spaet wie im Stream gemessen, EasyMocap gibt es live nicht, (3) Tafel mit Vor- und
-Nachteilen und Zahlen. EasyMocap kommt aus joints25.npz (BODY25 im System der Kamera, mit start = erstes Bild),
+(2) wie live, GVHMR so spaet wie im Stream gemessen, EasyMocap live (livefit_mono.py) so spaet wie gerechnet,
+EasyMocap offline gar nicht, (3) Tafel mit Vor- und Nachteilen und Zahlen. EasyMocap kommt aus joints25.npz (BODY25 im System der Kamera, mit start = erstes Bild),
 gerechnet mit apps/fit/fit.py und config/fit/1v1p.yml (mono-smpl) auf den Punkten von MediaPipe.
 Laeuft in der Umgebung von EasyMocap (SMPL fuer die Posen von GVHMR):
 
@@ -52,6 +52,8 @@ BONES += [(13, 15), (14, 16), (0, 1), (0, 2)]
 MP_COL = (255, 170, 40)  # RGB
 GV_COL = (200, 90, 255)
 EM_COL = (90, 220, 120)
+EL_COL = (70, 200, 235)
+SPIN_MS = 28.0  # SPIN pro Bild auf der CPU des Macs (gemessen)
 BG = (24, 26, 30)
 PANEL = (34, 37, 43)
 FONT = "/System/Library/Fonts/Supplemental/Arial.ttf"
@@ -175,6 +177,17 @@ def main() -> None:
         st0 = int(e["start"])
         j = e["joints"][:, BODY_FROM_BODY25]
         em[st0 : st0 + len(j)] = j[: N - st0]
+    # EasyMocap live mit einer Kamera (scripts/easymocap-live/mono_sim.py)
+    el = np.full((N, 17, 3), np.nan)
+    el_file = a.easymocap_mono / "joints25_live.npz"
+    el_ms, el_delay = 0.0, 3
+    if el_file.exists():
+        e = np.load(el_file)
+        st0 = int(e["start"])
+        j = e["joints"][:, BODY_FROM_BODY25]
+        el[st0 : st0 + len(j)] = j[: N - st0]
+        el_ms, el_delay = float(np.median(e["ms"])) + SPIN_MS, int(e["delay"])
+    el_lag_ms = el_delay * 1000 / fps + el_ms
 
     stream = ROOT / "data" / "gvhmr" / "stream-beni" / "stream.json"
     st = json.loads(stream.read_text()) if stream.exists() else {}
@@ -184,16 +197,18 @@ def main() -> None:
 
     methods = [
         {"name": "MediaPipe", "col": MP_COL, "J": mpw, "lag": 0},
-        {"name": "GVHMR", "col": GV_COL, "J": gv, "lag": lag},
+        {"name": "GVHMR", "col": GV_COL, "J": gv, "lag": lag, "lag_s": lag_ms / 1000},
+        # lag None: live nicht moeglich
+        {"name": "EasyMocap offline", "col": EM_COL, "J": em, "lag": None},
         {
-            "name": "EasyMocap",
-            "col": EM_COL,
-            "J": em,
-            "lag": None,
-        },  # None: live nicht moeglich
+            "name": "EasyMocap live",
+            "col": EL_COL,
+            "J": el,
+            "lag": round(el_lag_ms / 1000 * fps),
+            "lag_s": el_lag_ms / 1000,
+        },
     ]
-    if not np.isfinite(em).any():
-        methods.pop()
+    methods = [m for m in methods if np.isfinite(m["J"]).any()]
     s1 = slice(*(int(v) for v in a.teil1.split(":")))
     for m in methods:
         m["J"] = m["J"] - hip(m["J"])[:, None]
@@ -265,19 +280,28 @@ def main() -> None:
         write(np.array(im), int(seconds * fps))
 
     intro = [
-        ("Körper mit einer Kamera: drei Verfahren", 58, True, white),
+        ("Körper mit einer Kamera: vier Varianten", 58, True, white),
         ("Echte Aufnahme (Beni, 30 fps), alle auf demselben Video.", 34, False, grey),
         ("", 20, False, grey),
         ("MediaPipe  –  auf dem Mac, sofort", 40, True, MP_COL),
         ("GVHMR  –  auf dem Pod (GPU), live mit 10 Bildern Vorlauf", 40, True, GV_COL),
     ]
-    if "EasyMocap" in by:
+    if "EasyMocap offline" in by:
         intro.append(
             (
-                "EasyMocap  –  auf dem Mac, nur offline über das ganze Video",
-                40,
+                "EasyMocap offline  –  auf dem Mac, über das ganze Video",
+                36,
                 True,
                 EM_COL,
+            )
+        )
+    if "EasyMocap live" in by:
+        intro.append(
+            (
+                f"EasyMocap live (neu)  –  auf dem Mac, {el_lag_ms / 1000:.2f} s später",
+                36,
+                True,
+                EL_COL,
             )
         )
     intro += [
@@ -351,7 +375,7 @@ def main() -> None:
         y = 90 + ch - 40 * len(shown) - 10
         for m, k in shown:
             label = m["name"] + (
-                f" (live, {m['lag'] / fps:.2f} s später)" if live and m["lag"] else ""
+                f" (live, {m['lag_s']:.2f} s später)" if live and m["lag"] else ""
             )
             d.text((px0 + 20, y), label, font=font(24, True), fill=m["col"])
             if k is None:
@@ -368,7 +392,9 @@ def main() -> None:
             y += 40
         legend = ", ".join(
             f"{m['name']} {c}"
-            for m, c in zip(methods, ("orange", "violett", "grün"), strict=False)
+            for m, c in zip(
+                methods, ("orange", "violett", "grün", "blau"), strict=False
+            )
         )
         d.text(
             (30, H - 44), f"{legend}. Alle relativ zur Hüfte.", font=font(22), fill=grey
@@ -397,9 +423,23 @@ def main() -> None:
             GV_COL,
         ),
     ]
-    if "EasyMocap" in by:
+    if "EasyMocap live" in by:
         live_card.append(
-            ("EasyMocap gar nicht: es braucht das ganze Video.", 40, True, EM_COL)
+            (
+                f"EasyMocap live {el_lag_ms / 1000:.2f} s später (3 Bilder Vorlauf, SPIN, Mac),",
+                40,
+                True,
+                EL_COL,
+            )
+        )
+    if "EasyMocap offline" in by:
+        live_card.append(
+            (
+                "EasyMocap offline gar nicht: es braucht das ganze Video.",
+                40,
+                True,
+                EM_COL,
+            )
         )
     live_card.append(
         ("Bei schnellen Bewegungen läuft GVHMR sichtbar hinterher.", 34, False, grey)
@@ -419,9 +459,9 @@ def main() -> None:
 
     mpj, gvj = by["MediaPipe"]["mean_jit"], by["GVHMR"]["mean_jit"]
     knees = ", ".join(f"{m['name']} {m['mean_knee']:.0f}°" for m in methods)
-    L, T = 26, 36  # Zeilen, Ueberschriften
+    L, T = 24, 32  # Zeilen, Ueberschriften
     lines = [
-        ("Teil 3: Vor- und Nachteile", 50, True, white),
+        ("Teil 3: Vor- und Nachteile", 44, True, white),
         ("MediaPipe", T, True, MP_COL),
         (
             f"+ sofort (0 s Verzögerung, etwa {mp_ms:.0f} ms pro Bild), auf dem Mac, ohne Pod und Kosten",
@@ -431,8 +471,10 @@ def main() -> None:
         ),
         ("+ Hände und Gesicht aus demselben Modell", L, False, white),
         (
-            (f"– Tiefe aus einem Bild geraten: zittert {mpj / max(gvj, 1e-6):.1f}× so stark wie GVHMR "
-            f"({mpj:.1f} gegen {gvj:.1f} mm/Bild²)"),
+            (
+                f"– Tiefe aus einem Bild geraten: zittert {mpj / max(gvj, 1e-6):.1f}× so stark wie GVHMR "
+                f"({mpj:.1f} gegen {gvj:.1f} mm/Bild²)"
+            ),
             L,
             False,
             white,
@@ -457,10 +499,10 @@ def main() -> None:
             white,
         ),
     ]
-    if "EasyMocap" in by:
-        emj = by["EasyMocap"]["mean_jit"]
+    if "EasyMocap offline" in by:
+        emj = by["EasyMocap offline"]["mean_jit"]
         lines += [
-            ("EasyMocap", T, True, EM_COL),
+            ("EasyMocap offline", T, True, EM_COL),
             (
                 f"+ auf dem Mac ohne Pod, sehr ruhig ({emj:.1f} mm/Bild²): glättet über das ganze Video",
                 L,
@@ -480,6 +522,35 @@ def main() -> None:
                 white,
             ),
         ]
+    if "EasyMocap live" in by:
+        elj = by["EasyMocap live"]["mean_jit"]
+        lines += [
+            ("EasyMocap live (neu)", T, True, EL_COL),
+            (
+                (
+                    f"+ auf dem Mac ohne Pod, {el_lag_ms / 1000:.2f} s später (GVHMR {lag_ms / 1000:.2f} s), "
+                    f"Tiefe ruhig ({elj:.1f} mm/Bild², GVHMR {gvj:.1f})"
+                ),
+                L,
+                False,
+                white,
+            ),
+            (
+                (
+                    f"– pro Bild SPIN ({SPIN_MS:.0f} ms) und Anpassung ({el_ms - SPIN_MS:.0f} ms) "
+                    "zusätzlich zu MediaPipe: knapp für 30 fps"
+                ),
+                L,
+                False,
+                white,
+            ),
+            (
+                "– Tiefe nur aus 2D-Punkten und SPIN; nur SMPL, Hände weiter von MediaPipe; noch nicht in der App",
+                L,
+                False,
+                white,
+            ),
+        ]
     lines += [
         ("", 12, False, white),
         (f"Knie im Mittel gebeugt: {knees}", L, False, grey),
@@ -490,7 +561,7 @@ def main() -> None:
             grey,
         ),
     ]
-    card(lines, 15, top=70)
+    card(lines, 18, top=36)
     enc.stdin.close()
     enc.wait()
     print(a.out)

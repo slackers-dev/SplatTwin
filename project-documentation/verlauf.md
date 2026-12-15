@@ -2,6 +2,17 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 15.12.2026: Vergleichsvideo mit einer Kamera, EasyMocap live mit einer Kamera
+
+- Zwei Kameras fallen aus dem Umfang des Projekts. Der Vergleich läuft darum mit einer Kamera auf derselben
+  echten Aufnahme: MediaPipe, GVHMR (Pod, live 0,53 s später), EasyMocap offline (lokal gerechnet) und neu
+  EasyMocap live (`scripts/easymocap-live/livefit_mono.py`, gleitendes Fenster wie mono-smpl, SPIN pro Bild).
+- Video mit Ansicht von vorne und von der Seite, Teil «wie live» und Vor- und Nachteilen:
+  `scripts/gvhmr-stream/varianten_video.py`, Ergebnis `data/vergleich/varianten.mp4`.
+- Tiefe zittert (mm/Bild²): MediaPipe 13,6, GVHMR 3,2, EasyMocap offline 1,7, EasyMocap live 4,5. Knie im
+  Mittel bei allen 29 bis 31° gebeugt. EasyMocap live etwa 0,14 s später, auf dem Mac ohne Pod.
+- EasyMocap live mit einer Kamera ist nur simuliert, noch nicht in Server und App.
+
 ## 15.12.2026: Vergleich mit drei Kameras vorbereitet
 
 - `scripts/vergleich-3kam`: misst MediaPipe (eine und zwei Kameras), EasyMocap (zwei Kameras) und GVHMR
