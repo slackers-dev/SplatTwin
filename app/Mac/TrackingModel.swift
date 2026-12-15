@@ -101,13 +101,25 @@ final class TrackingModel: ObservableObject {
         didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
     }
 
-    /// Koerper von GVHMR auf dem Pod statt MediaPipe (Entscheidung 0017)
-    @Published var gvhmr: Bool { didSet { defaults.set(gvhmr, forKey: "tracking.gvhmr"); gvhmrChanged() } }
+    /// Woher der Koerper kommt: MediaPipe, GVHMR auf dem Pod (Entscheidung 0017) oder EasyMocap mit zwei
+    /// Kameras (Entscheidung 0019). Haende und Gesicht bleiben immer von MediaPipe.
+    @Published var bodySource: BodySource {
+        didSet { defaults.set(bodySource.rawValue, forKey: "tracking.body"); bodyChanged() }
+    }
     /// Adresse des GVHMR-Servers, leer = ws://127.0.0.1:8765 (SSH-Tunnel, scripts/pod-do/gvhmr_tunnel.py)
     @Published var gvhmrServer: String { didSet { defaults.set(gvhmrServer, forKey: "tracking.gvhmrServer"); gvhmrChanged() } }
     /// Verzoegerung in Bildern, die GVHMR in die Zukunft schauen darf
     @Published var gvhmrDelay: Int { didSet { defaults.set(gvhmrDelay, forKey: "tracking.gvhmrDelay"); gvhmrChanged() } }
     @Published private(set) var gvhmrStatus = "aus"
+    /// Adresse des EasyMocap-Servers, leer = ws://127.0.0.1:8766 auf diesem Rechner (startet die App selbst)
+    @Published var easymocapServer: String {
+        didSet { defaults.set(easymocapServer, forKey: "tracking.easymocapServer"); easymocapChanged() }
+    }
+    /// Verzoegerung in Bildern, die EasyMocap fuer die Glaettung in die Zukunft schauen darf
+    @Published var easymocapDelay: Int {
+        didSet { defaults.set(easymocapDelay, forKey: "tracking.easymocapDelay"); easymocapChanged() }
+    }
+    @Published private(set) var easymocapStatus = "aus"
 
     // Zustand
     @Published private(set) var running = false
@@ -133,6 +145,8 @@ final class TrackingModel: ObservableObject {
     private let session: LiveTrackingSession
     private let wants = Wants()
     private let gvhmrClient = GvhmrClient()
+    private let easymocapClient = EasymocapClient()
+    private let easymocapProcess = EasymocapServer()
     private let generation = Generation()
     private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
     private var detectors: [CameraPoseDetector] = []
@@ -168,9 +182,13 @@ final class TrackingModel: ObservableObject {
         server = storedServer
         priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
         stereo = TrackingStore().stereo
-        gvhmr = defaults.bool(forKey: "tracking.gvhmr")
+        // frueher nur «GVHMR an/aus» (tracking.gvhmr)
+        bodySource = BodySource(rawValue: defaults.string(forKey: "tracking.body") ?? "")
+            ?? (defaults.bool(forKey: "tracking.gvhmr") ? .gvhmr : .mediapipe)
         gvhmrServer = defaults.string(forKey: "tracking.gvhmrServer") ?? ""
         gvhmrDelay = defaults.object(forKey: "tracking.gvhmrDelay") as? Int ?? 10
+        easymocapServer = defaults.string(forKey: "tracking.easymocapServer") ?? ""
+        easymocapDelay = defaults.object(forKey: "tracking.easymocapDelay") as? Int ?? 3
 
         let status = Box()
         sender = LiveSender(server: Self.serverURL(storedServer)) { text in Task { @MainActor in status.model?.senderStatus = text } }
@@ -198,8 +216,12 @@ final class TrackingModel: ObservableObject {
         wants.set(hands: settings.track.fingers, face: settings.track.face)
         metaChanged()
         let session = session
-        gvhmrClient.onPose = { session.pushGvhmr($0) }
+        gvhmrClient.onPose = { session.pushRemote($0) }
         gvhmrClient.onStatus = { [weak self] text in Task { @MainActor in self?.gvhmrStatus = text } }
+        let easymocapClient = easymocapClient
+        easymocapClient.onPose = { session.pushRemote($0) }
+        easymocapClient.onStatus = { [weak self] text in Task { @MainActor in self?.easymocapStatus = text } }
+        session.onEasymocapRequest = { easymocapClient.submit($0) }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -306,7 +328,7 @@ final class TrackingModel: ObservableObject {
         session.setBaseline(baseline())
         syncIntrinsics()
         attachTaps()
-        gvhmrChanged()
+        bodyChanged()
         sendingChanged()
         Task {
             // Den Server auf diesem Rechner startet die App selbst, einen anderen nicht.
@@ -322,7 +344,8 @@ final class TrackingModel: ObservableObject {
         cancelCalibration()
         detachTaps()
         gvhmrClient.stop()
-        session.setGvhmr(false)
+        easymocapClient.stop()
+        session.setBodySource(.mediapipe)
         sender.stop()
         session.reset()
         live.snapshot = LiveTrackingSnapshot()
@@ -419,12 +442,34 @@ final class TrackingModel: ObservableObject {
 
     func resetSettings() { settings = LiveTrackingSettings() }
 
-    /// GVHMR ein- oder ausschalten bzw. neu verbinden (Adresse, Verzoegerung). Nur waehrend das Tracking laeuft.
+    /// Quelle des Koerpers umschalten. Nur waehrend das Tracking laeuft, sonst rechnet die Sitzung mit MediaPipe.
+    private func bodyChanged() {
+        session.setBodySource(running ? bodySource : .mediapipe)
+        gvhmrChanged()
+        easymocapChanged()
+    }
+
+    /// GVHMR ein- oder ausschalten bzw. neu verbinden (Adresse, Verzoegerung).
     private func gvhmrChanged() {
-        let on = gvhmr && running
+        let on = bodySource == .gvhmr && running
         wants.set(gvhmr: on)
-        session.setGvhmr(on)
         if on { gvhmrClient.start(base: gvhmrServer, delay: gvhmrDelay) } else { gvhmrClient.stop() }
+    }
+
+    /// EasyMocap ein- oder ausschalten bzw. neu verbinden. Ohne eigene Adresse startet die App den Server selbst.
+    private func easymocapChanged() {
+        guard bodySource == .easymocap, running else { return easymocapClient.stop() }
+        easymocapClient.start(base: easymocapServer, delay: easymocapDelay)
+        guard easymocapServer.trimmingCharacters(in: .whitespaces).isEmpty else { return }
+        let dir = projectDir()
+        Task {
+            if let note = await easymocapProcess.ensure(projectDir: dir) { easymocapStatus = note }
+        }
+    }
+
+    /// Beim Beenden der App: einen selbst gestarteten EasyMocap-Server mit beenden.
+    func terminate() {
+        easymocapProcess.terminate()
     }
 
     // MARK: Kameradaten und Stereo

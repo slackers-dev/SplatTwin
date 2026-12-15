@@ -131,6 +131,15 @@ Kommt 1 s nichts vom Pod (Einlauf, Verbindung weg), nimmt sie wieder MediaPipe o
 (`scripts/pod-do/README.md`, Abschnitt «GVHMR live»); leeres Feld «Server» heisst `ws://127.0.0.1:8765`.
 Test ohne Kamera: `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `Kit`.
 
+**Körper von EasyMocap (2 Kameras)** (Einstellungen, «Körper», Entscheidung 0019): Mit Kamera B und
+Stereo-Kalibrierung passt ein Server auf diesem Mac das Körpermodell SMPL an die Punkte beider Kameras an,
+etwa 10 ms pro Bild, mit 3 Bildern (100 ms) Verzögerung. Die App rechnet B auf die Aufnahmezeit von A um
+(`LiveTrackingSession.easymocapRequest`) und setzt den Körper wie bei GVHMR zusammen (`pushRemote`). Ohne
+Kalibrierung oder ohne Bilder von B bleibt sie bei MediaPipe, der Grund steht unter «Status». Einmal
+`make easymocap-setup`; bei leerem Feld «Server» startet die App `scripts/easymocap-live/server.py` selbst.
+Test ohne Kamera (Server läuft, Daten aus `scripts/easymocap-live/fixture.py`):
+`SPLATTWIN_EASYMOCAP_TEST=1 swift test --filter EasymocapLiveTests` in `Kit`.
+
 **Kameras beim Start des Trackings:** iPhones gehen auf Ultraweitwinkel 0,5×, die Mac-Kamera auf 4:3
 (1760 × 1328, mehr Bildhöhe als 16:9), das Livebild auf 960 Pixel. So passt der ganze Körper ins Bild.
 

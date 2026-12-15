@@ -18,6 +18,7 @@ Wahrheit:**
 | `live-frame.schema.json` | `/ws/send`, `/ws/stage`, binär (`web/src/live/protocol.ts`, `LiveProtocol.swift`) | Tracking der Mac-App | Bühne, Regie |
 | `stage-meta.schema.json` | `/ws/send`, `/ws/stage`, `data/stage/seats.json` | Tracking der Mac-App | Bühne, Regie |
 | `gvhmr-stream.schema.json` | WebSocket zum GVHMR-Server auf dem Pod (Kopf binär mit JPEG, Antwort als Text) | Tracking (Test-Client, später Mac-App) | `scripts/pod-do/gvhmr_server.py` |
+| `easymocap-stream.schema.json` | WebSocket zum EasyMocap-Server auf dem Mac (Punkte beider Kameras, Stereo-Pose; Antwort Körper und SMPL) | Mac-App (`EasymocapClient`) | `scripts/easymocap-live/server.py` |
 | `stage-slides.schema.json` | `/ws/stage`, `data/stage/slides.json` | Server (nach Upload, Regie) | Bühne, Regie |
 
 Die Schemas beschreiben die Formate so, wie sie heute geschrieben werden. Die Mac-App schreibt

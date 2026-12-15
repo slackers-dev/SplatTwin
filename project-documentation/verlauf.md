@@ -2,6 +2,17 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 04.12.2026: Körper live mit EasyMocap aus zwei Kameras
+
+- [Entscheidung 0019](entscheidungen/0019-easymocap-live-zwei-kameras.md): dritte Wahl «Körper» in der
+  Mac-App. Ein Server auf dem Mac (`scripts/easymocap-live`) passt SMPL an die triangulierten Punkte beider
+  Kameras an, im gleitenden Fenster mit 3 Bildern Verzögerung. Ausgangspunkt war Kevins Versuch mit
+  EasyMocap offline und einer Kamera (Branch `feat/avaturn-easymocap`).
+- Eigenes Gauss-Newton statt LBFGS, gleiche Terme und Gewichte: 10 ms statt 91 ms pro Bild.
+- Synthetisch (Bewegung aus GVHMR, zwei virtuelle Kameras, 5 px Rauschen): 19 mm statt 45 mm nur
+  trianguliert, Zittern 7 statt 117 mm/Bild². Ganzer Weg der App mit Server: 297 von 300 Posen.
+- Noch nicht mit echten Kameras getestet.
+
 ## 04.12.2026: Nur das GVHMR-Netz mit den Punkten von MediaPipe
 
 - Frage: Macht das kleine GVHMR-Netz (40.9 Mio. Parameter) die Posen von MediaPipe allein natürlicher,
