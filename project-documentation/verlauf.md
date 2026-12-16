@@ -10,6 +10,9 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   14 und 11 m auf 5 und 5 m (er geht selbst 3,8 m), Kevin 7 und 7 m auf 1 und 1 m.
 - Benis GVHMR-Aufnahme hatte die Hüfte das ganze Video 14 cm zu tief. `rendern --zuruecksetzen-b 16` holt
   «Position zurücksetzen» nach, ohne Pod. Neue Bühnenvideos mit Benis Avatar von Avaturn und von LHM++.
+- Vergleich der Finger auf der Bühne (`--finger-a punkte|mano`, `--ansicht haende`): Handpunkte von Apple
+  Vision gegen MANO-Winkel von WiLoR, aus derselben Live-Aufnahme. Mit MANO sind die Hände offen und
+  locker, mit den Punkten oft steif. Neue Folie «Finger: Punkte gegen MANO-Winkel».
 
 ## 15.12.2026: Avatar steht still, Bühnenvideo synchron
 

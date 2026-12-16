@@ -33,6 +33,8 @@ interface Setup {
   slides?: { doc: string; page: number } | null;
   /** Kamera nah an die Presenter: ganzer Koerper mit etwas Rand, die Leinwand darf angeschnitten sein */
   zoom?: boolean;
+  /** Kamera ganz nah an Oberkoerper und Haende dieses Platzes, folgt seinem Standort */
+  hands?: Slot;
 }
 
 /** Weltpunkte einiger Knochen je Platz, zum Messen der Verzoegerung gegen das Kamerabild */
@@ -58,6 +60,8 @@ function bones(model: THREE.Object3D): Map<string, THREE.Object3D> {
 const ROAM = 1.4; // wie presenter.ts
 
 const statusEl = byId('status');
+let handsSlot: Slot | null = null;
+const handsAt = new THREE.Vector3();
 const presenters: Partial<Record<Slot, Presenter>> = {};
 const room = createRoom(byId<HTMLCanvasElement>('scene'), {
   low: false,
@@ -124,6 +128,27 @@ function frameSlots(setup: Setup): void {
   d *= 1.03;
   cam.position.copy(target).addScaledVector(new THREE.Vector3(0, 0.12, 1).normalize(), d);
   room.controls.target.copy(target);
+  room.controls.update();
+}
+
+/** Kamera nah vor die Haende: Mitte zwischen beiden Haenden (weich), 1,25 m hoch im Bild. */
+function frameHands(p: Presenter): void {
+  const m = p.retargeter.model;
+  m.updateMatrixWorld(true);
+  const b = bones(m);
+  const l = b.get('LeftHand'),
+    r = b.get('RightHand');
+  const goal = new THREE.Vector3();
+  if (l && r && p.online) goal.addVectors(l.getWorldPosition(v), r.getWorldPosition(new THREE.Vector3())).multiplyScalar(0.5);
+  else goal.copy(p.position()).add(new THREE.Vector3(0, STAGE_Y + 1.15, 0));
+  // nicht tiefer als die Huefte und nicht hoeher als die Schultern
+  goal.y = Math.max(STAGE_Y + 0.85, Math.min(STAGE_Y + 1.35, goal.y));
+  if (handsAt.lengthSq() === 0) handsAt.copy(goal);
+  else handsAt.lerp(goal, 0.06);
+  const cam = room.camera;
+  const d = 1.25 / 2 / Math.tan(THREE.MathUtils.degToRad(cam.fov) / 2);
+  cam.position.copy(handsAt).addScaledVector(new THREE.Vector3(0, 0.08, 1).normalize(), d);
+  room.controls.target.copy(handsAt);
   room.controls.update();
 }
 
@@ -198,6 +223,7 @@ const api = {
     room.screenChanged(aspect);
     room.setView(setup.view ?? 'publikum', true);
     if (setup.zoom) frameSlots(setup);
+    handsSlot = setup.hands ?? null;
     // warten, bis Modelle und Splats geladen sind (Presenter.loading, dazu das Modell aus avatar.glb)
     for (let i = 0; i < 600; i++) {
       await new Promise((r) => setTimeout(r, 100));
@@ -210,6 +236,7 @@ const api = {
   async render(t: number, times: Partial<Record<Slot, number>>): Promise<void> {
     advance(t, times);
     drawHeader();
+    if (handsSlot) frameHands(presenters[handsSlot]!);
     // Spark sortiert die Kleckse nebenher: ein paar Durchgaenge mit derselben Haltung, dann ist das Bild fertig
     for (let k = 0; k < 2; k++) {
       room.frame(t);

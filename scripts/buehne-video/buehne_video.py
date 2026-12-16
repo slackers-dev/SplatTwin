@@ -175,6 +175,7 @@ class Slot:
         start: float,
         end: float | None = None,
         reset: float | None = None,
+        finger: str = "mano",
     ):
         d = person_dir(person)
         meta = (
@@ -197,6 +198,8 @@ class Slot:
         self.height_offset = 0.0
         if reset is not None:
             self.frames, self.height_offset = reset_height(self.frames, reset)
+        if finger == "punkte":
+            self.frames = strip_hand_rot(self.frames)
         self.stats = rec.get("stats", {})
         self.first = min(round(start * FPS), len(self.times) - 1)
         # bis hierhin (exklusiv); danach bleibt der Platz in seiner letzten Haltung
@@ -252,6 +255,23 @@ def reset_height(frames: list[dict], second: float) -> tuple[list[dict], float]:
             )
         out.append({**f, "b64": base64.b64encode(bytes(b)).decode()})
     return out, offset / 1000
+
+
+HAND_ROT_BYTES = 16 * 8  # Fingerwinkel je Hand am Ende des Livebilds
+
+
+def strip_hand_rot(frames: list[dict]) -> list[dict]:
+    """Fingerwinkel von WiLoR (MANO) weglassen: Die Buehne nimmt dann die Handpunkte von Apple Vision,
+    wie live ohne Server. Die Winkel stehen am Ende des Livebilds, Flags 64 und 128."""
+    out = []
+    for f in frames:
+        b = bytearray(base64.b64decode(f["b64"]))
+        n = bool(b[1] & 64) + bool(b[1] & 128)
+        if n:
+            b[1] &= ~(64 | 128) & 0xFF
+            b = b[: len(b) - n * HAND_ROT_BYTES]
+        out.append({**f, "b64": base64.b64encode(bytes(b)).decode()})
+    return out
 
 
 def start_servers(folien: Path | None) -> list[subprocess.Popen]:
@@ -454,6 +474,7 @@ def render(args: argparse.Namespace) -> None:
                 args.ab_a,
                 args.bis_a,
                 args.zuruecksetzen_a,
+                args.finger_a,
             )
         )
     if args.b:
@@ -467,6 +488,7 @@ def render(args: argparse.Namespace) -> None:
                 args.ab_b,
                 args.bis_b,
                 args.zuruecksetzen_b,
+                args.finger_b,
             )
         )
     for s in slots:
@@ -537,8 +559,11 @@ def render(args: argparse.Namespace) -> None:
                     }
                     for s in slots
                 },
-                "view": "publikum" if args.ansicht == "nah" else args.ansicht,
+                "view": "publikum"
+                if args.ansicht in ("nah", "haende")
+                else args.ansicht,
                 "zoom": args.ansicht == "nah",
+                "hands": "A" if args.ansicht == "haende" else None,
                 "slides": {"doc": str(int(time.time())), "page": args.folie}
                 if folien
                 else None,
@@ -657,6 +682,9 @@ def main() -> None:
     a.add_argument("--bis-a", type=float, help="Video von A nur bis zu dieser Sekunde")
     a.add_argument("--bis-b", type=float, help="Video von B nur bis zu dieser Sekunde")
     for sl in ("a", "b"):
+        a.add_argument(f"--finger-{sl}", choices=["mano", "punkte"], default="mano",
+                       help="mano: Fingerwinkel von WiLoR (wie aufgenommen), punkte: ohne sie, Handpunkte von "
+                            "Apple Vision wie live ohne Server")  # fmt: skip
         a.add_argument(f"--zuruecksetzen-{sl}", type=float, metavar="SEK",
                        help=f"Hoehe von {sl.upper()} wie «Position zuruecksetzen» zu dieser Sekunde (aufrecht "
                             "stehen), fuer die ganze Aufnahme, ohne neu aufzunehmen")  # fmt: skip
@@ -667,8 +695,8 @@ def main() -> None:
     a.add_argument(
         "--ansicht",
         default="nah",
-        choices=["nah", "publikum", "buehne", "folie", "A", "B"],
-        help="nah: feste Kamera eng um die Presenter (Standard), sonst wie die Tasten der Buehne",
+        choices=["nah", "haende", "publikum", "buehne", "folie", "A", "B"],
+        help="nah: feste Kamera eng um die Presenter (Standard), haende: ganz nah an Oberkoerper und Haende von A, sonst wie die Tasten der Buehne",
     )
     a.add_argument("--breite", type=int,
                    help="Breite der Buehne in px bei 1080 Hoehe (Standard 1920, mit nah und zwei Plaetzen 2560)")  # fmt: skip

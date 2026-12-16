@@ -88,6 +88,15 @@ uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --q
     --lauf-b avaturn-1 --zuruecksetzen-b 16 --out data/buehne-video/buehne-kevin-beni-avaturn-gvhmr-nah.mp4
 ```
 
+Vergleich der Finger für die Präsentation, je einmal mit und ohne MANO, nebeneinander gesetzt in
+`data/buehne-video/haende-vergleich-beni.mp4`:
+
+```sh
+for f in punkte mano; do uv run --with playwright python scripts/buehne-video/buehne_video.py rendern \
+    --quelle gvhmr --a beni --ab-a 17 --bis-a 32 --lauf-a "" --zuruecksetzen-a 16 --finger-a $f \
+    --ansicht haende --breite 960 --out data/buehne-video/haende-beni-$f.mp4; done
+```
+
 Mit der Ansicht `nah` und zwei Plätzen ist die Bühne 2560×1080 breit: Die Plätze stehen 7 m auseinander,
 in 16:9 wären die Avatare klein.
 
@@ -104,9 +113,10 @@ in 16:9 wären die Avatare klein.
 | `--kuerzer halten` | Standard: Das Video dauert so lang wie die längere Aufnahme, die kürzere bleibt am Ende in ihrer letzten Haltung stehen (die Zeit ihres Platzes steht still, darum wird der Presenter nicht «wartet») |
 | `--kuerzer schneiden` | Video endet mit der kürzeren Aufnahme |
 | `--folien x.pdf`, `--folie 3` | Folien auf der Leinwand, sonst der Platzhalter der Bühne («Gleich geht es los») |
-| `--ansicht` | `nah` (Standard): feste Kamera eng um die Presenter, ganzer Körper mit etwas Rand, die Leinwand angeschnitten. Sonst `publikum`, `buehne`, `folie`, `A`, `B` wie die Tasten 1 bis 5 der Bühne |
+| `--ansicht` | `nah` (Standard): feste Kamera eng um die Presenter, ganzer Körper mit etwas Rand, die Leinwand angeschnitten. `haende`: ganz nah an die Hände von Platz A, folgt ihnen weich. Sonst `publikum`, `buehne`, `folie`, `A`, `B` wie die Tasten 1 bis 5 der Bühne |
 | `--versatz auto` | Standard: Handyvideo um die gemessene Verzögerung der Bühne später (aus `messen`), damit Kamera und Avatar gleichzeitig dasselbe tun. `--versatz 0` zeigt beide wie live, Zahl = Sekunden von Hand |
 | `--ohne-ruhig` | Standort ohne Ruhighalten (`core/root-hold.ts`), zum Vergleich |
+| `--finger-a`, `--finger-b` | `mano` (Standard): Fingerwinkel von WiLoR wie aufgenommen, `punkte`: ohne sie, Handpunkte von Apple Vision wie live ohne Server |
 | `--ohne-fuesse` | Füsse nicht festhalten (`core/foot-plant.ts`), zum Vergleich |
 | `--zuruecksetzen-a`, `--zuruecksetzen-b` | Hüfthöhe wie «Position zurücksetzen» zu dieser Sekunde (aufrecht stehen), für die ganze Aufnahme, ohne neu aufzunehmen |
 | `--sekunden` | nur so viele Sekunden, zum Ausprobieren |
