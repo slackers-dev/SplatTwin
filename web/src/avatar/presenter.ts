@@ -22,6 +22,8 @@ const ROAM = 1.4; // so weit (m) darf ein Presenter von seinem Platz weglaufen
 const ROT_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('winkel') !== '0';
 // Standort ruhig halten (core/root-hold); zum Vergleich mit ?ruhig=0 aus: Position direkt aus dem Livebild.
 const HOLD_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('ruhig') !== '0';
+// Aufgesetzte Fuesse festhalten (core/foot-plant); zum Vergleich mit ?fuesse=0 aus: Fuesse folgen der Messung.
+const PLANT_ON = typeof location === 'undefined' || new URLSearchParams(location.search).get('fuesse') !== '0';
 
 // Splats nacheinander laden: auf schwachen Geraeten sonst zwei schwere Rechnungen gleichzeitig.
 let splatQueue: Promise<void> = Promise.resolve();
@@ -202,12 +204,18 @@ export class Presenter {
     if (f && online) {
       const r = this.retargeter;
       r.upperBodyOnly = f.upper;
-      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, handRot: ROT_ON ? f.handRot : null, dt });
       const clamp = (v: number) => Math.max(-ROAM, Math.min(ROAM, v));
-      if (!this.online) this.hold.reset(); // wieder da: Standort sofort, nicht hingleiten
+      if (!this.online) {
+        // wieder da: Standort und Fuesse sofort, nicht hingleiten
+        this.hold.reset();
+        r.resetFeet();
+      }
+      // Standort vor dem Retargeting setzen: Festgehaltene Fuesse bleiben dann im Raum stehen.
       const [x, z] = HOLD_ON ? this.hold.step(f.pos, dt ?? 0) : [f.pos[0]!, f.pos[1]!];
       r.model.position.x = clamp(x);
       r.model.position.z = clamp(z);
+      r.footPlant = PLANT_ON;
+      r.apply(toVectors(f.pts) ?? [], { Left: toVectors(f.hands.Left), Right: toVectors(f.hands.Right) }, { height: f.height, face: f.face, rot: ROT_ON ? f.rot : null, handRot: ROT_ON ? f.handRot : null, dt });
     }
     if (online !== this.online) {
       this.online = online;

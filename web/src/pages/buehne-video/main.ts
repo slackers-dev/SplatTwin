@@ -37,8 +37,11 @@ interface Setup {
 
 /** Weltpunkte einiger Knochen je Platz, zum Messen der Verzoegerung gegen das Kamerabild */
 type XY = [number, number];
-type Probe = Partial<Record<Slot, { hand: [XY, XY]; shoulder: [XY, XY]; hips: [number, number, number] } | null>>;
-const PROBE_BONES = ['LeftHand', 'RightHand', 'LeftArm', 'RightArm', 'Hips'] as const;
+type XYZ = [number, number, number];
+type Probe = Partial<
+  Record<Slot, { hand: [XY, XY]; shoulder: [XY, XY]; hips: XYZ; feet: [XYZ, XYZ]; root: XYZ } | null>
+>;
+const PROBE_BONES = ['LeftHand', 'RightHand', 'LeftArm', 'RightArm', 'Hips', 'LeftFoot', 'RightFoot'] as const;
 const boneCache = new WeakMap<THREE.Object3D, Map<string, THREE.Object3D>>();
 function bones(model: THREE.Object3D): Map<string, THREE.Object3D> {
   let m = boneCache.get(model);
@@ -156,8 +159,20 @@ function probe(): Probe {
       o.getWorldPosition(v);
       return [v.x, v.y];
     };
-    const hip = b.get('Hips')?.getWorldPosition(v) ?? v.set(NaN, NaN, NaN);
-    out[slot] = { hand: [xy('LeftHand'), xy('RightHand')], shoulder: [xy('LeftArm'), xy('RightArm')], hips: [hip.x, hip.y, hip.z] };
+    const xyz = (n: string): XYZ => {
+      const o = b.get(n);
+      if (!o) return [NaN, NaN, NaN];
+      o.getWorldPosition(v);
+      return [v.x, v.y, v.z];
+    };
+    const r = m.position;
+    out[slot] = {
+      hand: [xy('LeftHand'), xy('RightHand')],
+      shoulder: [xy('LeftArm'), xy('RightArm')],
+      hips: xyz('Hips'),
+      feet: [xyz('LeftFoot'), xyz('RightFoot')],
+      root: [r.x, r.y, r.z],
+    };
   }
   return out;
 }

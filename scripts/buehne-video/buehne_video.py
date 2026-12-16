@@ -18,12 +18,14 @@ Rendern braucht Google Chrome und Playwright: uv run --with playwright python sc
 from __future__ import annotations
 
 import argparse
+import base64
 import json
 import os
 import plistlib
 import re
 import shutil
 import signal
+import struct
 import subprocess
 import sys
 import time
@@ -172,6 +174,7 @@ class Slot:
         name: str | None,
         start: float,
         end: float | None = None,
+        reset: float | None = None,
     ):
         d = person_dir(person)
         meta = (
@@ -191,6 +194,9 @@ class Slot:
         self.name = name or meta.get("name") or person.capitalize()
         self.times = rec["frame_times"]  # Aufnahmezeit von Kamerabild i (s)
         self.frames = rec["frames"]
+        self.height_offset = 0.0
+        if reset is not None:
+            self.frames, self.height_offset = reset_height(self.frames, reset)
         self.stats = rec.get("stats", {})
         self.first = min(round(start * FPS), len(self.times) - 1)
         # bis hierhin (exklusiv); danach bleibt der Platz in seiner letzten Haltung
@@ -215,6 +221,37 @@ class Slot:
     def camera_index(self, i: int) -> int:
         """Kamerabild fuer das Handyvideo daneben: um die Verzoegerung der Buehne spaeter."""
         return max(0, self.index(i) - self.lag)
+
+
+# Byte der Hoehe der Huefte im Livebild (web/src/live/protocol.ts), i16 in mm
+HEIGHT_AT = 10
+NO_HEIGHT = -32768
+
+
+def reset_height(frames: list[dict], second: float) -> tuple[list[dict], float]:
+    """Wie «Position zuruecksetzen» in der App, nachtraeglich: Die Hoehe der Huefte um diese Sekunde
+    (Median einer Sekunde, aufrecht stehen) gilt als Stehen. Anders als live fuer die ganze Aufnahme, damit
+    auch Buecken davor stimmt (der Bezug der App aendert sich nach dem Einmessen nicht mehr)."""
+    import statistics
+
+    def height(f: dict) -> int:
+        return struct.unpack_from("<h", base64.b64decode(f["b64"]), HEIGHT_AT)[0]
+
+    around = [height(f) for f in frames if second <= f["time"] < second + 1]
+    around = [h for h in around if h != NO_HEIGHT]
+    if not around:
+        sys.exit(f"keine Hoehe um Sekunde {second} in der Aufnahme")
+    offset = -statistics.median(around)
+    out = []
+    for f in frames:
+        b = bytearray(base64.b64decode(f["b64"]))
+        h = struct.unpack_from("<h", b, HEIGHT_AT)[0]
+        if h != NO_HEIGHT:
+            struct.pack_into(
+                "<h", b, HEIGHT_AT, max(-32767, min(32767, round(h + offset)))
+            )
+        out.append({**f, "b64": base64.b64encode(bytes(b)).decode()})
+    return out, offset / 1000
 
 
 def start_servers(folien: Path | None) -> list[subprocess.Popen]:
@@ -285,7 +322,7 @@ def label(img, text: str) -> None:
         )
 
 
-def open_page(pw, w: int, h: int, ruhig: bool = True):
+def open_page(pw, w: int, h: int, ruhig: bool = True, fuesse: bool = True):
     browser = pw.chromium.launch(
         channel="chrome", args=["--use-angle=metal", "--enable-gpu"]
     )
@@ -296,9 +333,10 @@ def open_page(pw, w: int, h: int, ruhig: bool = True):
             m.type in ("error", "warning") and print("Seite:", m.text, flush=True)
         ),
     )
+    query = [q for q, on in (("ruhig=0", not ruhig), ("fuesse=0", not fuesse)) if on]
     page.goto(
         f"http://127.0.0.1:{VITE_PORT}/buehne-video.html"
-        + ("" if ruhig else "?ruhig=0")
+        + ("?" + "&".join(query) if query else "")
     )
     page.wait_for_function("window.buehne?.ready", timeout=120000)
     return browser, page
@@ -415,6 +453,7 @@ def render(args: argparse.Namespace) -> None:
                 args.name_a,
                 args.ab_a,
                 args.bis_a,
+                args.zuruecksetzen_a,
             )
         )
     if args.b:
@@ -427,6 +466,7 @@ def render(args: argparse.Namespace) -> None:
                 args.name_b,
                 args.ab_b,
                 args.bis_b,
+                args.zuruecksetzen_b,
             )
         )
     for s in slots:
@@ -484,7 +524,9 @@ def render(args: argparse.Namespace) -> None:
     ff_cam = ffmpeg(out_cam, total_w)
     try:
         with sync_playwright() as pw:
-            browser, page = open_page(pw, w, h, ruhig=not args.ohne_ruhig)
+            browser, page = open_page(
+                pw, w, h, ruhig=not args.ohne_ruhig, fuesse=not args.ohne_fuesse
+            )
             # Livebilder auf der Zeitachse ihrer Aufnahme; Bilder vor dem Start kommen beim ersten Rendern an
             setup = {
                 "slots": {
@@ -553,6 +595,10 @@ def render(args: argparse.Namespace) -> None:
         print(
             f"  Handyvideo {s.lag / FPS:.2f} s spaeter ({s.lag_info or 'ohne Versatz'})"
         )
+        if s.height_offset:
+            print(
+                f"  Hoehe der Huefte um {s.height_offset * 100:+.1f} cm (zuruecksetzen)"
+            )
 
 
 def main() -> None:
@@ -610,6 +656,10 @@ def main() -> None:
     )
     a.add_argument("--bis-a", type=float, help="Video von A nur bis zu dieser Sekunde")
     a.add_argument("--bis-b", type=float, help="Video von B nur bis zu dieser Sekunde")
+    for sl in ("a", "b"):
+        a.add_argument(f"--zuruecksetzen-{sl}", type=float, metavar="SEK",
+                       help=f"Hoehe von {sl.upper()} wie «Position zuruecksetzen» zu dieser Sekunde (aufrecht "
+                            "stehen), fuer die ganze Aufnahme, ohne neu aufzunehmen")  # fmt: skip
     a.add_argument("--kuerzer", choices=["halten", "schneiden"], default="halten",
                    help="kuerzere Aufnahme: letzte Haltung halten oder Video dort beenden")  # fmt: skip
     a.add_argument("--folien", help="Folien als PDF (Standard: Platzhalter der Buehne)")
@@ -626,6 +676,8 @@ def main() -> None:
                    help="Handyvideo so viele s spaeter zeigen, synchron zur Buehne; auto: aus messen")  # fmt: skip
     a.add_argument("--ohne-ruhig", action="store_true",
                    help="Standort ohne core/root-hold (zum Vergleich)")  # fmt: skip
+    a.add_argument("--ohne-fuesse", action="store_true",
+                   help="Fuesse nicht festhalten (core/foot-plant), zum Vergleich")  # fmt: skip
     a.add_argument(
         "--sekunden", type=float, help="nur so viele Sekunden (zum Ausprobieren)"
     )

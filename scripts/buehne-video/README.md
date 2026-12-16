@@ -79,6 +79,15 @@ uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --q
     --out data/buehne-video/buehne-kevin-beni-gvhmr-nah.mp4
 ```
 
+Benis Aufnahme mit GVHMR stammt von vor `--zuruecksetzen` (Hüfte das ganze Video 14 cm zu tief, Knie
+gebeugt). Ohne Pod lässt sich das beim Rendern nachholen, z. B. mit Benis Avatar von Avaturn oder LHM++:
+
+```sh
+uv run --with playwright python scripts/buehne-video/buehne_video.py rendern --quelle gvhmr \
+    --a kevin --ab-a 6.5 --bis-a 36.5 --b beni --ab-b 4 --bis-b 37.5 --kuerzer schneiden \
+    --lauf-b avaturn-1 --zuruecksetzen-b 16 --out data/buehne-video/buehne-kevin-beni-avaturn-gvhmr-nah.mp4
+```
+
 Mit der Ansicht `nah` und zwei Plätzen ist die Bühne 2560×1080 breit: Die Plätze stehen 7 m auseinander,
 in 16:9 wären die Avatare klein.
 
@@ -98,6 +107,8 @@ in 16:9 wären die Avatare klein.
 | `--ansicht` | `nah` (Standard): feste Kamera eng um die Presenter, ganzer Körper mit etwas Rand, die Leinwand angeschnitten. Sonst `publikum`, `buehne`, `folie`, `A`, `B` wie die Tasten 1 bis 5 der Bühne |
 | `--versatz auto` | Standard: Handyvideo um die gemessene Verzögerung der Bühne später (aus `messen`), damit Kamera und Avatar gleichzeitig dasselbe tun. `--versatz 0` zeigt beide wie live, Zahl = Sekunden von Hand |
 | `--ohne-ruhig` | Standort ohne Ruhighalten (`core/root-hold.ts`), zum Vergleich |
+| `--ohne-fuesse` | Füsse nicht festhalten (`core/foot-plant.ts`), zum Vergleich |
+| `--zuruecksetzen-a`, `--zuruecksetzen-b` | Hüfthöhe wie «Position zurücksetzen» zu dieser Sekunde (aufrecht stehen), für die ganze Aufnahme, ohne neu aufzunehmen |
 | `--sekunden` | nur so viele Sekunden, zum Ausprobieren |
 
 Eine Schleife der kürzeren Aufnahme gibt es nicht: Beim Sprung zurück liefe die Zeit im Livebild rückwärts,

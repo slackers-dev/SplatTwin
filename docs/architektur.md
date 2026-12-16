@@ -91,7 +91,7 @@ Der Browser erkennt und trackt nichts: Er empfängt die Punkte und baut daraus d
 
 | Ordner | Aufgabe | Darf benutzen |
 |---|---|---|
-| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Standort ruhig halten, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
+| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Standort ruhig halten, Füsse festhalten, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
 | `contracts/` | aus `contracts/*.schema.json` erzeugte Typen | – |
 | `avatar/` | three.js: Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++ und ExAvatar), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
 | `live/` | Binärformat der Live-Bilder, Empfang über WebSockets, `/api/info` | `core`, `contracts` |
@@ -128,6 +128,14 @@ zwischen ihnen (`core/blend.ts`), damit die Bewegung auch bei 10 bis 30 Bildern 
 20 cm von Bild zu Bild. Der Presenter bleibt darum stehen, solange die geglättete Position in einer Zone um
 seinen Standort bleibt (seitlich 12 cm, in der Tiefe 30 cm), und geht erst bei einem echten Schritt weich
 hinterher (`core/root-hold.ts`, Zeitkonstanten in Sekunden). Zum Vergleich `live.html?ruhig=0`.
+
+**Füsse.** Die Hüfte steht am Standort, die Beine zeigen dorthin, wohin die Kamera sie misst. Diese Richtung
+rauscht, und Gewicht verlagern oder Bücken bewegt die Beine unter der Hüfte, ohne Halt rutschten die Füsse
+darum hin und her. Ein aufgesetzter Fuss bleibt jetzt stehen, wo er aufgesetzt hat, das Bein knickt per IK
+dorthin (`core/foot-plant.ts`, im Retargeter in `standAt`). Erst wenn die Messung 25 cm weg ist, sich der
+Fuss hebt oder das Bein nicht mehr hinreicht, macht er einen schnellen Schritt. Nach dem Bewegungsbegrenzer
+wird das Bein nochmals zum Fuss gebeugt, sonst zöge ein springendes Knie den Fuss kurz mit. Der Presenter
+setzt dafür den Standort vor dem Retargeting. Zum Vergleich `live.html?fuesse=0`.
 
 **Arme auf der Bühne.** Fehlt ein Ellbogen oder Handgelenk, hängt der Arm entspannt statt in der
 Ruhehaltung des Modells (T-Pose), ein auftauchendes Gelenk blendet in etwa 0,25 s weich ein

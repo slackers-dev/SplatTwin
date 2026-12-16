@@ -2,6 +2,15 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 16.12.2026: Füsse rutschen nicht mehr
+
+- Im Bühnenvideo glitten die Füsse hin und her, vor allem bei Beni: Die Hüfte stand still, die Beine
+  folgten der rauschenden Messung. Jetzt bleibt ein aufgesetzter Fuss stehen, die Beine knicken per IK
+  dorthin, nur echte Schritte gehen mit (`core/foot-plant.ts`). Weg der Füsse am Boden über 33 s: Beni
+  14 und 11 m auf 5 und 5 m (er geht selbst 3,8 m), Kevin 7 und 7 m auf 1 und 1 m.
+- Benis GVHMR-Aufnahme hatte die Hüfte das ganze Video 14 cm zu tief. `rendern --zuruecksetzen-b 16` holt
+  «Position zurücksetzen» nach, ohne Pod. Neue Bühnenvideos mit Benis Avatar von Avaturn und von LHM++.
+
 ## 15.12.2026: Avatar steht still, Bühnenvideo synchron
 
 - Die Bühne hält den Standort eines Presenters ruhig (`core/root-hold.ts`): Die Position aus der Kamera
