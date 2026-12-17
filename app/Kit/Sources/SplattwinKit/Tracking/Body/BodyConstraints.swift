@@ -376,8 +376,7 @@ public func limitFace(_ face: FacePose?, report: inout LimitReport) -> FacePose?
 // MARK: - Messung
 
 /**
- * Sprungsperre und vertauschte Glieder auf der Messung (vor dem Filter, nur mit einer Kamera; bei zwei
- * Kameras verwirft der EKF unpassende Messungen selbst). Zeit in Sekunden.
+ * Sprungsperre und vertauschte Glieder auf der Messung (vor dem Filter). Zeit in Sekunden.
  */
 public final class MeasurementGate {
     /** Hoechste Geschwindigkeit je Gelenk in m/s (relativ zur Huefte) */

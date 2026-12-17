@@ -1,48 +1,43 @@
 import Foundation
 
-// Koerper von einem Server statt aus MediaPipe (Entscheidungen 0017 und 0019): Wahl, Ergebnis eines Bildes
-// und die WebSocket-Verbindung, die GvhmrClient und EasymocapClient teilen.
+// Koerper von einem Server statt aus MediaPipe (Entscheidung 0017): Wahl, Ergebnis eines Bildes
+// und die WebSocket-Verbindung von GvhmrClient.
 
 /** Woher der Koerper im Livebild kommt (Wahl «Koerper» in der App). Haende und Gesicht kommen immer von MediaPipe. */
 public enum BodySource: String, CaseIterable, Codable, Sendable {
-    /** MediaPipe in der App, mit zwei Kameras trianguliert (Entscheidung 0012) */
+    /** MediaPipe in der App (Entscheidung 0012) */
     case mediapipe
-    /** GVHMR auf dem Pod, eine Kamera (Entscheidung 0017) */
+    /** GVHMR auf dem Pod (Entscheidung 0017) */
     case gvhmr
-    /** EasyMocap auf diesem Rechner, zwei Kameras (Entscheidung 0019) */
-    case easymocap
 }
 
-/** Koerper eines Bildes von einem Server (pose in gvhmr-stream bzw. easymocap-stream). */
+/** Koerper eines Bildes vom Server (pose in gvhmr-stream). */
 public struct RemoteBodyPose: Sendable, Equatable {
-    /** t der Anfrage dieses Bildes (Aufnahmezeit von Kamera A in ms) */
+    /** t der Anfrage dieses Bildes (Aufnahmezeit in ms) */
     public var t: Double
     /** 17 Punkte in der Reihenfolge von GvhmrClient.bodyIndices, Meter, Ursprung Mitte der Huefte */
     public var pts: [Vec3]
     /** Rechenzeit des Servers in ms */
     public var ms: Double
-    /** Dieselben Punkte im ganzen Bild von A (0..1 von oben links), fuer die Vorschau; nil = aus abs rechnen */
+    /** Dieselben Punkte im ganzen Bild (0..1 von oben links), fuer die Vorschau */
     public var img: [(x: Double, y: Double)]?
-    /** Dieselben Punkte im System von Kamera A (Meter), nur EasyMocap */
-    public var abs: [Vec3]?
-    /** Gelenkwinkel aus den SMPL-X-Parametern (SmplxRotations.world), nur GVHMR, nil ohne smplx */
+    /** Gelenkwinkel aus den SMPL-X-Parametern (SmplxRotations.world), nil ohne smplx */
     public var rot: [SIMD4<Double>]?
     /** Fingerwinkel aus MANO (ManoRotations.world), nil ohne Haende */
     public var handRot: LiveHandRot?
 
-    public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil, abs: [Vec3]? = nil,
+    public init(t: Double, pts: [Vec3], ms: Double, img: [(x: Double, y: Double)]? = nil,
                 rot: [SIMD4<Double>]? = nil, handRot: LiveHandRot? = nil) {
         self.t = t
         self.pts = pts
         self.ms = ms
         self.img = img
-        self.abs = abs
         self.rot = rot
         self.handRot = handRot
     }
 
     public static func == (a: RemoteBodyPose, b: RemoteBodyPose) -> Bool {
-        a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.abs == b.abs && a.rot == b.rot && a.handRot == b.handRot
+        a.t == b.t && a.pts == b.pts && a.ms == b.ms && a.rot == b.rot && a.handRot == b.handRot
             && a.img?.map(\.x) == b.img?.map(\.x) && a.img?.map(\.y) == b.img?.map(\.y)
     }
 }

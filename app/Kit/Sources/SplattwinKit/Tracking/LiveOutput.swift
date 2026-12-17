@@ -31,8 +31,8 @@ public struct LiveOutputSettings: Equatable, Sendable, Codable {
 
 /** Baut pro TrackFrame ein LiveFrameInput und merkt sich die Position der Figur am Boden. */
 public final class LiveFrameBuilder {
-    /** Figur im Raum: hoechstens so schnell wie ein Mensch rennt (m/s). Beim Wechsel zwischen einer und
-     *  zwei Kameras wird neu eingemittet; die Figur gleitet dann hinueber statt zu springen. */
+    /** Figur im Raum: hoechstens so schnell wie ein Mensch rennt (m/s). Springt die Messung, gleitet die
+     *  Figur hinueber statt zu springen. */
     public static let maxRoamSpeed = 3.0
 
     /** Position am Boden (x, z) in m */

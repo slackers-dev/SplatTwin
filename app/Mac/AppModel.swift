@@ -3,12 +3,11 @@ import AVFoundation
 import Combine
 import SplattwinKit
 
-/// Gespeicherter Aufbau: Einstellungen aller Kameras und der gemessene Kameraabstand (M-20).
+/// Gespeicherter Aufbau: Einstellungen aller Kameras (M-20).
 struct Setup: Codable, Identifiable, Equatable {
     var id: String { name }
     var name: String
     var configs: [String: CameraConfig]
-    var baseline: Double
     var main: String?
 }
 
@@ -94,9 +93,6 @@ final class AppModel: ObservableObject {
     @Published var pipelineRunning = false
     @Published var reports: [String: QualityReport] = [:]
 
-    // Tracking
-    @Published var baseline: Double { didSet { defaults.set(baseline, forKey: "baseline") } }
-
     private let defaults = UserDefaults.standard
     let runner = PipelineRunner()
     let speaker = AVSpeechSynthesizer()
@@ -124,7 +120,6 @@ final class AppModel: ObservableObject {
         heightCm = defaults.object(forKey: "heightCm") as? Double ?? 175
         announce = Announce(rawValue: defaults.string(forKey: "announce") ?? "") ?? .mac
         autoConfigure = defaults.object(forKey: "autoConfigure") as? Bool ?? true
-        baseline = defaults.double(forKey: "baseline")
         mainCameraID = defaults.string(forKey: "mainCamera")
         setups = load("setups") ?? []
         lastConfigs = load("lastConfigs") ?? [:]
@@ -143,7 +138,6 @@ final class AppModel: ObservableObject {
         // Waehrend des Live-Trackings rechnet die Koerpererkennung der Aufnahme nicht mit.
         tracking.runningChanged = { [weak self] in self?.syncPose() }
         tracking.ensureServer = { [weak self] in await self?.ensureServer() ?? false }
-        tracking.baseline = { [weak self] in self?.baseline ?? 0 }
         tracking.projectDir = { [weak self] in self?.projectDir ?? FileManager.default.homeDirectoryForCurrentUser }
         tracking.prepareCamera = { [weak self] camera in self?.prepareForTracking(camera) }
 
@@ -154,7 +148,6 @@ final class AppModel: ObservableObject {
         NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 self?.server.terminate()
-                self?.tracking.terminate()
                 self?.runner.cancel()
             }
         }

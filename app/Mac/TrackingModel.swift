@@ -3,9 +3,9 @@ import Combine
 import Foundation
 import SplattwinKit
 
-// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kameras A und B -> je eine Erkennung
-// (parallel, eigene Warteschlangen) -> LiveTrackingSession (Tracker auf eigener serieller Warteschlange,
-// nicht auf dem MainActor) -> LiveSender an den Server. Der Browser zeigt nur die Buehne (live.html).
+// Live-Tracking in der App (Entscheidung 0012): Livebilder der Kamera -> Erkennung (eigene Warteschlange)
+// -> LiveTrackingSession (Tracker auf eigener serieller Warteschlange, nicht auf dem MainActor)
+// -> LiveSender an den Server. Der Browser zeigt nur die Buehne (live.html).
 
 /// Was sich pro Bild aendert: eigenes Objekt, damit nur Livebild und Status neu zeichnen.
 @MainActor
@@ -13,9 +13,8 @@ final class TrackingLive: ObservableObject {
     @Published var snapshot = LiveTrackingSnapshot()
 }
 
-/// Laufende Schachbrett-Kalibrierung einer Kamera.
+/// Laufende Schachbrett-Kalibrierung der Kamera.
 struct ChessboardRun: Equatable {
-    var cam: TrackCamera
     var count = 0
     var hint = "Warte auf das erste Bild …"
     /// gefundene Ecken aller uebernommenen Ansichten (0..1)
@@ -62,29 +61,11 @@ private final class Generation: @unchecked Sendable {
     func run(_ generation: Int, _ body: () -> Void) { lock.withLock { if generation == value { body() } } }
 }
 
-/// Nummer der Stereo-Kalibrierung, zu der der Tracker gerade gehoert. Nur auf der Warteschlange der Sitzung
-/// gelesen und geschrieben: Snapshots und das Ergebnis tragen so die Nummer des Laufs, aus dem sie stammen.
-private final class QueueCounter: @unchecked Sendable {
-    var value = 0
-}
-
 @MainActor
 final class TrackingModel: ObservableObject {
     // Auswahl und Einstellungen (in UserDefaults gemerkt)
-    @Published var cameraA: String? {
-        didSet {
-            defaults.set(cameraA, forKey: "tracking.cameraA")
-            // A und B duerfen nicht dieselbe Kamera sein: B faellt weg (didSet von B verbindet dann neu).
-            if cameraA != nil, cameraA == cameraB { cameraB = nil } else { cameraChanged() }
-        }
-    }
-    @Published var cameraB: String? {
-        didSet {
-            // Zuweisung im eigenen didSet ruft didSet nicht erneut auf.
-            if cameraB != nil, cameraB == cameraA { cameraB = nil }
-            defaults.set(cameraB, forKey: "tracking.cameraB")
-            cameraChanged()
-        }
+    @Published var cameraID: String? {
+        didSet { defaults.set(cameraID, forKey: "tracking.camera"); cameraChanged() }
     }
     @Published var settings: LiveTrackingSettings { didSet { settingsChanged() } }
     @Published var slot: LiveSlot { didSet { defaults.set(slot.rawValue, forKey: "tracking.slot"); sender.setSlot(slot) } }
@@ -101,8 +82,8 @@ final class TrackingModel: ObservableObject {
         didSet { defaults.set(priorStrength, forKey: "tracking.priorStrength"); session.setPriorStrength(priorStrength) }
     }
 
-    /// Woher der Koerper kommt: MediaPipe, GVHMR auf dem Pod (Entscheidung 0017) oder EasyMocap mit zwei
-    /// Kameras (Entscheidung 0019). Haende und Gesicht bleiben immer von MediaPipe.
+    /// Woher der Koerper kommt: MediaPipe oder GVHMR auf dem Pod (Entscheidung 0017). Haende und Gesicht
+    /// bleiben immer von MediaPipe.
     @Published var bodySource: BodySource {
         didSet { defaults.set(bodySource.rawValue, forKey: "tracking.body"); bodyChanged() }
     }
@@ -111,24 +92,11 @@ final class TrackingModel: ObservableObject {
     /// Verzoegerung in Bildern, die GVHMR in die Zukunft schauen darf
     @Published var gvhmrDelay: Int { didSet { defaults.set(gvhmrDelay, forKey: "tracking.gvhmrDelay"); gvhmrChanged() } }
     @Published private(set) var gvhmrStatus = "aus"
-    /// Adresse des EasyMocap-Servers, leer = ws://127.0.0.1:8766 auf diesem Rechner (startet die App selbst)
-    @Published var easymocapServer: String {
-        didSet { defaults.set(easymocapServer, forKey: "tracking.easymocapServer"); easymocapChanged() }
-    }
-    /// Verzoegerung in Bildern, die EasyMocap fuer die Glaettung in die Zukunft schauen darf
-    @Published var easymocapDelay: Int {
-        didSet { defaults.set(easymocapDelay, forKey: "tracking.easymocapDelay"); easymocapChanged() }
-    }
-    @Published private(set) var easymocapStatus = "aus"
 
     // Zustand
     @Published private(set) var running = false
     @Published private(set) var senderStatus = ""
-    @Published private(set) var stereo: SavedStereo?
-    @Published private(set) var stereoNote: String?
-    @Published private(set) var calibrating = false
-    @Published private(set) var intrinsicsA: LensIntrinsics?
-    @Published private(set) var intrinsicsB: LensIntrinsics?
+    @Published private(set) var lens: LensIntrinsics?
     @Published var chessboard: ChessboardRun?
     @Published var message: String?
     /// Hinweis, wenn die Koerpererkennung nicht rechnet (Modell fehlt oder laedt nicht)
@@ -145,34 +113,26 @@ final class TrackingModel: ObservableObject {
     private let session: LiveTrackingSession
     private let wants = Wants()
     private let gvhmrClient = GvhmrClient()
-    private let easymocapClient = EasymocapClient()
-    private let easymocapProcess = EasymocapServer()
     private let generation = Generation()
-    private var taps: [TrackCamera: (camera: RemoteCamera, id: UUID)] = [:]
-    private var detectors: [CameraPoseDetector] = []
+    private var tap: (camera: RemoteCamera, id: UUID)?
+    private var detector: CameraPoseDetector?
     private var chessTap: (camera: RemoteCamera, id: UUID)?
     private var chessTask: Task<Void, Never>?
     /// Kennung des laufenden Schachbrett-Laufs: ein spaeter Rueckruf eines alten Laufs beendet den neuen nicht.
     private var chessRun: UUID?
-    /// Nummer der laufenden bzw. letzten Stereo-Kalibrierung (MainActor), siehe `QueueCounter`.
-    private var calibrationRun = 0
-    private let queueCalibrationRun = QueueCounter()
     private var timer: Timer?
 
     // Von der App
     /// Das Tracking wurde gestartet oder gestoppt.
     var runningChanged: () -> Void = {}
     var ensureServer: () async -> Bool = { true }
-    var baseline: () -> Double = { 0 }
     var projectDir: () -> URL = { FileManager.default.homeDirectoryForCurrentUser }
     /// Kamera fuer das Tracking einstellen (Handy: 0,5x, Mac-Kamera: 4:3), siehe AppModel.prepareForTracking
     var prepareCamera: (RemoteCamera) -> Void = { _ in }
 
     init(hub: Hub) {
         self.hub = hub
-        let storedA = defaults.string(forKey: "tracking.cameraA"), storedB = defaults.string(forKey: "tracking.cameraB")
-        cameraA = storedA
-        cameraB = storedB == storedA ? nil : storedB
+        cameraID = defaults.string(forKey: "tracking.camera")
         settings = TrackingStore().settings ?? LiveTrackingSettings()
         slot = LiveSlot(rawValue: defaults.string(forKey: "tracking.slot") ?? "") ?? .a
         name = defaults.string(forKey: "tracking.name") ?? ""
@@ -181,35 +141,26 @@ final class TrackingModel: ObservableObject {
         let storedServer = defaults.string(forKey: "tracking.server") ?? ""
         server = storedServer
         priorStrength = defaults.object(forKey: "tracking.priorStrength") as? Double ?? 0.5
-        stereo = TrackingStore().stereo
         // frueher nur «GVHMR an/aus» (tracking.gvhmr)
         bodySource = BodySource(rawValue: defaults.string(forKey: "tracking.body") ?? "")
             ?? (defaults.bool(forKey: "tracking.gvhmr") ? .gvhmr : .mediapipe)
         gvhmrServer = defaults.string(forKey: "tracking.gvhmrServer") ?? ""
         gvhmrDelay = defaults.object(forKey: "tracking.gvhmrDelay") as? Int ?? 10
-        easymocapServer = defaults.string(forKey: "tracking.easymocapServer") ?? ""
-        easymocapDelay = defaults.object(forKey: "tracking.easymocapDelay") as? Int ?? 3
 
         let status = Box()
         sender = LiveSender(server: Self.serverURL(storedServer)) { text in Task { @MainActor in status.model?.senderStatus = text } }
         session = LiveTrackingSession(sink: sender)
         status.model = self
 
-        let live = live, gate = Gate(), counter = queueCalibrationRun
+        let live = live, gate = Gate()
         session.onSnapshot = { [weak self] snap in
             // Hoechstens ein Snapshot unterwegs zum MainActor: die Oberflaeche staut sonst bei vielen Bildern.
             guard gate.enter() else { return }
-            let run = counter.value // auf der Warteschlange der Sitzung
             Task { @MainActor in
                 gate.leave()
                 guard let self, self.running else { return }
                 live.snapshot = snap
-                self.calibrationFinished(snap.calibration, run: run)
             }
-        }
-        session.onCalibrated = { [weak self] result in
-            let run = counter.value // auf der Warteschlange der Sitzung
-            Task { @MainActor in self?.calibrated(result, run: run) }
         }
         session.update(settings: effective)
         session.setPriorStrength(priorStrength)
@@ -218,10 +169,6 @@ final class TrackingModel: ObservableObject {
         let session = session
         gvhmrClient.onPose = { session.pushRemote($0) }
         gvhmrClient.onStatus = { [weak self] text in Task { @MainActor in self?.gvhmrStatus = text } }
-        let easymocapClient = easymocapClient
-        easymocapClient.onPose = { session.pushRemote($0) }
-        easymocapClient.onStatus = { [weak self] text in Task { @MainActor in self?.easymocapStatus = text } }
-        session.onEasymocapRequest = { easymocapClient.submit($0) }
 
         timer = Timer.scheduledTimer(withTimeInterval: 1, repeats: true) { [weak self] _ in
             Task { @MainActor in self?.tick() }
@@ -234,8 +181,7 @@ final class TrackingModel: ObservableObject {
     // MARK: Kameras
 
     var cameras: [RemoteCamera] { hub.cameras }
-    var camA: RemoteCamera? { cameras.first { $0.id == cameraA } }
-    var camB: RemoteCamera? { cameras.first { $0.id == cameraB } }
+    var camera: RemoteCamera? { cameras.first { $0.id == cameraID } }
 
     /// Ordner in data/runs neu einlesen. Nur Namen, die der Server als Lauf annimmt (stage-meta.schema.json),
     /// sonst verwirft er die Metadaten still und die Buehne zeigt weiter den alten Splat.
@@ -286,9 +232,9 @@ final class TrackingModel: ObservableObject {
     }
 
     private func cameraChanged() {
-        guard running else { return syncStereo() }
+        guard running else { return }
         // Andere Kamera waehrend des Trackings: neu verbinden.
-        attachTaps()
+        attachTap()
         session.reset()
         syncIntrinsics()
     }
@@ -317,17 +263,15 @@ final class TrackingModel: ObservableObject {
 
     func start() {
         guard !running else { return }
-        guard let a = camA, a.isConnected else { message = "Kamera wählen und verbinden."; return }
-        if let b = camB, b.id == a.id { message = "Kamera B muss eine andere Kamera sein als A."; return }
+        guard let camera, camera.isConnected else { message = "Kamera wählen und verbinden."; return }
         guard landmarkerModel() != nil else { message = detectionNote; return }
         running = true
-        for camera in [camA, camB].compactMap({ $0 }) { prepareCamera(camera) }
+        prepareCamera(camera)
         runningChanged()
         refreshRuns()
         session.reset()
-        session.setBaseline(baseline())
         syncIntrinsics()
-        attachTaps()
+        attachTap()
         bodyChanged()
         sendingChanged()
         Task {
@@ -341,10 +285,8 @@ final class TrackingModel: ObservableObject {
     func stop() {
         guard running else { return }
         running = false
-        cancelCalibration()
-        detachTaps()
+        detachTap()
         gvhmrClient.stop()
-        easymocapClient.stop()
         session.setBodySource(.mediapipe)
         sender.stop()
         session.reset()
@@ -352,31 +294,26 @@ final class TrackingModel: ObservableObject {
         runningChanged()
     }
 
-    private func attachTaps() {
-        detachTaps()
-        // Neue Generation: Ergebnisse, die noch von den alten Taps unterwegs sind, werden verworfen.
+    private func attachTap() {
+        detachTap()
+        // Neue Generation: Ergebnisse, die noch vom alten Tap unterwegs sind, werden verworfen.
         let current = generation.next(), generation = generation
-        detectors = []
-        guard let model = landmarkerModel() else { return }
-        for (cam, camera) in [(TrackCamera.a, camA), (.b, camB)] {
-            guard let camera else { continue }
-            // Bei jedem Anhaengen ein neuer Detektor: Ausschnitt und Glaettung der alten Kamera bzw. der alten
-            // Verbindung gelten fuer die neue nicht.
-            let detector = CameraPoseDetector(label: cam.rawValue, options: .init(landmarkerModel: model))
-            detectors.append(detector)
-            let session = session, wants = wants, gvhmrClient = gvhmrClient
-            let id = camera.frames.add { _, jpeg, hubTime in
-                // hubTime: Aufnahmezeit auf der Mac-Uhr (Uhrabgleich mit dem Geraet)
-                detector.submit(jpeg: jpeg, stamp: hubTime, wantHands: wants.hands, wantFace: cam == .a && wants.face) { frame in
-                    // Kamera A: Ausschnitt an GVHMR, bevor das Bild in der Sitzung auf den Koerper wartet
-                    if cam == .a, wants.gvhmr { gvhmrClient.submit(jpeg: jpeg, frame: frame) }
-                    generation.run(current) {
-                        if cam == .a { session.pushA(frame) } else { session.pushB(frame) }
-                    }
-                }
+        detector = nil
+        guard let model = landmarkerModel(), let camera else { return }
+        // Bei jedem Anhaengen ein neuer Detektor: Ausschnitt und Glaettung der alten Kamera bzw. der alten
+        // Verbindung gelten fuer die neue nicht.
+        let detector = CameraPoseDetector(label: "A", options: .init(landmarkerModel: model))
+        self.detector = detector
+        let session = session, wants = wants, gvhmrClient = gvhmrClient
+        let id = camera.frames.add { _, jpeg, hubTime in
+            // hubTime: Aufnahmezeit auf der Mac-Uhr (Uhrabgleich mit dem Geraet)
+            detector.submit(jpeg: jpeg, stamp: hubTime, wantHands: wants.hands, wantFace: wants.face) { frame in
+                // Ausschnitt an GVHMR, bevor das Bild in der Sitzung auf den Koerper wartet
+                if wants.gvhmr { gvhmrClient.submit(jpeg: jpeg, frame: frame) }
+                generation.run(current) { session.push(frame) }
             }
-            taps[cam] = (camera, id)
         }
+        tap = (camera, id)
     }
 
     /// Modell der Koerpererkennung im Projektordner; nil, wenn es fehlt (dann ein Hinweis).
@@ -391,9 +328,9 @@ final class TrackingModel: ObservableObject {
         return url
     }
 
-    private func detachTaps() {
-        for (_, tap) in taps { tap.camera.frames.remove(tap.id) }
-        taps = [:]
+    private func detachTap() {
+        if let tap { tap.camera.frames.remove(tap.id) }
+        tap = nil
         _ = generation.next()
     }
 
@@ -446,7 +383,6 @@ final class TrackingModel: ObservableObject {
     private func bodyChanged() {
         session.setBodySource(running ? bodySource : .mediapipe)
         gvhmrChanged()
-        easymocapChanged()
     }
 
     /// GVHMR ein- oder ausschalten bzw. neu verbinden (Adresse, Verzoegerung).
@@ -456,142 +392,36 @@ final class TrackingModel: ObservableObject {
         if on { gvhmrClient.start(base: gvhmrServer, delay: gvhmrDelay) } else { gvhmrClient.stop() }
     }
 
-    /// EasyMocap ein- oder ausschalten bzw. neu verbinden. Ohne eigene Adresse startet die App den Server selbst.
-    private func easymocapChanged() {
-        guard bodySource == .easymocap, running else { return easymocapClient.stop() }
-        easymocapClient.start(base: easymocapServer, delay: easymocapDelay)
-        guard easymocapServer.trimmingCharacters(in: .whitespaces).isEmpty else { return }
-        let dir = projectDir()
-        Task {
-            if let note = await easymocapProcess.ensure(projectDir: dir) { easymocapStatus = note }
-        }
-    }
-
-    /// Beim Beenden der App: einen selbst gestarteten EasyMocap-Server mit beenden.
-    func terminate() {
-        easymocapProcess.terminate()
-    }
-
-    // MARK: Kameradaten und Stereo
+    // MARK: Kameradaten
 
     private func tick() {
         guard running else { return }
-        if let error = detectors.lazy.compactMap(\.landmarkerError).first, detectionNote != error {
+        if let error = detector?.landmarkerError, detectionNote != error {
             detectionNote = error
         }
         syncIntrinsics()
-        session.setBaseline(baseline())
         // Getrennte Kamera wieder verbunden: neuer Bild-Rueckruf am neuen Objekt
-        for (cam, camera) in [(TrackCamera.a, camA), (.b, camB)] where taps[cam]?.camera !== camera {
-            attachTaps()
-            break
-        }
+        if tap?.camera !== camera { attachTap() }
     }
 
     private func syncIntrinsics() {
-        let ka = intrinsics(of: camA), kb = intrinsics(of: camB)
-        if ka != intrinsicsA || intrinsicsA == nil { session.setIntrinsics(.a, ka) }
-        if kb != intrinsicsB || intrinsicsB == nil { session.setIntrinsics(.b, kb) }
+        let k = intrinsics(of: camera)
+        if k != lens || lens == nil { session.setIntrinsics(k) }
         // Nur bei echter Aenderung zuweisen: @Published meldet auch gleiche Werte, und tick() laeuft jede Sekunde.
-        if ka != intrinsicsA { intrinsicsA = ka }
-        if kb != intrinsicsB { intrinsicsB = kb }
-        syncStereo()
-    }
-
-    private func setStereoState(_ value: SavedStereo?, note: String?) {
-        if stereo != value { stereo = value }
-        if stereoNote != note { stereoNote = note }
-    }
-
-    /// Gespeicherte Stereo-Kalibrierung verwenden, wenn sie zu den Kameras passt, sonst eine Kamera.
-    private func syncStereo() {
-        guard let saved = store.stereo else {
-            setStereoState(nil, note: stereoNote)
-            session.setStereo(nil)
-            return
-        }
-        guard let a = cameraA, let b = cameraB else {
-            setStereoState(nil, note: nil)
-            session.setStereo(nil)
-            return
-        }
-        let ka = intrinsics(of: camA), kb = intrinsics(of: camB)
-        // Vor dem ersten Status einer Kamera nicht verwerfen: die Daten kommen gleich.
-        let unknown = (camA?.status == nil) || (camB?.status == nil)
-        if saved.matches(cameraA: a, cameraB: b, intrinsicsA: ka, intrinsicsB: kb) || unknown && saved.cameraA == a && saved.cameraB == b {
-            if stereo != saved { session.setStereo(saved.pose) }
-            setStereoState(saved, note: nil)
-        } else {
-            if stereo != nil { session.setStereo(nil) }
-            setStereoState(nil, note: saved.cameraA == a && saved.cameraB == b
-                ? "Kameradaten geändert (Linse, Format oder Ausrichtung): bitte Stereo neu kalibrieren."
-                : "Die gespeicherte Kalibrierung gehört zu anderen Kameras.")
-        }
-    }
-
-    func startCalibration() {
-        guard running else { message = "Zuerst das Tracking starten."; return }
-        guard camB != nil else { message = "Für Stereo braucht es Kamera B."; return }
-        calibrating = true
-        session.startCalibration()
-        markCalibrationRun()
-    }
-
-    /// Neue Nummer; auf der Warteschlange der Sitzung erst nach dem eben eingereihten Start bzw. Abbruch gueltig.
-    private func markCalibrationRun() {
-        calibrationRun += 1
-        let run = calibrationRun, counter = queueCalibrationRun
-        session.queue.async { counter.value = run }
-    }
-
-    func cancelCalibration() {
-        guard calibrating else { return }
-        calibrating = false
-        session.cancelCalibration()
-        markCalibrationRun()
-        // startCalibration hat die Stereo-Pose im Tracker geloescht: die gespeicherte wieder einsetzen.
-        session.setStereo(stereo?.pose)
-    }
-
-    private func calibrated(_ result: StereoCalibration, run: Int) {
-        // Ergebnis eines abgebrochenen oder ersetzten Laufs nicht speichern (der Tracker hat die alte Pose zurueck).
-        guard calibrating, run == calibrationRun else { return }
-        calibrating = false
-        guard let a = cameraA, let b = cameraB else { return }
-        let saved = SavedStereo(result, cameraA: a, cameraB: b, intrinsicsA: intrinsics(of: camA), intrinsicsB: intrinsics(of: camB))
-        store.stereo = saved
-        stereo = saved
-        stereoNote = nil
-    }
-
-    /// Stand der Kalibrierung aus dem letzten Snapshot: fehlgeschlagen beendet das Sammeln (fertig kommt ueber onCalibrated).
-    private func calibrationFinished(_ progress: CalibrationProgress?, run: Int) {
-        // Ein Snapshot von vor dem Start (z. B. noch mit `.failed` des letzten Laufs) beendet den neuen nicht.
-        guard calibrating, run == calibrationRun, let progress else { return }
-        if case .failed = progress {
-            calibrating = false
-            session.setStereo(stereo?.pose) // die bisherige Kalibrierung gilt weiter
-        }
-    }
-
-    func forgetStereo() {
-        store.stereo = nil
-        stereo = nil
-        stereoNote = nil
-        session.setStereo(nil)
+        if k != lens { lens = k }
     }
 
     // MARK: Schachbrett
 
-    func startChessboard(_ cam: TrackCamera) {
+    func startChessboard() {
         guard chessboard == nil else { return }
-        guard let camera = cam == .a ? camA : camB, camera.isConnected else {
-            message = "Kamera \(cam.rawValue) wählen und verbinden."
+        guard let camera, camera.isConnected else {
+            message = "Kamera wählen und verbinden."
             return
         }
         let latest = LatestJPEG()
         chessTap = (camera, camera.frames.add { _, jpeg, _ in latest.set(jpeg) })
-        chessboard = ChessboardRun(cam: cam)
+        chessboard = ChessboardRun()
         let cameraID = camera.id, runID = UUID()
         chessRun = runID
         chessTask = Task { [weak self] in
@@ -605,7 +435,7 @@ final class TrackingModel: ObservableObject {
                 try? await Task.sleep(nanoseconds: UInt64(ChessboardClient.interval * 1e9))
                 guard let jpeg = latest.take() else { continue }
                 do {
-                    let view = try await client.post(cam: cam, jpeg: jpeg, reset: first)
+                    let view = try await client.post(jpeg: jpeg, reset: first)
                     first = false
                     guard let self, !Task.isCancelled, var run = self.chessboard else { return }
                     run.count = view.count
@@ -616,11 +446,11 @@ final class TrackingModel: ObservableObject {
                         run.computing = true
                         run.hint = "Rechne …"
                         self.chessboard = run
-                        let k = try await client.calibrate(cam: cam)
+                        let k = try await client.calibrate()
                         guard !Task.isCancelled, self.chessRun == runID else { return }
                         self.store.setChessboard(k.lens, for: cameraID)
                         let rms = k.rms.map { String(format: ", Fehler %.2f px", $0) } ?? ""
-                        self.endChessboard("Kamera \(cam.rawValue) kalibriert: \(String(format: "%.0f° × %.0f°", k.fovX, k.fovY))\(rms). Danach Stereo neu kalibrieren.", run: runID)
+                        self.endChessboard("Kamera kalibriert: \(String(format: "%.0f° × %.0f°", k.fovX, k.fovY))\(rms).", run: runID)
                         self.syncIntrinsics()
                         return
                     }
@@ -650,14 +480,14 @@ final class TrackingModel: ObservableObject {
         if let text { message = text }
     }
 
-    func clearChessboard(_ cam: TrackCamera) {
-        guard let camera = cam == .a ? camA : camB else { return }
+    func clearChessboard() {
+        guard let camera else { return }
         store.setChessboard(nil, for: camera.id)
         syncIntrinsics()
     }
 
-    func hasChessboard(_ cam: TrackCamera) -> Bool {
-        guard let camera = cam == .a ? camA : camB else { return false }
+    var hasChessboard: Bool {
+        guard let camera else { return false }
         return store.chessboard(for: camera.id) != nil
     }
 

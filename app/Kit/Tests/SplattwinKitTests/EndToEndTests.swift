@@ -6,12 +6,11 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import SplattwinKit
 
-// Ende-zu-Ende wie in der App, aber mit den Testvideos statt Handys: beide Aufnahmen werden in Echtzeit
-// (30 Bilder/s, Wanduhr) abgespielt, je ein CameraPoseDetector pro Kamera arbeitet parallel und verwirft
-// Bilder, solange er beschaeftigt ist (wie im Betrieb). LiveTrackingSession -> LiveSender -> laufender
-// Server (/ws/send?slot=B) -> /ws/stage. Zuerst eine Kamera, dann 12 s Stereo-Kalibrierung aus Gelenken,
-// danach Stereo. Gemessen und ausgegeben werden Bilder/s, Rechenzeit, Verzoegerung, rms, Anteil Stereo
-// und die Plausibilitaet der Figur. Ohne Server oder ohne Testvideos wird der Test uebersprungen.
+// Ende-zu-Ende wie in der App, aber mit dem Testvideo statt eines Handys: die Aufnahme wird in Echtzeit
+// (30 Bilder/s, Wanduhr) abgespielt, der CameraPoseDetector verwirft Bilder, solange er beschaeftigt ist
+// (wie im Betrieb). LiveTrackingSession -> LiveSender -> laufender Server (/ws/send?slot=B) -> /ws/stage.
+// Gemessen und ausgegeben werden Bilder/s, Rechenzeit, Verzoegerung und die Plausibilitaet der Figur.
+// Ohne Server oder ohne Testvideo wird der Test uebersprungen.
 //
 // Name und Lauf werden NICHT gesendet (meta nil), damit data/stage/seats.json unberuehrt bleibt.
 final class EndToEndTests: XCTestCase {
@@ -21,8 +20,6 @@ final class EndToEndTests: XCTestCase {
     private static let videoStart = 11.5
     private static let seconds = 20.0
     private static let fps = 30.0
-    /** Kalibrierung startet nach so vielen Sekunden Wiedergabe (vorher eine Kamera) */
-    private static let calibrateAt = 3.0
     /** Bis hier steht die Person frontal: Seitenpruefung nur in diesem Abschnitt (Sekunden Wiedergabe) */
     private static let frontalUntil = 15.7 - videoStart
 
@@ -34,16 +31,12 @@ final class EndToEndTests: XCTestCase {
         guard await serverRunning() else { throw XCTSkip("Server auf 127.0.0.1:8931 laeuft nicht") }
         let count = Int(Self.seconds * Self.fps)
 
-        // Bilder vorab dekodieren (wie die Handys JPEG liefern), beide Videos mit denselben Zeitpunkten
+        // Bilder vorab dekodieren (wie die Handys JPEG liefern)
         let t0Decode = CFAbsoluteTimeGetCurrent()
-        let decoded = try [String](["aufnahme_a.mp4", "aufnahme_b.mp4"]).concurrentMap { name in
-            try Self.jpegFrames(video: name, start: Self.videoStart, count: count)
-        }
-        let (framesA, framesB) = (decoded[0], decoded[1])
-        print("E2E: \(framesA.frames.count)+\(framesB.frames.count) Bilder dekodiert in "
-            + f(CFAbsoluteTimeGetCurrent() - t0Decode, 1) + " s, erstes Bild A \(f(framesA.firstTime, 3)) s, B \(f(framesB.firstTime, 3)) s")
-        XCTAssertEqual(framesA.firstTime, framesB.firstTime, accuracy: 0.5 / Self.fps, "Videos zeitlich versetzt")
-        let n = min(framesA.frames.count, framesB.frames.count)
+        let video = try Self.jpegFrames(video: "aufnahme_a.mp4", start: Self.videoStart, count: count)
+        print("E2E: \(video.frames.count) Bilder dekodiert in "
+            + f(CFAbsoluteTimeGetCurrent() - t0Decode, 1) + " s, erstes Bild \(f(video.firstTime, 3)) s")
+        let n = video.frames.count
         XCTAssertGreaterThan(n, count - 5)
 
         // Zuschauer auf der Buehne
@@ -75,46 +68,32 @@ final class EndToEndTests: XCTestCase {
         let log = Log()
         let sink = RecordingSink(sender, log: log)
         let session = LiveTrackingSession(sink: sink, label: "e2e")
-        let calibrated = Locked<StereoCalibration>()
-        let calibFailed = Locked<String>()
         session.onSnapshot = { snap in log.snapshot(snap) }
-        session.onCalibrated = { calibrated.value = $0 }
 
-        let detA = try DetectionTests.detector("e2eA")
-        let detB = try DetectionTests.detector("e2eB")
+        let detector = try DetectionTests.detector("e2e")
         let stats = DetectorStats()
 
         // Echtzeit-Wiedergabe: Bild i geht zur Wanduhr t0 + i/fps an den Detektor, stamp = Aufnahmezeit
         let t0 = Clock.now + 0.2
         log.start = t0
         let done = DispatchGroup()
-        for (cam, frames) in [(TrackCamera.a, framesA.frames), (TrackCamera.b, framesB.frames)] {
-            done.enter()
-            Thread.detachNewThread {
-                for i in 0..<n {
-                    let target = t0 + Double(i) / Self.fps
-                    let wait = target - Clock.now
-                    if wait > 0 { Thread.sleep(forTimeInterval: wait) }
-                    let stamp = Clock.now
-                    let det = cam == .a ? detA : detB
-                    det.submit(jpeg: frames[i], stamp: stamp, wantHands: true, wantFace: cam == .a) { frame in
-                        stats.done(cam, frame: frame)
-                        if cam == .a {
-                            log.pushedA(stamp: frame.stamp)
-                            session.pushA(frame)
-                        } else {
-                            session.pushB(frame)
-                        }
-                    }
+        done.enter()
+        let frames = video.frames
+        Thread.detachNewThread {
+            for i in 0..<n {
+                let target = t0 + Double(i) / Self.fps
+                let wait = target - Clock.now
+                if wait > 0 { Thread.sleep(forTimeInterval: wait) }
+                let stamp = Clock.now
+                detector.submit(jpeg: frames[i], stamp: stamp, wantHands: true, wantFace: true) { frame in
+                    stats.done(frame: frame)
+                    log.pushed(stamp: frame.stamp)
+                    session.push(frame)
                 }
-                done.leave()
             }
+            done.leave()
         }
 
-        // Kalibrierung nach calibrateAt Sekunden starten
-        try await Task.sleep(nanoseconds: UInt64((t0 + Self.calibrateAt - Clock.now) * 1e9))
-        session.startCalibration()
-        log.calibrationStart = Clock.now
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in
             done.notify(queue: .global()) { c.resume() }
         }
@@ -124,7 +103,6 @@ final class EndToEndTests: XCTestCase {
         let skippedBySender = sender.skipped
         let statusText = sender.statusText
         sender.stop()
-        if case let .failed(reason)? = log.lastCalibration { calibFailed.value = reason }
 
         // MARK: Auswertung
 
@@ -136,28 +114,24 @@ final class EndToEndTests: XCTestCase {
         let gotRatio = Double(got.count) / Double(max(records.count, 1))
         let wall = Self.seconds
 
-        let fpsA = Double(stats.count(.a)) / wall, fpsB = Double(stats.count(.b)) / wall
-        let msA = stats.durations(.a), msB = stats.durations(.b)
+        let fps = Double(stats.count) / wall
+        let ms = stats.durations
         let latency = records.map { $0.sentAt - $0.stamp }.map { $0 * 1000 }
         let stageLatency: [Double] = {
             let byT = Dictionary(records.map { (LiveProtocol.uint32($0.frame.t), $0.stamp) }, uniquingKeysWith: { a, _ in a })
             return got.compactMap { r in byT[UInt32(r.frame.t)].map { (r.at - $0) * 1000 } }
         }()
-        let calibEnd = log.calibrationEnd
-        let after = all.filter { calibEnd != nil && $0.sentAt > calibEnd! + 0.5 }
-        let stereoShare = Double(after.filter { $0.mode == .stereo }.count) / Double(max(after.count, 1))
-        let nTriStereo = after.filter { $0.mode == .stereo }.map { Double($0.nTri) }
 
         // Plausibilitaet an den Bildern, die die Buehne wirklich bekam (Avatar-Achsen: x links der Person, y oben)
         let rel: (Double) -> Double = { $0 - t0 }
         let byT = Dictionary(records.map { (LiveProtocol.uint32($0.frame.t), $0) }, uniquingKeysWith: { a, _ in a })
         var sideChecked = 0, sideOK = 0, hipOK = 0, shoulderUp = 0, headUp = 0, upChecked = 0
-        var heights: [Double] = [], heightsStereo: [Double] = [], spans: [Double] = [], spansStereo: [Double] = []
+        var heights: [Double] = [], spans: [Double] = []
         for r in got {
             guard let rec = byT[UInt32(r.frame.t)] else { continue }
             let p = r.frame.pts
             func pt(_ i: Int) -> SIMD3<Double>? { i < p.count ? p[i] : nil }
-            if let h = r.frame.height { (rec.mode == .stereo ? { heightsStereo.append(h) } : { heights.append(h) })() }
+            if let h = r.frame.height { heights.append(h) }
             if rel(rec.sentAt) < Self.frontalUntil, let ls = pt(11), let rs = pt(12), let lh = pt(23), let rh = pt(24) {
                 sideChecked += 1
                 if ls.x > rs.x { sideOK += 1 }
@@ -168,38 +142,32 @@ final class EndToEndTests: XCTestCase {
                 if (ls.y + rs.y) / 2 > (lh.y + rh.y) / 2 + 0.2 { shoulderUp += 1 }
                 if nose.y > (ls.y + rs.y) / 2 { headUp += 1 }
                 if let la = pt(27), let ra = pt(28) {
-                    let span = nose.y - (la.y + ra.y) / 2
-                    if rec.mode == .stereo { spansStereo.append(span) } else { spans.append(span) }
+                    spans.append(nose.y - (la.y + ra.y) / 2)
                 }
             }
         }
 
-        // Laengste Pause zwischen zwei gesendeten Bildern (z. B. Rechnen der Kalibrierung auf der Warteschlange)
+        // Laengste Pause zwischen zwei gesendeten Bildern
         var gap = (ms: 0.0, at: 0.0)
         for (x, y) in zip(records, records.dropFirst()) where (y.sentAt - x.sentAt) * 1000 > gap.ms {
             gap = ((y.sentAt - x.sentAt) * 1000, rel(x.sentAt))
         }
         let slow = records.filter { ($0.sentAt - $0.stamp) * 1000 > 200 }
-        let c = calibrated.value
-        let fxPx = 0.5 / tan(25.0 * .pi / 180) * 1280 // Kamera A, Standard-Oeffnungswinkel 50 Grad
         let report = """
 
         ===== E2E Video -> Vision -> Tracker -> LiveSender -> Server -> /ws/stage =====
-        Wiedergabe: \(f(wall, 0)) s je Kamera mit \(f(Self.fps, 0)) Bilder/s, Video ab \(f(Self.videoStart, 1)) s
-        Erkennung A: \(f(fpsA, 1)) Bilder/s, Rechenzeit Median \(f(median(msA), 1)) ms, p90 \(f(pct(msA, 0.9), 1)) ms, verworfen \(detA.dropped)
-        Erkennung B: \(f(fpsB, 1)) Bilder/s, Rechenzeit Median \(f(median(msB), 1)) ms, p90 \(f(pct(msB, 0.9), 1)) ms, verworfen \(detB.dropped)
-        Sitzung (Snapshot): fpsA \(f(snaps?.fpsA ?? 0, 1)), fpsB \(f(snaps?.fpsB ?? 0, 1)), msA \(f(snaps?.msA ?? 0, 1)), msB \(f(snaps?.msB ?? 0, 1)), latencyMs \(f(snaps?.latencyMs ?? 0, 1)), lagB \(snaps?.lagB.map { f($0, 0) } ?? "-") ms
+        Wiedergabe: \(f(wall, 0)) s mit \(f(Self.fps, 0)) Bilder/s, Video ab \(f(Self.videoStart, 1)) s
+        Erkennung: \(f(fps, 1)) Bilder/s, Rechenzeit Median \(f(median(ms), 1)) ms, p90 \(f(pct(ms, 0.9), 1)) ms, verworfen \(detector.dropped)
+        Sitzung (Snapshot): fps \(f(snaps?.fps ?? 0, 1)), detectionMs \(f(snaps?.detectionMs ?? 0, 1)), latencyMs \(f(snaps?.latencyMs ?? 0, 1))
         Verzoegerung Aufnahme -> gesendet: Median \(f(median(latency), 1)) ms, p90 \(f(pct(latency, 0.9), 1)) ms, max \(f(latency.max() ?? 0, 1)) ms
         Verzoegerung Aufnahme -> Buehne (/ws/stage): Median \(f(median(stageLatency), 1)) ms, p90 \(f(pct(stageLatency, 0.9), 1)) ms
-        Laengste Sendepause: \(f(gap.ms, 0)) ms ab \(f(gap.at, 1)) s, Bilder mit > 200 ms Verzoegerung: \(slow.count) (\(slow.first.map { f(rel($0.sentAt), 1) } ?? "-") bis \(slow.last.map { f(rel($0.sentAt), 1) } ?? "-") s), Kalibrierung gestartet bei \(log.calibrationStart.map { f(rel($0), 1) } ?? "-") s, fertig bei \(calibEnd.map { f(rel($0), 1) } ?? "-") s
+        Laengste Sendepause: \(f(gap.ms, 0)) ms ab \(f(gap.at, 1)) s, Bilder mit > 200 ms Verzoegerung: \(slow.count) (\(slow.first.map { f(rel($0.sentAt), 1) } ?? "-") bis \(slow.last.map { f(rel($0.sentAt), 1) } ?? "-") s)
         Gesendet: \(records.count) (Sitzung sent \(snaps?.sent ?? 0), skipped \(snaps?.skipped ?? 0), Sender ausgelassen \(skippedBySender)), Status «\(statusText)»
         Buehne bekam: \(got.count) von \(records.count) (\(f(gotRatio * 100, 1)) %), alle Platz-B-Bilder \(received.frames.count)
-        Kalibrierung: \(c.map { "rms \(f($0.rms, 5)) (~\(f($0.rms * fxPx, 1)) px), Baseline \(f($0.baseline, 3)) m, Paare \($0.pairs), Bilder \($0.frames)" } ?? "keine (\(calibFailed.value ?? "\(String(describing: log.lastCalibration))"))"), Dauer \(calibEnd.flatMap { e in log.calibrationStart.map { f(e - $0, 1) } } ?? "-") s
-        Nach Kalibrierung: \(after.count) Bilder, davon Stereo \(f(stereoShare * 100, 1)) %, nTri Median \(f(median(nTriStereo), 0)), Moduswechsel \(log.modeSwitches)
         Seiten (frontal, \(sideChecked) Bilder): Schultern richtig \(f(Double(sideOK) / Double(max(sideChecked, 1)) * 100, 1)) %, Huefte richtig \(f(Double(hipOK) / Double(max(sideChecked, 1)) * 100, 1)) %
         Oben/unten (\(upChecked) Bilder): Schultern ueber Huefte \(f(Double(shoulderUp) / Double(max(upChecked, 1)) * 100, 1)) %, Nase ueber Schultern \(f(Double(headUp) / Double(max(upChecked, 1)) * 100, 1)) %
-        Hoehe Huefte (Stehen ~0): Mono Median \(f(median(heights), 3)) m (|h| p90 \(f(pct(heights.map(abs), 0.9), 3))), Stereo Median \(f(median(heightsStereo), 3)) m (|h| p90 \(f(pct(heightsStereo.map(abs), 0.9), 3)))
-        Nase bis Knoechel: Mono Median \(f(median(spans), 2)) m, Stereo Median \(f(median(spansStereo), 2)) m
+        Hoehe Huefte (Stehen ~0): Median \(f(median(heights), 3)) m (|h| p90 \(f(pct(heights.map(abs), 0.9), 3)))
+        Nase bis Knoechel: Median \(f(median(spans), 2)) m
         ===========================================================================
         """
         print(report)
@@ -209,20 +177,13 @@ final class EndToEndTests: XCTestCase {
 
         // MARK: Pruefungen (grosszuegig: der Test soll Fehler finden, nicht Rauschen)
 
-        XCTAssertGreaterThan(fpsA, 10, "Erkennung A zu langsam")
-        XCTAssertGreaterThan(fpsB, 10, "Erkennung B zu langsam")
+        XCTAssertGreaterThan(fps, 10, "Erkennung zu langsam")
         XCTAssertGreaterThan(records.count, Int(wall * 10))
         XCTAssertGreaterThan(gotRatio, 0.8, "Buehne bekommt zu wenige Bilder")
         XCTAssertLessThan(median(latency), 150, "Verzoegerung Aufnahme bis gesendet")
-        let calib = try XCTUnwrap(c, "keine Stereo-Kalibrierung: \(calibFailed.value ?? "\(String(describing: log.lastCalibration))")")
-        XCTAssertLessThan(calib.rms, 0.05)
-        XCTAssertGreaterThan(calib.baseline, 0.2)
-        XCTAssertLessThan(calib.baseline, 10)
-        XCTAssertGreaterThan(stereoShare, 0.5, "nach der Kalibrierung kaum Stereo")
         XCTAssertGreaterThan(Double(sideOK) / Double(max(sideChecked, 1)), 0.8, "links/rechts vertauscht")
         XCTAssertGreaterThan(Double(shoulderUp) / Double(max(upChecked, 1)), 0.9, "Figur steht nicht aufrecht")
-        XCTAssertLessThan(abs(median(heights)), 0.1, "Hoehe der Huefte im Stehen (Mono)")
-        if !heightsStereo.isEmpty { XCTAssertLessThan(abs(median(heightsStereo)), 0.1, "Hoehe der Huefte im Stehen (Stereo)") }
+        XCTAssertLessThan(abs(median(heights)), 0.1, "Hoehe der Huefte im Stehen")
 
         // MARK: Platz B danach frei: neuer Zuschauer bekommt nach 2 s kein Bild von B mehr
 
@@ -303,18 +264,6 @@ private func pct(_ v: [Double], _ q: Double) -> Double {
     return s[min(s.count - 1, Int((Double(s.count - 1) * q).rounded()))]
 }
 
-private extension Array {
-    func concurrentMap<T>(_ transform: @escaping (Element) throws -> T) throws -> [T] {
-        let results = Locked<[Int: Result<T, Error>]>()
-        results.value = [:]
-        DispatchQueue.concurrentPerform(iterations: count) { i in
-            let r = Result { try transform(self[i]) }
-            results.mutate { $0?[i] = r }
-        }
-        return try (0..<count).map { try results.value![$0]!.get() }
-    }
-}
-
 // MARK: - Aufzeichnung
 
 private final class Locked<T>: @unchecked Sendable {
@@ -337,21 +286,19 @@ private final class Received: @unchecked Sendable {
 
 private final class DetectorStats: @unchecked Sendable {
     private let lock = NSLock()
-    private var ms: [TrackCamera: [Double]] = [:]
-    func done(_ cam: TrackCamera, frame: PoseFrame) { lock.withLock { ms[cam, default: []].append(frame.duration * 1000) } }
-    func count(_ cam: TrackCamera) -> Int { lock.withLock { ms[cam]?.count ?? 0 } }
-    func durations(_ cam: TrackCamera) -> [Double] { lock.withLock { ms[cam] ?? [] } }
+    private var ms: [Double] = []
+    func done(frame: PoseFrame) { lock.withLock { ms.append(frame.duration * 1000) } }
+    var count: Int { lock.withLock { ms.count } }
+    var durations: [Double] { lock.withLock { ms } }
 }
 
-/** Pro gesendetem Bild: Aufnahmezeit, Sendezeit, Modus. Alles ausser pushedA laeuft auf der
- *  Warteschlange der Sitzung, in derselben Reihenfolge wie pushA. */
+/** Pro gesendetem Bild: Aufnahmezeit und Sendezeit. Alles ausser pushed laeuft auf der
+ *  Warteschlange der Sitzung, in derselben Reihenfolge wie push. */
 private final class Log: @unchecked Sendable {
     struct Record {
         var frame: LiveFrameInput
         var stamp: Double
         var sentAt: Double
-        var mode: TrackMode = .mono
-        var nTri = 0
         var ok = true
     }
 
@@ -359,19 +306,12 @@ private final class Log: @unchecked Sendable {
     private var stamps: [Double] = []
     private var _records: [Record] = []
     private var _last: LiveTrackingSnapshot?
-    private var _calibration: CalibrationProgress?
-    private var _calibrationEnd: Double?
-    private var _modeSwitches = 0
     var start = 0.0
-    var calibrationStart: Double?
 
     var records: [Record] { lock.withLock { _records } }
     var lastSnapshot: LiveTrackingSnapshot? { lock.withLock { _last } }
-    var lastCalibration: CalibrationProgress? { lock.withLock { _calibration } }
-    var calibrationEnd: Double? { lock.withLock { _calibrationEnd } }
-    var modeSwitches: Int { lock.withLock { _modeSwitches } }
 
-    func pushedA(stamp: Double) { lock.withLock { stamps.append(stamp) } }
+    func pushed(stamp: Double) { lock.withLock { stamps.append(stamp) } }
 
     /** ok false: Sender hat das Bild ausgelassen (keine Verbindung oder Stau) */
     func sent(_ frame: LiveFrameInput, ok: Bool) {
@@ -382,21 +322,7 @@ private final class Log: @unchecked Sendable {
         }
     }
 
-    func snapshot(_ s: LiveTrackingSnapshot) {
-        lock.withLock {
-            if let i = _records.indices.last {
-                if i > 0, _records[i - 1].mode != s.mode { _modeSwitches += 1 }
-                _records[i].mode = s.mode
-                _records[i].nTri = s.nTri
-            }
-            _last = s
-            if let c = s.calibration, c != _calibration {
-                _calibration = c
-                if case .done = c { _calibrationEnd = Clock.now }
-                if case .failed = c { _calibrationEnd = Clock.now }
-            }
-        }
-    }
+    func snapshot(_ s: LiveTrackingSnapshot) { lock.withLock { _last = s } }
 }
 
 /** Gibt die Bilder an den echten LiveSender weiter und merkt sich, was rausging. */

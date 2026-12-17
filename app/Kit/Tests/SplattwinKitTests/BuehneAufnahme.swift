@@ -5,7 +5,7 @@ import UniformTypeIdentifiers
 import XCTest
 @testable import SplattwinKit
 
-// Aufnahme fuer das Buehnenvideo (scripts/buehne-video): ein Handyvideo laeuft als Kamera A im Takt von
+// Aufnahme fuer das Buehnenvideo (scripts/buehne-video): ein Handyvideo laeuft als Kamera im Takt von
 // 30 Bildern pro Sekunde durch denselben Weg wie live in der App (CameraPoseDetector, LiveTrackingSession,
 // mit SPLATTWIN_BUEHNE_GVHMR=1 auch GvhmrClient mit Haenden). Gespeichert werden die Livebilder genau so,
 // wie sie an die Buehne gingen (LiveProtocol.encode, base64), mit der Zeit seit dem Start, dazu die
@@ -104,7 +104,7 @@ final class BuehneAufnahme: XCTestCase {
             detectMs.append(f.duration * 1000)
             if f.image != nil { withPerson += 1 }
             if useGvhmr { client.submit(jpeg: jpeg, frame: f) }
-            for s in sessions { s.pushA(f) }
+            for s in sessions { s.push(f) }
             let wait = t0.addingTimeInterval(Double(i + 1) / fps).timeIntervalSinceNow
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }
         }

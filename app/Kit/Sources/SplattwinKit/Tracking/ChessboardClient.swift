@@ -48,19 +48,19 @@ public struct ChessboardClient: Sendable {
         self.server = server
     }
 
-    public func post(cam: TrackCamera, jpeg: Data, reset: Bool) async throws -> ChessboardView {
-        try await request("api/chessboard", cam: cam, reset: reset, body: jpeg)
+    public func post(jpeg: Data, reset: Bool) async throws -> ChessboardView {
+        try await request("api/chessboard", reset: reset, body: jpeg)
     }
 
-    public func calibrate(cam: TrackCamera) async throws -> ChessboardIntrinsics {
-        try await request("api/calibrate", cam: cam, reset: false, body: nil)
+    public func calibrate() async throws -> ChessboardIntrinsics {
+        try await request("api/calibrate", reset: false, body: nil)
     }
 
-    private func request<T: Decodable>(_ path: String, cam: TrackCamera, reset: Bool, body: Data?) async throws -> T {
+    private func request<T: Decodable>(_ path: String, reset: Bool, body: Data?) async throws -> T {
         guard var parts = URLComponents(url: server.appendingPathComponent(path), resolvingAgainstBaseURL: false) else {
             throw ChessboardError(text: "Ungültige Serveradresse")
         }
-        parts.queryItems = [URLQueryItem(name: "cam", value: cam.rawValue)] + (reset ? [URLQueryItem(name: "reset", value: "1")] : [])
+        parts.queryItems = reset ? [URLQueryItem(name: "reset", value: "1")] : nil
         var req = URLRequest(url: parts.url!)
         req.httpMethod = "POST"
         req.httpBody = body

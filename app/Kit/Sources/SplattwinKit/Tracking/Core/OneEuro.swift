@@ -6,7 +6,7 @@ import Foundation
 // Ein Tiefpass, dessen Grenzfrequenz mit der Geschwindigkeit steigt:
 //   cutoff = minCutoff + beta * |Geschwindigkeit|
 // In Ruhe glaettet er stark (kein Zittern), bei schneller Bewegung kaum (wenig Verzoegerung).
-// Hier laeuft er als letzte Stufe nach Kalman bzw. EKF.
+// Hier laeuft er als letzte Stufe nach dem Kalman-Filter.
 
 public struct OneEuroParams: Equatable, Sendable, Codable {
     /** Grenzfrequenz in Ruhe (Hz): kleiner = ruhiger, aber traeger */

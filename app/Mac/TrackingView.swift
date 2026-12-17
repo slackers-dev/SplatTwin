@@ -1,7 +1,7 @@
 import SplattwinKit
 import SwiftUI
 
-/// Live-Tracking in der App: Kameras waehlen, Erkennung und Tracking laufen hier, die Bühne im Browser
+/// Live-Tracking in der App: Kamera waehlen, Erkennung und Tracking laufen hier, die Bühne im Browser
 /// bekommt nur noch die fertigen Livebilder (Entscheidung 0012).
 struct TrackingView: View {
     @EnvironmentObject private var model: AppModel
@@ -15,8 +15,6 @@ struct TrackingView: View {
 private struct TrackingContent: View {
     @EnvironmentObject private var model: AppModel
     @ObservedObject var tracking: TrackingModel
-    /// Zweite Kamera und EasyMocap sind Versuche: zugeklappt, solange keiner davon benutzt wird.
-    @State private var showExperiments = false
 
     var body: some View {
         ScrollView {
@@ -25,19 +23,13 @@ private struct TrackingContent: View {
                 if let note = tracking.detectionNote {
                     Label(note, systemImage: "exclamationmark.triangle.fill").font(.callout).foregroundStyle(.orange)
                 }
-                HStack(alignment: .top, spacing: 12) {
-                    TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .a)
-                    if tracking.cameraB != nil {
-                        TrackingLiveImage(tracking: tracking, live: tracking.live, cam: .b)
-                    }
-                }
-                .frame(height: 340)
+                TrackingLiveImage(tracking: tracking, live: tracking.live)
+                    .frame(height: 340)
                 HStack(alignment: .top, spacing: 16) {
                     VStack(alignment: .leading, spacing: 16) {
                         TrackingStatus(tracking: tracking, live: tracking.live)
                         stage
                         lenses
-                        experiments
                     }
                     .frame(maxWidth: .infinity)
                     settings.frame(width: 340)
@@ -46,10 +38,7 @@ private struct TrackingContent: View {
             }
             .padding(16)
         }
-        .onAppear {
-            tracking.refreshRuns()
-            if tracking.cameraB != nil || tracking.bodySource == .easymocap { showExperiments = true }
-        }
+        .onAppear { tracking.refreshRuns() }
         .sheet(isPresented: Binding(get: { tracking.chessboard != nil }, set: { if !$0 { tracking.cancelChessboard() } })) {
             ChessboardSheet(tracking: tracking)
         }
@@ -60,11 +49,11 @@ private struct TrackingContent: View {
         }
     }
 
-    // MARK: Kameras und Start
+    // MARK: Kamera und Start
 
     private var controls: some View {
         HStack(spacing: 14) {
-            Picker("Kamera", selection: $tracking.cameraA) {
+            Picker("Kamera", selection: $tracking.cameraID) {
                 Text("wählen").tag(String?.none)
                 ForEach(model.cameras) { Text($0.name).tag(String?.some($0.id)) }
             }
@@ -75,7 +64,7 @@ private struct TrackingContent: View {
             } else {
                 Button { tracking.start() } label: { Label("Tracking starten", systemImage: "play.fill") }
                     .buttonStyle(.borderedProminent)
-                    .disabled(tracking.camA?.isConnected != true || model.run.isActive)
+                    .disabled(tracking.camera?.isConnected != true || model.run.isActive)
             }
             Button { tracking.recenter() } label: { Label("Position zurücksetzen", systemImage: "scope") }
                 .disabled(!tracking.running)
@@ -135,84 +124,20 @@ private struct TrackingContent: View {
         return list
     }
 
-    // MARK: Versuche (zweite Kamera, EasyMocap)
-
-    /// Zwei Wege, die nicht zum gezeigten Stand gehoeren (project-documentation/versuche.md): Tracking mit
-    /// einer zweiten Kamera (Stereo) und der Koerper von EasyMocap, der beide Kameras braucht.
-    private var experiments: some View {
-        GroupBox {
-            DisclosureGroup("Versuche: zweite Kamera, EasyMocap", isExpanded: $showExperiments) {
-                VStack(alignment: .leading, spacing: 8) {
-                    Picker("Kamera B", selection: $tracking.cameraB) {
-                        Text("keine (eine Kamera)").tag(String?.none)
-                        ForEach(model.cameras.filter { $0.id != tracking.cameraA }) { Text($0.name).tag(String?.some($0.id)) }
-                    }
-                    .frame(maxWidth: 320)
-                    StereoLine(tracking: tracking, live: tracking.live)
-                    HStack {
-                        if tracking.calibrating {
-                            Button("Kalibrierung abbrechen") { tracking.cancelCalibration() }
-                        } else {
-                            Button("Stereo kalibrieren (12 s)") { tracking.startCalibration() }
-                                .disabled(!tracking.running || tracking.camB == nil)
-                        }
-                        if tracking.stereo != nil && !tracking.calibrating {
-                            Button("Kalibrierung vergessen") { tracking.forgetStereo() }
-                        }
-                        Spacer()
-                    }
-                    HStack {
-                        Text("Abstand der Kameras (Messband)")
-                        TextField("Meter", value: $model.baseline, format: .number.precision(.fractionLength(2)))
-                            .frame(width: 70)
-                            .textFieldStyle(.roundedBorder)
-                        Text("m")
-                        Spacer()
-                    }
-                    Text("Für die Kalibrierung steht eine Person so, dass beide Kameras sie ganz sehen, und bewegt sich und die Arme 12 Sekunden lang. "
-                        + (model.baseline > 0 ? "Der Massstab kommt aus dem gemessenen Abstand." : "0 m = Massstab aus der Körperschätzung."))
-                        .font(.caption).foregroundStyle(.secondary)
-                    Divider()
-                    Toggle("Körper von EasyMocap (zwei Kameras, rechnet auf diesem Mac)", isOn: Binding(
-                        get: { tracking.bodySource == .easymocap },
-                        set: { tracking.bodySource = $0 ? .easymocap : .mediapipe }))
-                        .help("EasyMocap passt das Körpermodell SMPL an die Punkte beider Kameras an (Entscheidung 0019). Kommt um seine Verzögerung später an; kommt 1 s nichts, nimmt die App wieder MediaPipe. Einrichten: make easymocap-setup.")
-                    if tracking.bodySource == .easymocap {
-                        if tracking.camB == nil || tracking.stereo == nil {
-                            Text("Braucht Kamera B und die Stereo-Kalibrierung. Bis dahin: MediaPipe.")
-                                .font(.caption).foregroundStyle(.orange)
-                        }
-                        TextField("Server (leer = ws://127.0.0.1:8766, startet die App)", text: $tracking.easymocapServer)
-                            .textFieldStyle(.roundedBorder)
-                        Stepper(value: $tracking.easymocapDelay, in: 0...EasymocapClient.maxDelay) {
-                            Text("Verzögerung \(tracking.easymocapDelay) Bilder (etwa \(tracking.easymocapDelay * 33) ms)")
-                        }
-                        .help("So viele Bilder sieht die Glättung von EasyMocap in die Zukunft. Gemessen mit synthetischen Daten: 0 Bilder 28 mm, 2 Bilder 19 mm, 3 Bilder 19 mm, aber deutlich weniger Zittern als mit 0.")
-                    }
-                }
-                .padding(.top, 8)
-            }
-            .padding(6)
-        }
-    }
-
     // MARK: Kameradaten
 
     private var lenses: some View {
         GroupBox("Kameradaten") {
             VStack(alignment: .leading, spacing: 6) {
-                ForEach(TrackCamera.allCases.filter { $0 == .a || tracking.cameraB != nil }, id: \.self) { cam in
-                    HStack {
-                        Text(tracking.cameraB == nil ? "Kamera:" : "Kamera \(cam.rawValue):").frame(width: 80, alignment: .leading)
-                        Text(Self.describe(cam == .a ? tracking.intrinsicsA ?? tracking.intrinsics(of: tracking.camA)
-                                                     : tracking.intrinsicsB ?? tracking.intrinsics(of: tracking.camB)))
-                            .foregroundStyle(.secondary)
-                        Spacer()
-                        Button("Schachbrett …") { tracking.startChessboard(cam) }
-                            .disabled((cam == .a ? tracking.camA : tracking.camB)?.isConnected != true)
-                        if tracking.hasChessboard(cam) {
-                            Button("Löschen") { tracking.clearChessboard(cam) }
-                        }
+                HStack {
+                    Text("Kamera:").frame(width: 80, alignment: .leading)
+                    Text(Self.describe(tracking.lens ?? tracking.intrinsics(of: tracking.camera)))
+                        .foregroundStyle(.secondary)
+                    Spacer()
+                    Button("Schachbrett …") { tracking.startChessboard() }
+                        .disabled(tracking.camera?.isConnected != true)
+                    if tracking.hasChessboard {
+                        Button("Löschen") { tracking.clearChessboard() }
                     }
                 }
                 Text("Die Handys liefern Brennweite und Bildmitte selbst. Mit dem Schachbrett misst der Server zusätzlich die Verzeichnung der Linse.")
@@ -246,9 +171,6 @@ private struct TrackingContent: View {
                 Picker("Körper", selection: $tracking.bodySource) {
                     Text("MediaPipe").tag(BodySource.mediapipe)
                     Text("GVHMR (Pod)").tag(BodySource.gvhmr)
-                    if tracking.bodySource == .easymocap {
-                        Text("EasyMocap (Versuch)").tag(BodySource.easymocap)
-                    }
                 }
                 .pickerStyle(.segmented)
                 .help("Woher der Körper kommt. Hände und Gesicht bleiben immer von MediaPipe. GVHMR rechnet auf dem Pod genauer und ruhiger und liefert Gelenkwinkel (Entscheidungen 0017, 0020), kommt aber um die Verzögerung später an. Kommt 1 s nichts vom Pod, nimmt die App wieder MediaPipe. Server und Tunnel: scripts/pod-do/README.md.")
@@ -308,9 +230,6 @@ private struct TrackingContent: View {
             if !phones.isEmpty {
                 HStack {
                     Button("Für Tracking einstellen: Ultraweitwinkel") { phones.forEach { model.apply(.tracking, to: $0) } }
-                    if tracking.cameraB != nil {
-                        Text("Danach die Stereo-Kalibrierung neu machen.").font(.caption).foregroundStyle(.secondary)
-                    }
                     Spacer()
                 }
                 .padding(.horizontal, 6).padding(.bottom, 6)
@@ -340,14 +259,13 @@ private struct LabeledSlider: View {
     }
 }
 
-/// Livebild einer Kamera mit den erkannten Punkten.
+/// Livebild der Kamera mit den erkannten Punkten.
 private struct TrackingLiveImage: View {
     @ObservedObject var tracking: TrackingModel
     @ObservedObject var live: TrackingLive
-    let cam: TrackCamera
 
     /// Farbe des Koerpers vom Server in der Vorschau
-    private var remoteColor: Color { tracking.bodySource == .easymocap ? .purple : .pink }
+    private let remoteColor = Color.pink
 
     var body: some View {
         // Eigener Takt: ohne neue Snapshots (Kamera faellt aus) muss das Skelett trotzdem verschwinden.
@@ -355,19 +273,19 @@ private struct TrackingLiveImage: View {
     }
 
     private var content: some View {
-        let camera = cam == .a ? tracking.camA : tracking.camB
+        let camera = tracking.camera
         let s = live.snapshot
-        let points = cam == .a ? s.imageA : s.imageB
-        let hands = cam == .a ? s.handsA : s.handsB
-        let fresh = tracking.running && Clock.now - (cam == .a ? s.lastA : s.lastB) < 1
+        let points = s.image
+        let hands = s.hands
+        let fresh = tracking.running && Clock.now - s.lastFrame < 1
         return ZStack {
             if let camera {
                 CameraPicture(camera: camera) {
                     if fresh, let points {
                         LandmarkOverlay(points: points, hands: hands)
                     }
-                    // Koerper vom Server (Entscheidungen 0017, 0019): kommt um die Verzoegerung spaeter als das Bild
-                    if fresh, cam == .a, s.remoteActive, let g = s.remoteImage {
+                    // Koerper vom Server (Entscheidung 0017): kommt um die Verzoegerung spaeter als das Bild
+                    if fresh, s.remoteActive, let g = s.remoteImage {
                         Skeleton(points: g.map { [$0.x, $0.y, $0.visibility] })
                             .stroke(remoteColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                             .allowsHitTesting(false)
@@ -375,18 +293,16 @@ private struct TrackingLiveImage: View {
                 }
             } else {
                 Color.black
-                Text(cam == .a ? "Kamera wählen" : "Kamera B nicht verbunden")
+                Text("Kamera wählen")
                     .foregroundStyle(.secondary).padding()
             }
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .bottomLeading) {
-            if cam == .a, tracking.running, s.remoteActive {
+            if tracking.running, s.remoteActive {
                 HStack(spacing: 10) {
                     Label("MediaPipe", systemImage: "circle.fill").foregroundStyle(.green)
-                    Label(tracking.bodySource == .easymocap
-                        ? "EasyMocap (\(tracking.easymocapDelay) Bilder später)"
-                        : "GVHMR (\(tracking.gvhmrDelay) Bilder später)", systemImage: "circle.fill")
+                    Label("GVHMR (\(tracking.gvhmrDelay) Bilder später)", systemImage: "circle.fill")
                         .foregroundStyle(remoteColor)
                 }
                 .font(.caption.weight(.semibold))
@@ -396,7 +312,7 @@ private struct TrackingLiveImage: View {
             }
         }
         .overlay(alignment: .topLeading) {
-            Text((tracking.cameraB == nil ? "Kamera" : "Kamera \(cam.rawValue)") + (camera.map { " · \($0.name)" } ?? ""))
+            Text("Kamera" + (camera.map { " · \($0.name)" } ?? ""))
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 8).padding(.vertical, 4)
                 .background(.black.opacity(0.55), in: Capsule())
@@ -465,56 +381,42 @@ private struct TrackingStatus: View {
     private var content: some View {
         let s = live.snapshot
         let now = Clock.now
-        let freshA = now - s.lastA < 1, freshB = now - s.lastB < 1
+        let fresh = now - s.lastFrame < 1
         return GroupBox("Status") {
             Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 5) {
                 GridRow {
                     Text("Modus").foregroundStyle(.secondary)
-                    Text(!tracking.running ? "gestoppt"
-                         : !freshA ? "wartet auf Bilder der Kamera"
-                         : s.mode == .stereo ? "Stereo (\(s.nTri) Gelenke trianguliert)"
-                         : tracking.camB == nil ? "läuft" : "eine Kamera (Stereo nicht kalibriert)")
+                    Text(!tracking.running ? "gestoppt" : !fresh ? "wartet auf Bilder der Kamera" : "läuft")
                 }
                 GridRow {
                     Text("Bilder/s").foregroundStyle(.secondary)
-                    Text(tracking.camB == nil ? String(format: "%.0f", freshA ? s.fpsA : 0)
-                         : String(format: "A %.0f · B %.0f", freshA ? s.fpsA : 0, freshB ? s.fpsB : 0))
+                    Text(String(format: "%.0f", fresh ? s.fps : 0))
                 }
                 GridRow {
                     Text("Rechenzeit").foregroundStyle(.secondary)
-                    Text(tracking.camB == nil ? String(format: "%.0f ms · Aufnahme bis gesendet %.0f ms", s.msA, s.latencyMs)
-                         : String(format: "A %.0f ms · B %.0f ms · Aufnahme bis gesendet %.0f ms", s.msA, s.msB, s.latencyMs))
-                }
-                if tracking.camB != nil {
-                    GridRow {
-                        Text("Bild B").foregroundStyle(.secondary)
-                        Text(s.lagB.map { String(format: "%.0f ms älter als A", $0) } ?? "kein aktuelles Bild")
-                            .foregroundStyle((s.lagB ?? 0) > TrackerConstants.maxLagMs ? .orange : .primary)
-                    }
+                    Text(String(format: "%.0f ms · Aufnahme bis gesendet %.0f ms", s.detectionMs, s.latencyMs))
                 }
                 GridRow {
                     Text("Person").foregroundStyle(.secondary)
-                    Text(!freshA ? "–" : s.personSeen ? (s.hasFace ? "erkannt, Gesicht erkannt" : "erkannt") : "niemand im Bild")
+                    Text(!fresh ? "–" : s.personSeen ? (s.hasFace ? "erkannt, Gesicht erkannt" : "erkannt") : "niemand im Bild")
                 }
                 GridRow {
                     Text("Körperregeln").foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         let r = s.rules
-                        Text(!freshA ? "–" : "pro Sekunde: Sprünge \(r.jumps) · Seiten \(r.swaps) · Prior \(r.prior) · "
+                        Text(!fresh ? "–" : "pro Sekunde: Sprünge \(r.jumps) · Seiten \(r.swaps) · Prior \(r.prior) · "
                             + "Längen \(r.lengths) · Winkel \(r.angles) · Rumpf \(r.pushed + r.knees)")
                         Text(s.lengthsFromModel ? "Knochenlängen vom Avatar «\(tracking.run)»" : "Knochenlängen an der Person gemessen")
                             .font(.caption).foregroundStyle(.secondary)
                     }
                     .help("Sprünge: verworfene Messungen. Seiten: vertauschte Arme oder Beine zurückgetauscht. Längen: Knochen um mehr als 10 % korrigiert. Winkel: Gelenk oder Kopf begrenzt. Rumpf: Hand oder Ellbogen aus Rumpf oder Kopf geschoben, Knie nicht durchgestreckt.")
                 }
-                if tracking.bodySource != .mediapipe {
-                    let name = tracking.bodySource == .easymocap ? "EasyMocap" : "GVHMR"
-                    let status = tracking.bodySource == .easymocap ? tracking.easymocapStatus : tracking.gvhmrStatus
+                if tracking.bodySource == .gvhmr {
                     GridRow {
                         Text("Körper").foregroundStyle(.secondary)
-                        Text(!tracking.running ? "\(name), gestoppt"
-                             : s.remoteActive ? String(format: "\(name) · Server %.0f ms · %d Bilder warten", s.remoteServerMs, s.remotePending)
-                             : "MediaPipe (\(name): \(s.remoteBlocked ?? status))")
+                        Text(!tracking.running ? "GVHMR, gestoppt"
+                             : s.remoteActive ? String(format: "GVHMR · Server %.0f ms · %d Bilder warten", s.remoteServerMs, s.remotePending)
+                             : "MediaPipe (GVHMR: \(tracking.gvhmrStatus))")
                             .foregroundStyle(tracking.running && !s.remoteActive ? .orange : .primary)
                     }
                 }
@@ -540,38 +442,14 @@ extension TrackingStatus {
     }
 }
 
-/// Stand der Stereo-Kalibrierung.
-private struct StereoLine: View {
-    @ObservedObject var tracking: TrackingModel
-    @ObservedObject var live: TrackingLive
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            if tracking.calibrating, case let .collecting(left, frames) = live.snapshot.calibration {
-                ProgressView(value: max(0, TrackerConstants.calibSeconds - left), total: TrackerConstants.calibSeconds)
-                Text(String(format: "Kalibriere … noch %.0f s, %d Aufnahmen. Bewege dich und die Arme.", left, frames))
-            } else if case let .failed(error) = live.snapshot.calibration, tracking.stereo == nil {
-                Label("Kalibrierung fehlgeschlagen: \(error)", systemImage: "xmark.octagon.fill").foregroundStyle(.red)
-            } else if let s = tracking.stereo {
-                Label(String(format: "Kalibriert · Kameraabstand %.2f m · Fehler %.4f · %@", s.baseline, s.rms,
-                             s.date.formatted(date: .abbreviated, time: .shortened)), systemImage: "checkmark.circle.fill")
-                    .foregroundStyle(.green)
-            } else {
-                Label(tracking.stereoNote ?? "Nicht kalibriert: eine Kamera, Tiefe geschätzt.", systemImage: "circle")
-                    .foregroundStyle(tracking.stereoNote == nil ? Color.secondary : Color.orange)
-            }
-        }
-    }
-}
-
 /// Schachbrett-Kalibrierung: Brett auf dem Bildschirm, Fortschritt und Abdeckung.
 private struct ChessboardSheet: View {
     @ObservedObject var tracking: TrackingModel
 
     var body: some View {
-        let run = tracking.chessboard ?? ChessboardRun(cam: .a)
+        let run = tracking.chessboard ?? ChessboardRun()
         VStack(spacing: 14) {
-            Text("Schachbrett für Kamera \(run.cam.rawValue)").font(.title2.weight(.semibold))
+            Text("Schachbrett für die Kamera").font(.title2.weight(.semibold))
             Text("Die Kamera filmt dieses Brett (oder ein ausgedrucktes mit 10 × 7 Feldern). Brett bzw. Kamera aus verschiedenen Winkeln und Abständen zeigen, auch am Bildrand und in den Ecken.")
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 640)
