@@ -1,0 +1,212 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "easymocap-stream.schema.json",
+  "title": "EasymocapStream",
+  "description": "Nachrichten zwischen Tracking (Mac-App, Test-Client scripts/easymocap-live/client.py) und dem EasyMocap-Server mit zwei Kameras (scripts/easymocap-live/server.py, Entscheidung 0019), WebSocket ws://<host>:8766/?delay=<bilder>. Alles als Text (JSON). Bildpunkte normiert und entzerrt (n = K^-1 * Pixel, wie CameraModel.normalize der App), darum Projektionsmatrizen ohne Kameradaten. Koordinaten der Antwort im System von Kamera A: Meter, x nach rechts im Bild, y nach unten, z von der Kamera weg (wie die Weltpunkte von MediaPipe).",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/request"
+    },
+    {
+      "$ref": "#/$defs/pose"
+    },
+    {
+      "$ref": "#/$defs/status"
+    }
+  ],
+  "$defs": {
+    "xyz": {
+      "type": "array",
+      "items": {
+        "type": "number"
+      },
+      "minItems": 3,
+      "maxItems": 3,
+      "title": "EasymocapXyz"
+    },
+    "points17": {
+      "type": "array",
+      "description": "17 Punkte in der Reihenfolge von BODY (web/src/live/protocol.ts): MediaPipe 0, 7, 8, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28, 31, 32.",
+      "items": {
+        "$ref": "#/$defs/xyz"
+      },
+      "minItems": 17,
+      "maxItems": 17,
+      "title": "EasymocapPoints17"
+    },
+    "request": {
+      "type": "object",
+      "description": "Ein Bild aller Kameras zur selben Zeit, vom Tracking an den Server.",
+      "required": [
+        "t",
+        "views",
+        "P"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "t": {
+          "type": "number",
+          "description": "Aufnahmezeit von Kamera A beim Sender in ms (fortlaufende Uhr, nur Abstände zählen). Die Antwort trägt dieselbe Zahl."
+        },
+        "views": {
+          "type": "array",
+          "description": "Pro Kamera (zuerst A) die 33 Körperpunkte von MediaPipe als [x, y, Sicherheit], x und y normiert und entzerrt. Sicherheit 0 = nicht sicher gesehen (ausserhalb des Bildes oder visibility unter 0.5). Andere Kameras als A auf die Aufnahmezeit von A umgerechnet.",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "minItems": 33,
+            "maxItems": 33,
+            "items": {
+              "$ref": "#/$defs/xyz"
+            }
+          }
+        },
+        "P": {
+          "type": "array",
+          "description": "Pro Kamera die Projektionsmatrix 3 x 4 zeilenweise für normierte Bildpunkte: A = [I | 0], B = [R | T] mit x_B = R x_A + T (StereoPose der App, T in Metern).",
+          "minItems": 2,
+          "maxItems": 4,
+          "items": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            },
+            "minItems": 12,
+            "maxItems": 12
+          }
+        }
+      },
+      "title": "EasymocapRequest"
+    },
+    "pose": {
+      "type": "object",
+      "description": "Körper eines Bildes vom Server an das Tracking, delay Bilder nach dessen Anfrage. pts: die 17 Punkte des angepassten SMPL-Körpers, Ursprung Mitte der Hüfte. abs: dieselben Punkte im System von Kamera A (für die Vorschau und die Lage im Raum).",
+      "required": [
+        "type",
+        "t",
+        "pts",
+        "abs",
+        "smpl",
+        "ms"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "pose"
+        },
+        "t": {
+          "type": "number",
+          "description": "t der Anfrage dieses Bildes."
+        },
+        "pts": {
+          "$ref": "#/$defs/points17"
+        },
+        "abs": {
+          "$ref": "#/$defs/points17"
+        },
+        "smpl": {
+          "$ref": "#/$defs/smpl"
+        },
+        "nTri": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25,
+          "description": "Triangulierte Punkte (BODY25) im neuesten Bild."
+        },
+        "err": {
+          "type": "number",
+          "description": "Mittlerer Abstand des Körpers zu den triangulierten Punkten dieses Bildes in Metern."
+        },
+        "ms": {
+          "type": "number",
+          "description": "Rechenzeit des Servers für das letzte Bild in ms."
+        },
+        "parts": {
+          "type": "object",
+          "description": "Aufteilung von ms nach Schritten (tri, shape, fit), zur Diagnose.",
+          "additionalProperties": {
+            "type": "number"
+          }
+        }
+      },
+      "title": "EasymocapPose"
+    },
+    "status": {
+      "type": "object",
+      "description": "Meldung des Servers: bereit (nach dem Verbinden), Einlaufen (Fenster noch kürzer als delay), verloren (zu wenige Punkte beider Kameras) oder Fehler.",
+      "required": [
+        "type",
+        "state"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "type": {
+          "const": "status"
+        },
+        "state": {
+          "enum": [
+            "ready",
+            "warmup",
+            "lost",
+            "error"
+          ]
+        },
+        "t": {
+          "type": "number",
+          "description": "t der Anfrage, zu der die Meldung gehört (bei warmup und lost)."
+        },
+        "delay": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 30
+        },
+        "nTri": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 25
+        },
+        "message": {
+          "type": "string"
+        }
+      },
+      "title": "EasymocapStatus"
+    },
+    "smpl": {
+      "title": "EasymocapSmpl",
+      "type": "object",
+      "description": "SMPL wie bei EasyMocap im System von Kamera A: poses (72, die ersten 3 sind 0), shapes (10), Rh (Drehung um den Ursprung, Achse-Winkel), Th (Verschiebung).",
+      "required": [
+        "poses",
+        "shapes",
+        "Rh",
+        "Th"
+      ],
+      "additionalProperties": false,
+      "properties": {
+        "poses": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 72,
+          "maxItems": 72
+        },
+        "shapes": {
+          "type": "array",
+          "items": {
+            "type": "number"
+          },
+          "minItems": 10,
+          "maxItems": 10
+        },
+        "Rh": {
+          "$ref": "#/$defs/xyz"
+        },
+        "Th": {
+          "$ref": "#/$defs/xyz"
+        }
+      }
+    }
+  }
+}

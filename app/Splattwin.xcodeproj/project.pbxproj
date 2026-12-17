@@ -13,6 +13,7 @@
 		44AB72D381AB228C9BEEB581 /* PhoneView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FFAC9726B0776A9E84A5844 /* PhoneView.swift */; };
 		4E3F5EAA444FB8BBF4A9EF38 /* SplattwinKit in Frameworks */ = {isa = PBXBuildFile; productRef = 79F9EE651AEB2655F74DAD7A /* SplattwinKit */; };
 		53CB7B62D11A310B9B53F2B8 /* AppModel+Library.swift in Sources */ = {isa = PBXBuildFile; fileRef = F00D3F1E10250818C81A01A4 /* AppModel+Library.swift */; };
+		5BA097AC0F26D3C532858C27 /* EasymocapServer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F4E18C3144B998EC10DD0CC /* EasymocapServer.swift */; };
 		5C5011F975AEC115D965FFE6 /* SplattwinApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2DF108EC81C466479342F36E /* SplattwinApp.swift */; };
 		6930CF02F32517CD714BD69C /* CaptureView.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5211350E554FBD316C969E7 /* CaptureView.swift */; };
 		70F8C25411293D86E3A256CF /* PhoneModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = C40BCE72AC54DFCD3142E15D /* PhoneModel.swift */; };
@@ -41,6 +42,7 @@
 		66B9EE077D0EC7F68C7F4578 /* TrackingModel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingModel.swift; sourceTree = "<group>"; };
 		7E844312C7F5BBE74299C288 /* Splattwin.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = Splattwin.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		8751D52528FF8A9A654A5511 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
+		9F4E18C3144B998EC10DD0CC /* EasymocapServer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EasymocapServer.swift; sourceTree = "<group>"; };
 		A9D40F66BB432B501A50A2FD /* AppModel+Cameras.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Cameras.swift"; sourceTree = "<group>"; };
 		AADD14901915BE8BA31A8B9F /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		B87DD6F81561DF256ACD4D43 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist; path = Info.plist; sourceTree = "<group>"; };
@@ -51,7 +53,7 @@
 		F00D3F1E10250818C81A01A4 /* AppModel+Library.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppModel+Library.swift"; sourceTree = "<group>"; };
 		F5211350E554FBD316C969E7 /* CaptureView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = CaptureView.swift; sourceTree = "<group>"; };
 		FAD2D7A6DA08E73BAAAF9745 /* TrackingView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TrackingView.swift; sourceTree = "<group>"; };
-		"TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
+		"TEMP_D41D5D4C-E0A2-4660-9373-A3875169DA0D" /* Local.xcconfig */ = {isa = PBXFileReference; lastKnownFileType = text.xcconfig; path = Local.xcconfig; sourceTree = "<group>"; };
 /* End PBXFileReference section */
 
 /* Begin PBXFrameworksBuildPhase section */
@@ -95,6 +97,7 @@
 				5CCCE1A7B35863E94C044488 /* CamerasView.swift */,
 				04913A3949861A3C28CC5A08 /* CapturePose.swift */,
 				F5211350E554FBD316C969E7 /* CaptureView.swift */,
+				9F4E18C3144B998EC10DD0CC /* EasymocapServer.swift */,
 				BE1DEFC0E47B6DA0C6C9FBD9 /* Info.plist */,
 				C90C1EFE368D846AFF933AAA /* LibraryView.swift */,
 				3C7C3DBC452750C21A6C475E /* LocalServer.swift */,
@@ -134,10 +137,10 @@
 			);
 			sourceTree = "<group>";
 		};
-		"TEMP_73A7B584-035A-4832-8F00-209774E6BDCE" /* app */ = {
+		"TEMP_FAE1E729-EEC8-4502-BCA3-736824C4B80B" /* app */ = {
 			isa = PBXGroup;
 			children = (
-				"TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */,
+				"TEMP_D41D5D4C-E0A2-4660-9373-A3875169DA0D" /* Local.xcconfig */,
 			);
 			path = app;
 			sourceTree = "<group>";
@@ -268,6 +271,7 @@
 				8110BE82F3BC4B464786C2F6 /* CamerasView.swift in Sources */,
 				A9CFF4FFD0B7A7EB6BB09FCE /* CapturePose.swift in Sources */,
 				6930CF02F32517CD714BD69C /* CaptureView.swift in Sources */,
+				5BA097AC0F26D3C532858C27 /* EasymocapServer.swift in Sources */,
 				7B5DF4138CD1D74A8CB7779B /* LibraryView.swift in Sources */,
 				252E73B8E231F9F72B2B14AB /* LocalServer.swift in Sources */,
 				5C5011F975AEC115D965FFE6 /* SplattwinApp.swift in Sources */,
@@ -281,7 +285,7 @@
 /* Begin XCBuildConfiguration section */
 		098EA5F2736977F06DF1B583 /* Debug */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */;
+			baseConfigurationReference = "TEMP_D41D5D4C-E0A2-4660-9373-A3875169DA0D" /* Local.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;
@@ -368,7 +372,7 @@
 		};
 		490DEEDE66F318509DC78C98 /* Release */ = {
 			isa = XCBuildConfiguration;
-			baseConfigurationReference = "TEMP_E89844E1-B857-4EEA-B76E-3AF104EFD6F2" /* Local.xcconfig */;
+			baseConfigurationReference = "TEMP_D41D5D4C-E0A2-4660-9373-A3875169DA0D" /* Local.xcconfig */;
 			buildSettings = {
 				ALWAYS_SEARCH_USER_PATHS = NO;
 				ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon;

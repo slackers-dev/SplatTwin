@@ -214,19 +214,32 @@ private struct TrackingContent: View {
                               text: { $0 == 0 ? "aus" : String(format: "%.0f %%", $0 * 100) })
                     .help("Zieht das Skelett zur nächsten menschlichen Haltung, gelernt aus der CMU-Bewegungsdatenbank. Unsichere und verdeckte Glieder folgen dem Prior stärker. Höher = natürlicher, aber träger bei ungewöhnlichen Posen.")
                 Divider()
-                Picker("Körper", selection: $tracking.gvhmr) {
-                    Text("MediaPipe").tag(false)
-                    Text("GVHMR (Pod)").tag(true)
+                Picker("Körper", selection: $tracking.bodySource) {
+                    Text("MediaPipe").tag(BodySource.mediapipe)
+                    Text("GVHMR (Pod)").tag(BodySource.gvhmr)
+                    Text("EasyMocap (2 Kameras)").tag(BodySource.easymocap)
                 }
                 .pickerStyle(.segmented)
-                .help("GVHMR rechnet den Körper auf dem Pod genauer und ruhiger, kommt aber um die Verzögerung später an (Entscheidung 0017). Hände und Gesicht bleiben von MediaPipe. Kommt 1 s nichts vom Pod, nimmt die App wieder MediaPipe. Server und Tunnel: scripts/pod-do/README.md.")
-                if tracking.gvhmr {
+                .help("Woher der Körper kommt. Hände und Gesicht bleiben immer von MediaPipe. GVHMR rechnet aus Kamera A auf dem Pod genauer und ruhiger (Entscheidung 0017). EasyMocap passt das Körpermodell SMPL an die Punkte beider Kameras an, auf diesem Rechner (Entscheidung 0019). Beide kommen um ihre Verzögerung später an; kommt 1 s nichts, nimmt die App wieder MediaPipe.")
+                if tracking.bodySource == .gvhmr {
                     TextField("Server (leer = ws://127.0.0.1:8765, Tunnel)", text: $tracking.gvhmrServer)
                         .textFieldStyle(.roundedBorder)
                     Stepper(value: $tracking.gvhmrDelay, in: 0...30) {
                         Text("Verzögerung \(tracking.gvhmrDelay) Bilder (etwa \(tracking.gvhmrDelay * 33) ms)")
                     }
                     .help("So viele Bilder schaut GVHMR in die Zukunft. Mehr ist genauer und ruhiger, aber später. Gemessen: 0 Bilder 25 mm, 10 Bilder 18 mm, 30 Bilder 14 mm Abweichung vom Ergebnis offline.")
+                }
+                if tracking.bodySource == .easymocap {
+                    if tracking.camB == nil || tracking.stereo == nil {
+                        Text("Braucht Kamera B und die Stereo-Kalibrierung (oben). Bis dahin: MediaPipe.")
+                            .font(.caption).foregroundStyle(.orange)
+                    }
+                    TextField("Server (leer = ws://127.0.0.1:8766, startet die App)", text: $tracking.easymocapServer)
+                        .textFieldStyle(.roundedBorder)
+                    Stepper(value: $tracking.easymocapDelay, in: 0...EasymocapClient.maxDelay) {
+                        Text("Verzögerung \(tracking.easymocapDelay) Bilder (etwa \(tracking.easymocapDelay * 33) ms)")
+                    }
+                    .help("So viele Bilder sieht die Glättung von EasyMocap in die Zukunft. Gemessen mit synthetischen Daten: 0 Bilder 28 mm, 2 Bilder 19 mm, 3 Bilder 19 mm, aber deutlich weniger Zittern als mit 0. Einrichten: make easymocap-setup.")
                 }
                 Divider()
                 Toggle("Kalman-Filter (sonst Rohwerte)", isOn: $tracking.settings.output.useFilter)
@@ -312,6 +325,9 @@ private struct TrackingLiveImage: View {
     @ObservedObject var live: TrackingLive
     let cam: TrackCamera
 
+    /// Farbe des Koerpers vom Server in der Vorschau
+    private var remoteColor: Color { tracking.bodySource == .easymocap ? .purple : .pink }
+
     var body: some View {
         // Eigener Takt: ohne neue Snapshots (Kamera faellt aus) muss das Skelett trotzdem verschwinden.
         TimelineView(.periodic(from: .now, by: 0.5)) { _ in content }
@@ -329,10 +345,10 @@ private struct TrackingLiveImage: View {
                     if fresh, let points {
                         LandmarkOverlay(points: points, hands: hands)
                     }
-                    // Koerper von GVHMR (Entscheidung 0017): kommt um die Verzoegerung spaeter als das Bild
-                    if fresh, cam == .a, s.gvhmrActive, let g = s.gvhmrImage {
+                    // Koerper vom Server (Entscheidungen 0017, 0019): kommt um die Verzoegerung spaeter als das Bild
+                    if fresh, cam == .a, s.remoteActive, let g = s.remoteImage {
                         Skeleton(points: g.map { [$0.x, $0.y, $0.visibility] })
-                            .stroke(Color.pink, style: StrokeStyle(lineWidth: 4, lineCap: .round))
+                            .stroke(remoteColor, style: StrokeStyle(lineWidth: 4, lineCap: .round))
                             .allowsHitTesting(false)
                     }
                 }
@@ -344,10 +360,13 @@ private struct TrackingLiveImage: View {
         }
         .clipShape(RoundedRectangle(cornerRadius: 10))
         .overlay(alignment: .bottomLeading) {
-            if cam == .a, tracking.running, s.gvhmrActive {
+            if cam == .a, tracking.running, s.remoteActive {
                 HStack(spacing: 10) {
                     Label("MediaPipe", systemImage: "circle.fill").foregroundStyle(.green)
-                    Label("GVHMR (\(tracking.gvhmrDelay) Bilder später)", systemImage: "circle.fill").foregroundStyle(.pink)
+                    Label(tracking.bodySource == .easymocap
+                        ? "EasyMocap (\(tracking.easymocapDelay) Bilder später)"
+                        : "GVHMR (\(tracking.gvhmrDelay) Bilder später)", systemImage: "circle.fill")
+                        .foregroundStyle(remoteColor)
                 }
                 .font(.caption.weight(.semibold))
                 .padding(.horizontal, 8).padding(.vertical, 4)
@@ -465,13 +484,15 @@ private struct TrackingStatus: View {
                     }
                     .help("Sprünge: verworfene Messungen. Seiten: vertauschte Arme oder Beine zurückgetauscht. Längen: Knochen um mehr als 10 % korrigiert. Winkel: Gelenk oder Kopf begrenzt. Rumpf: Hand oder Ellbogen aus Rumpf oder Kopf geschoben, Knie nicht durchgestreckt.")
                 }
-                if tracking.gvhmr {
+                if tracking.bodySource != .mediapipe {
+                    let name = tracking.bodySource == .easymocap ? "EasyMocap" : "GVHMR"
+                    let status = tracking.bodySource == .easymocap ? tracking.easymocapStatus : tracking.gvhmrStatus
                     GridRow {
                         Text("Körper").foregroundStyle(.secondary)
-                        Text(!tracking.running ? "GVHMR, gestoppt"
-                             : s.gvhmrActive ? String(format: "GVHMR · Server %.0f ms · %d Bilder warten", s.gvhmrServerMs, s.gvhmrPending)
-                             : "MediaPipe (GVHMR: \(tracking.gvhmrStatus))")
-                            .foregroundStyle(tracking.running && !s.gvhmrActive ? .orange : .primary)
+                        Text(!tracking.running ? "\(name), gestoppt"
+                             : s.remoteActive ? String(format: "\(name) · Server %.0f ms · %d Bilder warten", s.remoteServerMs, s.remotePending)
+                             : "MediaPipe (\(name): \(s.remoteBlocked ?? status))")
+                            .foregroundStyle(tracking.running && !s.remoteActive ? .orange : .primary)
                     }
                 }
                 GridRow {

@@ -171,6 +171,11 @@ CameraSource (Mac-Kamera 4:3, iPhone 0,5×)  →  JPEG mit Aufnahmezeit
 Mit zwei Kameras kalibriert der Tracker sie aus den Gelenken der Person (12 s bewegen) und trianguliert;
 der EKF korrigiert mit jedem Bildpunkt einzeln. Die Kameras dürfen beliebig zueinander stehen.
 
+Den Körper kann statt MediaPipe ein Server liefern (`BodySource`, `LiveTrackingSession.setBodySource`):
+GVHMR auf dem Pod aus Kamera A (Entscheidung 0017, `GvhmrClient`) oder EasyMocap auf dem Mac aus beiden
+Kameras (0019, `EasymocapClient`, `scripts/easymocap-live`). Das Bild von A wartet dann auf den Körper,
+Hände und Gesicht bleiben von MediaPipe, B geht nicht in den Tracker. Nach 1 s ohne Antwort wieder MediaPipe.
+
 | Datei | Inhalt | Entscheidung |
 |---|---|---|
 | `Detection/MediaPipeLandmarker.swift` | Ausschnitt, CoreML-Modell, Rückrechnung, Glättung | 0013 |
@@ -181,6 +186,7 @@ der EKF korrigiert mit jedem Bildpunkt einzeln. Die Kameras dürfen beliebig zue
 | `Tracking/Tracker.swift` | Ablauf pro Bild | 0012 |
 | `Tracking/Core/` | Kalman, EKF, Stereo-Kalibrierung, Messung, One-Euro | 0012 |
 | `Live/LiveSender.swift` | WebSocket zum Server, Presenter-Login | 0016 |
+| `Live/RemoteBody.swift`, `Live/GvhmrClient.swift`, `Live/EasymocapClient.swift` | Körper vom Server | 0017, 0019 |
 
 Das MediaPipe-Modell liegt nicht im Repo (`data/models/PoseLandmarksHeavy.mlpackage`, erzeugen mit
 `scripts/mediapipe-coreml`) und ist Pflicht. Der Prior liegt im Repo, neu trainieren mit

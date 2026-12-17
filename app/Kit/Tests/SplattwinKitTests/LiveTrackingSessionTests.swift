@@ -259,7 +259,7 @@ final class GvhmrTests: XCTestCase {
     }
 
     func testMergeKeepsHandsAndFace() throws {
-        let merged = try XCTUnwrap(LiveTrackingSession.withGvhmrBody(world(0), pose(t: 0, 1)))
+        let merged = try XCTUnwrap(LiveTrackingSession.withRemoteBody(world(0), pose(t: 0, 1)))
         for i in GvhmrClient.bodyIndices { XCTAssertEqual(merged[i].x, 1) }
         XCTAssertEqual(merged[1].x, 0) // Auge innen: bleibt von MediaPipe
         XCTAssertEqual(merged[19].x, 0) // Zeigefinger links: bleibt
@@ -294,9 +294,9 @@ final class GvhmrTests: XCTestCase {
         session.flush()
         let snap = last.value
         XCTAssertEqual(snap?.imageA?[0].x, 0.9)
-        XCTAssertEqual(snap?.gvhmrActive, true)
-        XCTAssertEqual(snap?.gvhmrImage?[11].x, 0.6)
-        XCTAssertEqual(snap?.gvhmrImage?[1].visibility, 0) // Auge innen: nicht von GVHMR
+        XCTAssertEqual(snap?.remoteActive, true)
+        XCTAssertEqual(snap?.remoteImage?[11].x, 0.6)
+        XCTAssertEqual(snap?.remoteImage?[1].visibility, 0) // Auge innen: nicht von GVHMR
         XCTAssertEqual(snap?.imageB?[0].x, 0.3)
         XCTAssertEqual(snap?.mode, .mono)
 
@@ -336,6 +336,151 @@ final class GvhmrTests: XCTestCase {
         session.setGvhmr(false)
         push(50)
         session.flush()
+    }
+}
+
+// EasyMocap mit zwei Kameras (Entscheidung 0019): Anfrage, B zur Zeit von A, Sperre ohne Stereo, Rueckfall.
+final class EasymocapTests: XCTestCase {
+    private let cam = CameraModel.pinhole(aspect: 1, focal: 1)
+
+    /** Person mit allen Punkten bei (x, y), sicher gesehen. */
+    private func frame(_ stamp: Double, x: Double = 0.5, y: Double = 0.5) -> PoseFrame {
+        let img = (0 ..< Landmarks.poseCount).map { _ in Landmark(x: x, y: y, z: 0, visibility: 0.9) }
+        let world = (0 ..< Landmarks.poseCount).map { _ in Landmark(x: 0, y: 0, z: 0, visibility: 0.9) }
+        return PoseFrame(stamp: stamp, width: 100, height: 100, image: img, world: world)
+    }
+
+    private func pose(t: Double) -> RemoteBodyPose {
+        // Punkte 2 m vor Kamera A, Schulter links (Index 3) etwas rechts der Mitte
+        var abs = Array(repeating: Vec3(0, 0, 2), count: 17)
+        abs[3] = Vec3(0.2, 0, 2)
+        return RemoteBodyPose(t: t, pts: Array(repeating: Vec3(1, 1, 1), count: 17), ms: 9, abs: abs)
+    }
+
+    func testRequestJSONAndParseContractExample() throws {
+        let req = EasymocapRequest(t: 12.5, views: [Array(repeating: Vec3(0.1, -0.2, 0.9), count: 33),
+                                                     Array(repeating: Vec3(0, 0, 0), count: 33)],
+                                   P: [[1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0], Array(repeating: 0.5, count: 12)])
+        let obj = try XCTUnwrap(JSONSerialization.jsonObject(with: Data(req.json().utf8)) as? [String: Any])
+        XCTAssertEqual(obj["t"] as? Double, 12.5)
+        let views = try XCTUnwrap(obj["views"] as? [[[Double]]])
+        XCTAssertEqual(views.count, 2)
+        XCTAssertEqual(views[0].count, 33)
+        XCTAssertEqual(views[0][0], [0.1, -0.2, 0.9])
+        XCTAssertEqual((obj["P"] as? [[Double]])?[1].count, 12)
+
+        let url = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .appendingPathComponent("../../../../contracts/examples/easymocap-stream.json").standardized
+        let example = try String(contentsOf: url, encoding: .utf8)
+        guard case let .pose(p) = try XCTUnwrap(EasymocapClient.parse(example)) else { return XCTFail("keine Pose") }
+        XCTAssertEqual(p.pts.count, 17)
+        XCTAssertEqual(p.abs?.count, 17)
+        XCTAssertNil(p.img)
+        XCTAssertEqual(EasymocapClient.parse(#"{"type":"status","state":"lost","t":3,"nTri":2}"#),
+                       .status(state: "lost", message: nil))
+        XCTAssertNil(EasymocapClient.parse(#"{"type":"pose","t":1,"pts":[[0,0,0]]}"#))
+    }
+
+    func testViewBInterpolatedToTimeOfA() throws {
+        let b0 = frame(0, x: 0.4), b1 = frame(1.0 / 30, x: 0.6)
+        // A genau zwischen den Bildern von B
+        let mid = try XCTUnwrap(LiveTrackingSession.easymocapViewB(at: 1.0 / 60, [b0, b1], cam: cam))
+        XCTAssertEqual(mid[11].x, 0, accuracy: 1e-9) // (0.5 - 0.5) / f
+        XCTAssertEqual(mid[11].z, 0.9)
+        // A eine halbe Bildzeit nach B: weitergerechnet, hoechstens bis 1.5
+        let ahead = try XCTUnwrap(LiveTrackingSession.easymocapViewB(at: 1.5 / 30, [b0, b1], cam: cam))
+        XCTAssertEqual(ahead[11].x, 0.2, accuracy: 1e-9)
+        let far = try XCTUnwrap(LiveTrackingSession.easymocapViewB(at: 4.0 / 30, [b0, b1], cam: cam))
+        XCTAssertEqual(far[11].x, 0.2, accuracy: 1e-9)
+        // zu weit weg
+        XCTAssertNil(LiveTrackingSession.easymocapViewB(at: 0.5, [b0, b1], cam: cam))
+        // Gelenk in einem Bild nicht sicher: Sicherheit 0
+        var b0off = b0
+        b0off.image![11].visibility = 0
+        b0off.world![11].visibility = 0.1
+        let gap = try XCTUnwrap(LiveTrackingSession.easymocapViewB(at: 1.0 / 60, [b0off, b1], cam: cam))
+        XCTAssertEqual(gap[11].z, 0)
+        XCTAssertEqual(gap[12].z, 0.9)
+        // nur ein Bild von B
+        XCTAssertEqual(LiveTrackingSession.easymocapViewB(at: 1.0 / 30, [b1], cam: cam)?[0].x ?? 0, 0.1, accuracy: 1e-9)
+    }
+
+    func testRequestUsesStereoPose() throws {
+        let stereo = StereoPose(R: Mat3([0, 0, 1, 0, 1, 0, -1, 0, 0]), T: Vec3(-1, 0, 1))
+        let req = try XCTUnwrap(LiveTrackingSession.easymocapRequest(frame(1), recentB: [frame(1)], stereo: stereo,
+                                                                     camA: cam, camB: cam))
+        XCTAssertEqual(req.t, 1000)
+        XCTAssertEqual(req.P[0], [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0])
+        XCTAssertEqual(req.P[1], [0, 0, 1, -1, 0, 1, 0, 0, -1, 0, 0, 1])
+        // ohne Person in A keine Anfrage
+        var empty = frame(1)
+        empty.world = nil
+        XCTAssertNil(LiveTrackingSession.easymocapRequest(empty, recentB: [frame(1)], stereo: stereo, camA: cam, camB: cam))
+    }
+
+    func testNeedsStereoThenAsksServerAndShowsBody() throws {
+        let clock = FakeClock()
+        let sink = Sink()
+        let session = LiveTrackingSession(sink: sink, clock: clock.read)
+        let last = SnapBox()
+        let requests = Box<[EasymocapRequest]>()
+        requests.value = []
+        session.onSnapshot = { last.value = $0 }
+        session.onEasymocapRequest = { r in requests.value = (requests.value ?? []) + [r] }
+        session.setBodySource(.easymocap)
+        // Ohne Stereo-Kalibrierung: wie MediaPipe, sofort gesendet, keine Anfrage
+        clock.set(0)
+        session.pushB(frame(0))
+        session.pushA(frame(0))
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 1)
+        XCTAssertEqual(requests.value?.count, 0)
+        XCTAssertEqual(last.value?.remoteBlocked, "braucht die Stereo-Kalibrierung")
+
+        // Mit Kalibrierung: B wartet auf A, A fragt den Server (Einlauf: trotzdem sofort mit MediaPipe)
+        session.setStereo(StereoPose(R: .identity, T: Vec3(-0.5, 0, 0)))
+        for i in 1 ... 3 {
+            clock.set(Double(i) / 30)
+            session.pushB(frame(Double(i) / 30 - 0.01))
+            session.pushA(frame(Double(i) / 30))
+        }
+        session.flush()
+        XCTAssertEqual(requests.value?.count, 3)
+        XCTAssertEqual(requests.value?.first?.views.count, 2)
+        XCTAssertNil(last.value?.remoteBlocked)
+        XCTAssertEqual(sink.frames.count, 4)
+
+        // Antwort fuer Bild 1: Koerper vom Server, Vorschau aus den Punkten in Kamera A projiziert
+        session.pushRemote(pose(t: 1000.0 / 30))
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 5)
+        let snap = try XCTUnwrap(last.value)
+        XCTAssertTrue(snap.remoteActive)
+        XCTAssertEqual(snap.mode, .mono) // B geht nicht in den Tracker
+        XCTAssertEqual(snap.remoteServerMs, 9)
+        let shoulder = try XCTUnwrap(snap.remoteImage?[11])
+        let f = TrackerCameras().focal(.a)
+        XCTAssertEqual(shoulder.x, 0.1 * f / (100.0 / 100.0) + 0.5, accuracy: 1e-9)
+
+        // Danach wartet A auf den Server
+        clock.set(4.0 / 30)
+        session.pushB(frame(4.0 / 30 - 0.01))
+        session.pushA(frame(4.0 / 30))
+        session.flush()
+        XCTAssertEqual(sink.frames.count, 5)
+        XCTAssertEqual(last.value?.remotePending, 3) // Bilder 2, 3 und 4
+
+        // B faellt aus: nach 0.5 s wieder MediaPipe allein, ohne Anfragen
+        let asked = requests.value?.count ?? 0
+        for i in 5 ..< 30 {
+            clock.set(Double(i) / 30)
+            session.pushA(frame(Double(i) / 30))
+        }
+        session.flush()
+        XCTAssertEqual(last.value?.remoteBlocked, "keine Bilder von Kamera B")
+        XCTAssertFalse(last.value?.remoteActive ?? true)
+        XCTAssertGreaterThan(sink.frames.count, 5 + 10)
+        XCTAssertLessThan(requests.value?.count ?? 0, asked + 15)
     }
 }
 
