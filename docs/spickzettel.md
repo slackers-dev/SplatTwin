@@ -46,13 +46,26 @@ Koppeln (einmal pro Handy): Am iPhone «Splattwin Kamera» öffnen, oben rechts 
 
 Tracking, unter **Tracking**:
 
-1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund), optional Kamera B (Stereo).
+1. Kamera wählen (Webcam des Macs oder ein gekoppeltes Handy).
 2. «Tracking starten».
-3. Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)», sich 12 s bewegen. Beide
-   Kameras müssen die Person ganz sehen. Die Kalibrierung bleibt, solange die Kameras gleich stehen.
-4. «Bühne öffnen» (öffnet `live.html`), unter «Bühne» Platz und bei **Lauf** z. B. `exavatar-kevatar`
+3. «Bühne öffnen» (öffnet `live.html`), unter «Bühne» Platz und bei **Lauf** z. B. `exavatar-kevatar`
    wählen (leer = Roboter), «An die Bühne senden» einschalten.
-5. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne.
+4. «Position zurücksetzen» (aufrecht stehen): die aktuelle Stelle wird die Mitte der Bühne, die Hüfthöhe
+   das Stehen.
+
+**Körper mit GVHMR, Finger mit WiLoR** (natürlichere Bewegung, braucht den GPU-Pod):
+
+```sh
+poddo run --detach gvhmr-server                                        # Server starten, läuft weiter
+poddo logs -f                                                          # warten auf «bereit nach … s»
+~/.local/share/uv/tools/poddo/bin/python scripts/pod-do/gvhmr_tunnel.py   # Tunnel, offen lassen
+```
+
+Dann in der App unter «Einstellungen» «Körper: GVHMR (Pod)». Danach `poddo down gvhmr`, sonst kostet der
+Pod weiter. Einzelheiten: [`../scripts/pod-do/README.md`](../scripts/pod-do/README.md#gvhmr-live-streaming-server).
+
+Zweite Kamera und EasyMocap sind Versuche und stehen in der App im zugeklappten Kasten «Versuche»
+([`../app/README.md`](../app/README.md#versuche-zweite-kamera-und-easymocap)).
 
 **Zweiter Presenter** (eigener Mac, der Server läuft beim ersten): unter «Bühne» bei «Server» die
 Presenter-Adresse eintragen (`present.splattwin.<domain>`, im selben WLAN `http://present.<adresse>:8931`),
@@ -136,7 +149,13 @@ Ergebnis: `data/runs/exavatar-<name>/splat.ply`. Die Bilder in Ruhehaltung (`0.p
 `37.png`) liegen in `data/exavatar/<name>/avatar/`. Im Viewer steht der Avatar mit gespreizten Beinen,
 deshalb zeigt `splat.json` eine zu kleine Grösse. Die echte Grösse steckt im SMPL-X-Körper.
 
-## Weg 3: Brush (Drehung → Splat, lokal)
+## Weg 3: Avaturn (Selfie → Mesh)
+
+Auf [avaturn.me](https://avaturn.me) aus einem Selfie einen Avatar erstellen, **mit Outfit** als GLB
+exportieren (ohne Outfit fehlt der Körper unter den Kleidern) und als `data/runs/<name>/avatar.glb` ablegen.
+Der Ordner erscheint in der App unter «Lauf».
+
+## Erster Weg: Brush (Drehung → Splat, lokal)
 
 Nur für nahe, starre Drehungen (Drehstuhl, Person füllt 70 bis 80 % der Bildhöhe). Bei kevatar
 gescheitert, siehe [`notizen/smpl-avatar.md`](../project-documentation/notizen/smpl-avatar.md) Abschnitt 5.
@@ -159,7 +178,6 @@ poddo check             # Konfiguration und freie GPUs
 
 Ein Pod löscht sich selbst nach 20 min Leerlauf (60 min, solange Ergebnisse nicht abgeholt sind),
 spätestens nach `max_hours` aus `pod-do.toml`. Ergebnisse bleiben 30 Tage auf dem Volume.
-Hinweis: `make lhm` ruft noch das alte `pod-do` auf, darum `poddo run lhm …` direkt verwenden.
 
 ## Entwickeln
 

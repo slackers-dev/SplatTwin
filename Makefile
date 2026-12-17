@@ -33,21 +33,23 @@ check: lint test ## Alles, was auch die CI prueft
 swift-test: ## Tests der App (Swift-Paket)
 	cd app/Kit && swift test
 
-lhm: ## RunPod (pod-do): Avatar aus Fotos, make lhm FOTOS=<ordner> [NAME=<name>]
+lhm: ## RunPod (poddo): Avatar aus Fotos, make lhm FOTOS=<ordner> [NAME=<name>]
 	@test -n "$(FOTOS)" || { echo "make lhm FOTOS=<ordner mit fotos> [NAME=<name>]"; exit 1; }
-	pod-do run lhm "$(FOTOS)" $(NAME)
+	poddo run lhm "$(FOTOS)" $(NAME)
 
-easymocap-setup: ## EasyMocap fuer das Tracking mit zwei Kameras einrichten (data/tools/easymocap)
+# --- Versuche (nicht Teil des gezeigten Stands, siehe project-documentation/versuche.md) ---
+
+easymocap-setup: ## Versuch: EasyMocap fuer das Tracking mit zwei Kameras einrichten (data/tools/easymocap)
 	bash scripts/easymocap-live/setup.sh
 
-easymocap: ## EasyMocap-Server fuer die Mac-App starten (zwei Kameras): ws://127.0.0.1:8766
+easymocap: ## Versuch: EasyMocap-Server fuer die Mac-App starten (zwei Kameras): ws://127.0.0.1:8766
 	data/tools/easymocap/.venv/bin/python scripts/easymocap-live/server.py
 
-vergleich-vorbereiten: ## Drei Kameras vorbereiten: make vergleich-vorbereiten NAME=<name> FELD=<m>
+vergleich-vorbereiten: ## Versuch: drei Kameras vorbereiten, make vergleich-vorbereiten NAME=<name> FELD=<m>
 	@test -n "$(NAME)" -a -n "$(FELD)" || { echo "make vergleich-vorbereiten NAME=<name> FELD=<feld in m>"; exit 1; }
 	uv run python scripts/vergleich-3kam/vorbereiten.py data/vergleich/$(NAME) --feld $(FELD)
 
-vergleich: ## MediaPipe, EasyMocap, GVHMR vergleichen: make vergleich NAME=<name> [GVHMR=<posen_d10.npz>]
+vergleich: ## Versuch: MediaPipe, EasyMocap, GVHMR vergleichen, make vergleich NAME=<name> [GVHMR=<posen_d10.npz>]
 	@test -n "$(NAME)" || { echo "make vergleich NAME=<name> [GVHMR=<posen_d10.npz>]"; exit 1; }
 	data/tools/easymocap/.venv/bin/python scripts/vergleich-3kam/auswerten.py data/vergleich/$(NAME) --video \
 		$(if $(GVHMR),--gvhmr $(GVHMR))

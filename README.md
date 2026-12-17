@@ -1,31 +1,54 @@
 # SplatTwin
 
-Projekt im Modul CVAI: eine Person als Gaussian Splat aufnehmen und live per Kamera-Tracking bewegen.
+Projekt im Modul CVAI: eine Person als 3D-Avatar aufnehmen und live per Kamera bewegen, auf einer Bühne
+im Browser, die alle Zuschauer sehen.
+
+## Was wir gebaut haben
+
+Die Aufgabe hat drei Teile. Bei jedem haben wir unterwegs den Weg gewechselt:
+
+| Teil | Am Schluss | Der Weg dorthin |
+|---|---|---|
+| **1 Avatar der Person** | Gaussian Splat auf dem Körpermodell SMPL-X: mit **LHM++** aus etwa 10 Fotos (5 min) oder mit **ExAvatar** aus einem Video (eine Nacht auf der GPU). Dazu **Avaturn** als Mesh aus einem Selfie. | Zuerst ein starrer Splat mit COLMAP und Brush, nachträglich an ein Roboter-Skelett gehängt: unscharf, sobald sich die Person bewegt, und Lücken an den Gelenken. |
+| **2 Tracking** | Mac-App mit Webcam oder Handy. **MediaPipe** findet 33 Körperpunkte, Kalman- und One-Euro-Filter beruhigen sie. Für natürliche Bewegung rechnet **GVHMR** die Gelenkwinkel des Körpers und **WiLoR** die der Finger (MANO), beide auf einem GPU-Server. | Nur mit MediaPipe zittern die Glieder und ändern ihre Länge, weil die Tiefe aus einem Bild geraten ist. GVHMR schaut über ein Zeitfenster und liefert Winkel statt Punkte. |
+| **3 Bühne** | `live.html` im Browser (three.js, Splat-Renderer Spark): zwei Presenter als Splat, Mesh oder Roboter, dahinter die Folien. Übertragen werden nur Gelenkdaten, etwa 110 bis 360 Bytes pro Bild, kein Video. | Von Anfang an so geplant, zuerst mit dem Roboter. |
 
 ```
-Aufnahme            Rekonstruktion                       Live-Avatar
-Mac-App        ──►  splattwin process                ──►  Mac-App: Kamera → Pose → Filter → Punkte
-und iPhone          Video → Masken → COLMAP → Brush       live.html: Bühne mit zwei Presentern und Folien
-                    → splat.ply, splat.json, rig.json     (Skelett → Splat im Browser)
+Avatar (einmal pro Person)
+  Fotos oder Video ─► LHM++ / ExAvatar auf einem GPU-Pod ─► data/runs/<lauf>/ (Splat, SMPL-X-Skelett)
+
+Live
+  Kamera ─► Mac-App: MediaPipe ─► Filter ─────────────────┐
+              └─► GPU-Pod: GVHMR (Körper), WiLoR (Finger) ─┤  Punkte und Gelenkwinkel
+                                                           ▼
+                                   Server ─► live.html: Bühne für alle, control.html: Regie
 ```
+
+Stand am 17.12.2026: Alle drei Teile laufen. Offen ist, welcher Avatar-Weg bleibt, dass das Tracking mit
+GVHMR einen GPU-Server braucht und etwa eine halbe Sekunde verzögert, und ein Test mit allem zusammen live.
+
+**Versuche, die nicht im Endstand sind** (zweite Kamera, EasyMocap, Tracking im Browser und andere), stehen
+mit Begründung in [`project-documentation/versuche.md`](project-documentation/versuche.md).
+
+## Aufbau des Repos
 
 | Ordner | Inhalt |
 |---|---|
+| [`app/`](app/) | Mac- und iPhone-App: Kameras, Live-Tracking, geführte Aufnahme, siehe [`app/README.md`](app/README.md) |
 | [`web/`](web/) | Seiten in TypeScript (Vite): Bühne, Regie, Viewer |
-| [`python/`](python/) | Paket `splattwin`: Pipeline (Video → Splat) und lokaler Server |
+| [`python/`](python/) | Paket `splattwin`: lokaler Server und die Pipeline des ersten Wegs (Video → Brush-Splat) |
+| [`scripts/`](scripts/) | Was auf dem GPU-Pod läuft (LHM++, ExAvatar, GVHMR, WiLoR) und Werkzeuge für Messungen und Videos, siehe [`scripts/README.md`](scripts/README.md) |
 | [`contracts/`](contracts/) | Datenformate zwischen den Teilen als JSON-Schema |
-| [`app/`](app/) | Mac- und iPhone-App: Kameras, geführte Aufnahme und Live-Tracking, siehe [`app/README.md`](app/README.md) |
-| [`docs/`](docs/) | [Spickzettel](docs/spickzettel.md), [Architektur](docs/architektur.md), [Konventionen](docs/konventionen.md), [Anforderungen an die App](docs/app-anforderungen.md), [Notizen zum SMPL-Avatar](docs/notizen-smpl-avatar.md), [Notizen zum Zwei-Kamera-Tracking](docs/notizen-stereo-tracking.md) |
-| [`project-documentation/`](project-documentation/) | Verlauf und Entscheidungen des Projekts |
-| `data/` | Aufnahmen, Läufe und Tools, **nicht im Repo** |
+| [`docs/`](docs/) | Wie es funktioniert: [Architektur](docs/architektur.md), [Konventionen](docs/konventionen.md), [Spickzettel](docs/spickzettel.md) mit allen Befehlen |
+| [`project-documentation/`](project-documentation/) | Was wir gemacht haben und warum: [Verlauf](project-documentation/verlauf.md), [Entscheidungen](project-documentation/README.md), [Versuche](project-documentation/versuche.md), Notizen |
+| `data/` | Aufnahmen, Läufe, Modelle und Tools, **nicht im Repo** |
 
 ## Einrichten nach dem Klonen
 
-Voraussetzungen (Homebrew): `uv`, `node` (ab 22), `ffmpeg`, `colmap` (getestet mit COLMAP 4.2). Für die Apps
-zusätzlich Xcode 26.
+Voraussetzungen (Homebrew): `uv`, `node` (ab 22), `ffmpeg`. Für die Apps zusätzlich Xcode 26.
 
 ```sh
-brew install uv node ffmpeg colmap
+brew install uv node ffmpeg
 make setup        # Python-Umgebung (uv sync), npm-Pakete, Seiten bauen
 ```
 
@@ -37,25 +60,13 @@ Neue Pakete mit `uv add --package splattwin <paket>`, nicht mit `pip`.
 
 **Web:** `web/` ist ein npm-Projekt. Neue Pakete mit `npm install <paket>` in `web/`.
 
-### Tools in data/tools/
-
-Grosse Dateien sind nicht im Repo. Die Pipeline erwartet Brush unter
-`data/tools/brush/brush-app-aarch64-apple-darwin/brush_app` (getestet mit Version 0.3.0):
-
-```sh
-mkdir -p data/tools/brush && cd data/tools/brush
-curl -LO https://github.com/ArthurBrussee/brush/releases/download/v0.3.0/brush-app-aarch64-apple-darwin.tar.xz
-tar -xf brush-app-aarch64-apple-darwin.tar.xz
-xattr -dr com.apple.quarantine brush-app-aarch64-apple-darwin   # sonst blockiert macOS das Programm
-```
-
-Das MediaPipe-Modell der Pipeline (`data/tools/pose_landmarker_heavy.task`) lädt sie beim ersten Gebrauch
-selbst. Mit `SPLATTWIN_DATA=<ordner>` liegt `data/` woanders.
-
-Die Mac-App braucht für Aufnahme und Tracking das Landmarkenmodell als CoreML-Modell in
+**Mac-App:** braucht das Landmarkenmodell von MediaPipe als CoreML-Modell in
 `data/models/PoseLandmarksHeavy.mlpackage`. Einmal erzeugen, siehe
-[`scripts/mediapipe-coreml/README.md`](scripts/mediapipe-coreml/README.md). Ohne das Modell startet beides
-nicht, und die App sagt, was fehlt.
+[`scripts/mediapipe-coreml/README.md`](scripts/mediapipe-coreml/README.md). Ohne das Modell starten weder
+Aufnahme noch Tracking, und die App sagt, was fehlt.
+
+**GPU-Pod:** LHM++, ExAvatar, GVHMR und WiLoR rechnen auf einer gemieteten GPU bei RunPod, bedient mit
+[pod-do](https://github.com/slackers-dev/pod-do). Einrichten: [`scripts/pod-do/README.md`](scripts/pod-do/README.md).
 
 ## Starten
 
@@ -64,36 +75,10 @@ make serve        # Seiten bauen, Server starten: http://127.0.0.1:8931
 make dev          # zum Entwickeln: Server und Vite mit Neuladen (Adresse zeigt Vite)
 ```
 
-Die Startseite verlinkt alle Seiten. Aufnahme und Live-Tracking laufen in der Mac-App
-([`app/README.md`](app/README.md)); sie startet den Server bei Bedarf selbst. Den früheren Weg im Browser
-(`tracking.html`, `capture.html`) gibt es seit [Entscheidung 0016](project-documentation/entscheidungen/0016-ein-weg-statt-zwei.md)
-nicht mehr, der letzte Stand liegt im Git-Tag `browser-prototyp`.
-
-### Splat aus einem Video
-
-```sh
-uv run splattwin splat video.mov --bg-start 1 --bg-seconds 4 --start 8 --end 26 --height 1.80
-uv run splattwin rig video
-```
-
-Ergebnis in `data/runs/video/`, ansehen mit `viewer.html?run=video`, als Avatar in der Mac-App unter
-«Tracking» den Lauf `video` wählen. Eine Aufnahme der App rechnet `uv run splattwin process <name>` in einem Schritt
-(Splat, Kopf, Gelenke). Hinweise für gute Aufnahmen: [`docs/notizen-smpl-avatar.md`](docs/notizen-smpl-avatar.md).
-
-### Avatar aus Fotos mit LHM++ (Versuch, RunPod)
-
-```sh
-make lhm FOTOS=<ordner mit fotos>
-```
-
-Rechnet auf einem gemieteten GPU-Pod einen Avatar auf SMPL-X, Ergebnis in `data/lhm/<name>/avatar.ply`.
-Den Pod bedient [pod-do](https://github.com/slackers-dev/pod-do), die Aufgaben stehen in `pod-do.toml`.
-Auf RunPod getestet, etwa 5 Minuten und 6 Rappen pro Avatar. Einrichten und Hinweise: [`scripts/pod-do/README.md`](scripts/pod-do/README.md).
+Die Startseite verlinkt alle Seiten. Das Live-Tracking läuft in der Mac-App
+([`app/README.md`](app/README.md)); sie startet den Server bei Bedarf selbst.
 
 ### Live-Präsentation (Bühne)
-
-Zwei Presenter als Splat (oder Roboter) und die Folien in einem 3D-Raum, live für alle Zuschauer im
-Browser. Übertragen werden nur Gelenkpunkte, etwa 110 bis 360 Bytes pro Bild, kein Video.
 
 ```sh
 SPLATTWIN_PW_A=… SPLATTWIN_PW_B=… uv run splattwin serve --lan   # ohne Passwörter: zufällig, im Terminal
@@ -104,7 +89,7 @@ SPLATTWIN_PW_A=… SPLATTWIN_PW_B=… uv run splattwin serve --lan   # ohne Pass
 | `live.html` | alle | Bühne: Platz A (links, mint) und B (rechts, blau), Leinwand, Ansichten, «Folie gross» fürs Handy |
 | `login.html` | Presenter | Login für Platz A oder B, nur über eine Adresse, die mit `present.` beginnt; danach die Regie |
 | `control.html` | Presenter | Regie: PDF hochladen, Folien umschalten (Pfeiltasten, Klicker), Bildrate pro Presenter |
-| Mac-App, «Tracking» | Presenter | Kameras starten, Platz, Name und Lauf wählen, «An die Bühne senden» |
+| Mac-App, «Tracking» | Presenter | Kamera starten, Platz, Name und Lauf wählen, «An die Bühne senden» |
 
 - **Am eigenen Rechner:** direkt über `127.0.0.1` darf man alles und wählt den Platz selbst. Den Login
   testen mit `http://present.localhost:8931/` (Chrome und Safari leiten `*.localhost` auf den eigenen Rechner).
@@ -115,14 +100,46 @@ SPLATTWIN_PW_A=… SPLATTWIN_PW_B=… uv run splattwin serve --lan   # ohne Pass
   und das Passwort des Platzes. Die App meldet sich an und sendet auf diesem Platz. Der Lauf muss auf dem
   Rechner des Servers in `data/runs/` liegen; sein Name wird von Hand eingetragen.
 - **Folien:** PowerPoint › Datei › Exportieren › PDF (Animationen gehen verloren). Liegt in `data/stage/`.
-- **Splat vorgerechnet** (nur beim Weg über das Roboter-Skelett): Die Bühne rechnet die Zuordnung der
-  Kleckse zum Skelett einmal und speichert sie als `data/runs/<lauf>/skin.bin`, wenn sie auf dem Rechner
-  des Servers oder bei einem eingeloggten Presenter offen ist. Danach laden alle nur diese Datei (460 KB
-  statt 2,7 MB PLY, kein Rechnen auf dem Handy). Vor einer Vorführung also die Bühne einmal selbst öffnen.
+- **Körper mit GVHMR, Finger mit WiLoR:** Server auf dem Pod und Tunnel starten
+  ([`scripts/pod-do/README.md`](scripts/pod-do/README.md#gvhmr-live-streaming-server)), dann in der Mac-App
+  unter «Tracking» › «Einstellungen» «Körper: GVHMR (Pod)» wählen. Ohne Pod rechnet die App mit MediaPipe.
 - **Ruckeln:** Bühne und Regie zeigen pro Presenter «B/s». Unter etwa 20: in der Mac-App unter «Tracking» ›
-  «Status» Bildrate und Rechenzeit der Kameras prüfen, die App als Release bauen.
+  «Status» Bildrate und Rechenzeit prüfen, die App als Release bauen.
 - **Ohne Live-Verbindung vorführen:** [`scripts/buehne-video`](scripts/buehne-video/README.md) macht aus
   einem Handyvideo ein Video der Bühne, gerechnet wie live (Erkennung und Tracking der App, dieselbe Bühne).
+
+### Avatar erstellen
+
+Jeder Weg legt einen Ordner `data/runs/<lauf>/` an. Ansehen mit `viewer.html?run=<lauf>`, auf die Bühne
+stellen in der Mac-App unter «Tracking» › «Bühne» › «Lauf». Schritt für Schritt im
+[Spickzettel](docs/spickzettel.md).
+
+| Weg | Eingabe | Befehl | Dauer |
+|---|---|---|---|
+| **LHM++** | 4 bis 16 Fotos rundherum | `make lhm FOTOS=<ordner>` | etwa 5 min, 6 Rappen |
+| **ExAvatar** | Video nach [Drehbuch](docs/drehbuch-exavatar.md) | `poddo run exavatar <name>` | etwa 9 h |
+| **Avaturn** | Selfie auf [avaturn.me](https://avaturn.me) | Export als `data/runs/<name>/avatar.glb` | Minuten |
+| **Brush** (erster Weg) | Drehung vor der Kamera nach [Drehbuch](docs/drehbuch-brush.md) | `uv run splattwin splat <video> …`, dann `uv run splattwin rig <name>` | lokal auf dem Mac |
+
+LHM++ und ExAvatar liefern einen Splat mit SMPL-X-Skelett und Gewichten pro Gaussian (`smplx.json`,
+`smplx_skin.bin`), den der Browser selbst verformt (`web/src/avatar/smplx-avatar.ts`). Der Brush-Splat ist
+starr und wird nachträglich an das Roboter-Skelett gehängt. Dieser Weg braucht zusätzlich `colmap`
+(`brew install colmap`, getestet mit 4.2) und Brush unter
+`data/tools/brush/brush-app-aarch64-apple-darwin/brush_app` (getestet mit Version 0.3.0):
+
+```sh
+mkdir -p data/tools/brush && cd data/tools/brush
+curl -LO https://github.com/ArthurBrussee/brush/releases/download/v0.3.0/brush-app-aarch64-apple-darwin.tar.xz
+tar -xf brush-app-aarch64-apple-darwin.tar.xz
+xattr -dr com.apple.quarantine brush-app-aarch64-apple-darwin   # sonst blockiert macOS das Programm
+```
+
+Eine Aufnahme aus der Mac-App («Aufnahme») rechnet `uv run splattwin process <name>` in einem Schritt
+(Splat, Kopf, Gelenke). Das MediaPipe-Modell der Pipeline (`data/tools/pose_landmarker_heavy.task`) lädt
+sie beim ersten Gebrauch selbst. Die Zuordnung der Kleckse zum Roboter-Skelett rechnet die Bühne einmal
+und speichert sie als `data/runs/<lauf>/skin.bin`, wenn sie auf dem Rechner des Servers oder bei einem
+eingeloggten Presenter offen ist; vor einer Vorführung mit einem Brush-Splat also die Bühne einmal selbst
+öffnen. Mit `SPLATTWIN_DATA=<ordner>` liegt `data/` woanders.
 
 ## Entwickeln
 
@@ -131,11 +148,11 @@ make check        # Lint, Typen, Tests (dasselbe wie die CI)
 make swift-test   # Tests der App
 ```
 
-Commits nach [Conventional Commits](https://www.conventionalcommits.org): `feat:`, `fix:`, `refactor:`,
-`test:`, `docs:`, `build:`, `ci:`, `chore:`, mit Bereich in Klammern, wo es hilft (`feat(web): …`,
-`fix(python): …`).
+Commits nach [Conventional Commits](https://www.conventionalcommits.org) mit Bereich in Klammern, wo es
+hilft (`feat(web): …`, `fix(python): …`). Regeln für Beiträge: [`docs/konventionen.md`](docs/konventionen.md).
 
 ## Was nicht ins Repo kommt
 
 Siehe `.gitignore`: `data/` (Aufnahmen, Läufe, Tools, Modelle), Bilder und Videos, `web/dist`, `node_modules`,
-`.venv` und Caches.
+`.venv` und Caches. Die Körpermodelle SMPL-X und MANO sind nur für Forschung und Studium freigegeben und
+liegen deshalb nur unter `data/`.

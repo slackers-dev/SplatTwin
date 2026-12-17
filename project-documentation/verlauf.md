@@ -2,6 +2,18 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 17.12.2026: Präsentation gehalten, Repo für die Abgabe aufgeräumt
+
+- Gezeigt haben wir: Avatare mit Brush, LHM++, ExAvatar und Avaturn, Tracking mit MediaPipe, GVHMR und
+  WiLoR über eine Kamera, die Bühne im Browser. Die zweite Kamera und EasyMocap kamen nicht vor.
+- Das README erzählt jetzt diesen Weg. Alles andere steht in [`versuche.md`](versuche.md): was es war,
+  warum es nicht geblieben ist, wo man es findet.
+- `docs/` beschreibt nur noch den heutigen Stand. Ältere Notizen und Pläne liegen in [`notizen/`](notizen/).
+- Mac-App: Unter «Tracking» wählt man eine Kamera. Kamera B, Stereo-Kalibrierung und EasyMocap stehen im
+  zugeklappten Kasten «Versuche». Am Code des Trackers ist nichts geändert.
+- Lokales `main` und GitHub waren auseinandergelaufen (lokal das Bühnenvideo, auf GitHub EasyMocap) und
+  sind auf dem Branch `chore/abgabe-aufraeumen` zusammengeführt.
+
 ## 16.12.2026: Füsse rutschen nicht mehr
 
 - Im Bühnenvideo glitten die Füsse hin und her, vor allem bei Beni: Die Hüfte stand still, die Beine
