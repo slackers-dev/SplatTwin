@@ -139,7 +139,7 @@ deshalb zeigt `splat.json` eine zu kleine Grösse. Die echte Grösse steckt im S
 ## Weg 3: Brush (Drehung → Splat, lokal)
 
 Nur für nahe, starre Drehungen (Drehstuhl, Person füllt 70 bis 80 % der Bildhöhe). Bei kevatar
-gescheitert, siehe [`notizen-smpl-avatar.md`](notizen-smpl-avatar.md) Abschnitt 5.
+gescheitert, siehe [`notizen/smpl-avatar.md`](../project-documentation/notizen/smpl-avatar.md) Abschnitt 5.
 
 ```sh
 uv run splattwin splat <video> --bg-start 0 --bg-seconds 4 --start 8 --end 26 --height 1.77

@@ -114,7 +114,7 @@ Fertiges.
 
 ## Quellen
 
-- [`docs/notizen-smpl-avatar.md`](../../docs/notizen-smpl-avatar.md)
+- [`notizen/smpl-avatar.md`](../notizen/smpl-avatar.md)
 - ExAvatar: https://mks0601.github.io/ExAvatar, https://arxiv.org/abs/2407.21686
 - LHM: https://github.com/aigc3d/LHM, https://arxiv.org/abs/2503.10625
 - LHM++: https://github.com/aigc3d/LHM-plusplus, https://arxiv.org/abs/2506.13766

@@ -26,5 +26,5 @@ Code bleibt in der Git-Historie.
 
 ## Quellen
 
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md), offener Punkt 4 und «Abweichungen in der
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md), offener Punkt 4 und «Abweichungen in der
   Umsetzung»

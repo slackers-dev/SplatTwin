@@ -13,9 +13,9 @@ Hintergrund in [Entscheidung 0008](../../project-documentation/entscheidungen/00
 
 ```sh
 uv tool install git+https://github.com/slackers-dev/pod-do
-pod-do login            # API-Schlüssel aus RunPod → Settings → API Keys, landet im Schlüsselbund
-pod-do volume --create  # Global Volume, die ersten 100 GB sind gratis
-pod-do check            # Konfiguration lesen, freie GPUs zeigen
+poddo login            # API-Schlüssel aus RunPod → Settings → API Keys, landet im Schlüsselbund
+poddo volume --create  # Global Volume, die ersten 100 GB sind gratis
+poddo check            # Konfiguration lesen, freie GPUs zeigen
 ```
 
 ## Avatar aus Fotos (LHM++)
@@ -23,7 +23,7 @@ pod-do check            # Konfiguration lesen, freie GPUs zeigen
 ```sh
 make lhm FOTOS=~/Desktop/fotos-beniam            # Name = Ordnername
 make lhm FOTOS=~/Desktop/fotos-beniam NAME=beniam
-pod-do down                                      # Pod gleich weg, sonst nach 20 min Leerlauf
+poddo down                                      # Pod gleich weg, sonst nach 20 min Leerlauf
 ```
 
 Ergebnis: `data/lhm/<name>/avatar.ply` (T-Pose, SMPL-X). Die aufbereiteten Fotos liegen daneben in
@@ -58,7 +58,7 @@ ExAvatar trainiert aus einem Video einen Avatar mit Körper, Händen und Mimik a
 [`docs/drehbuch-exavatar.md`](../../docs/drehbuch-exavatar.md), Kamera fest.
 
 ```sh
-pod-do run exavatar beni     # Daten aus data/exavatar/beni/, Ergebnis in data/exavatar/beni/avatar/
+poddo run exavatar beni     # Daten aus data/exavatar/beni/, Ergebnis in data/exavatar/beni/avatar/
 ```
 
 Vorbereiten (einmal pro Video):
@@ -81,7 +81,7 @@ Format wie LHM++. `lhm_zum_viewer.py <name> exavatar` legt daraus `data/runs/exa
 
 Die Umgebung (torch 2.1.2, mmcv 2.1, pytorch3d 0.7.5, 7.6 GB Archiv) ist eingerichtet. Gemessen mit
 kevatar (445 Bilder) auf einer L4: Fitting etwa 1.5 h, mit dem Training zusammen deutlich länger als die
-2 bis 3 Stunden aus den Issues, darum `max_hours = 12`. Läuft über Nacht; danach `pod-do attach` und
+2 bis 3 Stunden aus den Issues, darum `max_hours = 12`. Läuft über Nacht; danach `poddo attach` und
 `uv run python scripts/pod-do/lhm_zum_viewer.py <name> exavatar` (nach `attach` läuft dieser Schritt
 nicht von selbst).
 
@@ -93,9 +93,9 @@ Zugang läuft alles wie bisher über das Archiv auf dem Volume. Einrichten (einm
 README von pod-do):
 
 ```sh
-pod-do registry login ghcr.io --user <github-name>   # Token mit write:packages und read:packages
-pod-do registry runpod                               # dieselben Zugangsdaten bei RunPod (oder in der Konsole)
-pod-do image lhm                                     # bauen und hochladen, etwa 10 bis 15 Minuten
+poddo registry login ghcr.io --user <github-name>   # Token mit write:packages und read:packages
+poddo registry runpod                               # dieselben Zugangsdaten bei RunPod (oder in der Konsole)
+poddo image lhm                                     # bauen und hochladen, etwa 10 bis 15 Minuten
 ```
 
 Das Image enthält Modelle mit Forschungslizenz (SMPL-X): **privat lassen**.
@@ -103,10 +103,10 @@ Das Image enthält Modelle mit Forschungslizenz (SMPL-X): **privat lassen**.
 ## Nützlich
 
 ```sh
-pod-do status     # Guthaben, laufende Pods
-pod-do ssh        # Shell auf dem Pod, z. B. bei Fehlern: cat /opt/pod-do/jobs/_bootstrap/log
-pod-do attach     # nach Ctrl-C oder Verbindungsabbruch wieder an den Job hängen
-pod-do gpus --min-vram 8
+poddo status     # Guthaben, laufende Pods
+poddo ssh        # Shell auf dem Pod, z. B. bei Fehlern: cat /opt/pod-do/jobs/_bootstrap/log
+poddo attach     # nach Ctrl-C oder Verbindungsabbruch wieder an den Job hängen
+poddo gpus --min-vram 8
 ```
 
 ## Wenn etwas schiefgeht
@@ -118,8 +118,8 @@ pod-do gpus --min-vram 8
   als 24 GB statt etwa 8 GB.
 - **Modell-Download scheitert (401 bei Hugging Face, 403 bei ModelScope):** Das Modell liegt nur auf ModelScope,
   das bei vielen Anfragen drosselt. Später nochmals versuchen.
-- **Keine GPU frei:** `pod-do gpus` zeigt, was es gibt, `make lhm ... ` mit
-  `pod-do run lhm <fotos> --gpu "NVIDIA A40"` ersetzen.
+- **Keine GPU frei:** `poddo gpus` zeigt, was es gibt, `make lhm ... ` mit
+  `poddo run lhm <fotos> --gpu "NVIDIA A40"` ersetzen.
 
 ## Lizenz
 

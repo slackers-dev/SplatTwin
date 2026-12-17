@@ -25,4 +25,4 @@ Die Regeln stehen in [`docs/konventionen.md`](../../docs/konventionen.md).
 
 ## Quellen
 
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md), offener Punkt 3
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md), offener Punkt 3

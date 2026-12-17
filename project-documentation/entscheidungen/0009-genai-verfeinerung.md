@@ -8,7 +8,7 @@
 
 Der Avatar von LHM++ bewegt sich über sein SMPL-X-Skelett (Entscheidung 0007, 0008). Texturen sind etwas
 weich, Gesicht und Hände schwach. Frage: Kann generative KI das verbessern? Recherche:
-[`docs/notizen-genai-verfeinerung.md`](../../docs/notizen-genai-verfeinerung.md).
+[`notizen/genai-verfeinerung.md`](../notizen/genai-verfeinerung.md).
 
 ## Vorschlag
 
@@ -40,4 +40,4 @@ die SMPL-X-Gewichte gültig bleiben. Das Ergebnis bleibt ein normaler Splat für
 
 ## Quellen
 
-Siehe [`docs/notizen-genai-verfeinerung.md`](../../docs/notizen-genai-verfeinerung.md).
+Siehe [`notizen/genai-verfeinerung.md`](../notizen/genai-verfeinerung.md).

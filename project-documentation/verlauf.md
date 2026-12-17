@@ -145,7 +145,7 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   - **LHM++:** 10 Standbilder, auf die Person zugeschnitten und auf 750 × 1250 verkleinert (mit 4K
     reicht der GPU-Speicher nicht). Guter Avatar, `data/runs/lhm-kevatar`.
   - **Brush:** gescheitert, COLMAP verwechselt Vorder- und Rückseite. Befunde in
-    [`docs/notizen-smpl-avatar.md`](../docs/notizen-smpl-avatar.md) Abschnitt 5.
+    [`notizen/smpl-avatar.md`](notizen/smpl-avatar.md) Abschnitt 5.
   - **ExAvatar:** auf einer L4 über Nacht (Fitting etwa 1.5 h, danach Training), `data/runs/exavatar-kevatar`.
     Der angepasste SMPL-X-Körper ist 1.78 m gross (echt 1.77 m).
 - `max_hours` für ExAvatar auf 12 h erhöht.
@@ -205,7 +205,7 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
 ## 27.11.2026: Rektifizierung und Genauigkeit des Zwei-Kamera-Trackings
 
-Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`](../docs/notizen-stereo-tracking.md).
+Erkenntnisse und Messungen zusammengefasst in [`notizen/stereo-tracking.md`](notizen/stereo-tracking.md).
 
 - Tracking-Seite: «Rektifizierte Ansicht und Genauigkeit» unter «Zweite Kamera». Zeigt beide Bilder
   rektifiziert mit Epipolarlinien, den Zeilenversatz gleicher Gelenke und die geschätzte Tiefengenauigkeit
@@ -246,7 +246,7 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
   dem Pod die Gewichte von LHM++ mit, `smplx-avatar.ts` verformt damit im Browser. Neuer Vertrag
   `run-smplx`. Getestet mit einer alten Drehaufnahme (`tracking.html?run=lhm-scan1232&src=...`).
 - Recherche: Avatar mit generativer KI verfeinern. Vorschlag in Entscheidung 0009 (offen), Notizen in
-  [`docs/notizen-genai-verfeinerung.md`](../docs/notizen-genai-verfeinerung.md).
+  [`notizen/genai-verfeinerung.md`](notizen/genai-verfeinerung.md).
 - pod-do kann die eingerichtete Umgebung als Docker-Image in einer Registry ablegen (`docker` in
   `pod-do.toml`, für LHM++ `ghcr.io/slackers-dev/splattwin-lhm`). Neue Pods starten dann direkt daraus.
   Braucht einen GitHub-Token mit `write:packages` (noch nicht eingerichtet).
@@ -261,7 +261,7 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
 ## 25.11.2026: Neuaufbau, Bühne, Drehbücher
 
 - Projektstruktur neu aufgebaut und nach `main` gemerged (PR #1). Begründung in
-  [`docs/projektstruktur.md`](../docs/projektstruktur.md), Entscheidungen 0001 bis 0006.
+  [`notizen/projektstruktur.md`](notizen/projektstruktur.md), Entscheidungen 0001 bis 0006.
   - Web-Teil in TypeScript mit Vite, Vitest und ESLint, Mathematik in `web/src/core` mit Tests
   - Python als Paket `splattwin` mit einer CLI, Server auf FastAPI
   - Datenformate als JSON-Schema in `contracts/`
@@ -280,5 +280,5 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
 - Live-Avatar mit Roboter-Overlay, Nur-Oberkörper-Modus und Live-Übertragung
 - Neue App-Aufnahmen wurden unschärfer als das erste Handy-Video. Ursache: zu lange Drehung, die Person
   ist nicht starr. Regeln für starre Aufnahmen und Plan für den SMPL-Weg in
-  [`docs/notizen-smpl-avatar.md`](../docs/notizen-smpl-avatar.md)
+  [`notizen/smpl-avatar.md`](notizen/smpl-avatar.md)
 - Aufnahme mahnt zu langsame Drehung an, Pipeline-Option `--focal` (noch nicht automatisch aktiv)

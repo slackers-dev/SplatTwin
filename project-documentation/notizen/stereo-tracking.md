@@ -14,7 +14,7 @@
 
 Stand 27.11.2026. Erkenntnisse aus einer Sitzung zum Tracking mit Webcam (Kamera A) und iPhone
 (Kamera B). Die Entscheidung zur Rektifizierung steht in
-[Entscheidung 0010](../project-documentation/entscheidungen/0010-rektifizierung-als-messwerkzeug.md).
+[Entscheidung 0010](../entscheidungen/0010-rektifizierung-als-messwerkzeug.md).
 
 ## Ausgangsfrage
 

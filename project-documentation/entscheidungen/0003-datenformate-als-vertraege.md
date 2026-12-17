@@ -32,4 +32,4 @@ Formatwechsel hätte Änderungen in der App verlangt, die sich ohne iPhone nicht
 ## Quellen
 
 - [`contracts/README.md`](../../contracts/README.md)
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md), Abschnitt Verträge
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md), Abschnitt Verträge

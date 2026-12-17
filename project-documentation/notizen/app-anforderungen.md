@@ -12,7 +12,7 @@ Arbeitsname des Projekts: **Splattwin** (provisorisch, 19.11.2026).
 > - Die Körpererkennung der Aufnahme rechnet nativ statt in einer Webansicht (Entscheidung 0016).
 >
 > Die betroffenen Stellen sind unten mit «veraltet» oder «verworfen» markiert. Wie die App heute
-> funktioniert: [`../app/README.md`](../app/README.md).
+> funktioniert: [`../app/README.md`](../../app/README.md).
 
 Ziel: Eine eigene App auf dem iPhone und eine auf dem Mac, mit denen wir die Aufnahme für den
 Gaussian Splat einer Person vollständig selbst steuern, statt über Browser und Integrationskamera.

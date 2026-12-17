@@ -29,5 +29,5 @@ und hat Tests mit synthetischen Daten. ESLint setzt die Abhängigkeitsregeln zwi
 
 ## Quellen
 
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md)
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md)
 - [`docs/architektur.md`](../../docs/architektur.md), Abschnitt Web

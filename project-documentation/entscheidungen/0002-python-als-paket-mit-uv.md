@@ -30,5 +30,5 @@ auskommen.
 
 ## Quellen
 
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md), Abschnitt «Abweichungen in der Umsetzung»
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md), Abschnitt «Abweichungen in der Umsetzung»
 - [`docs/architektur.md`](../../docs/architektur.md), Abschnitt Python

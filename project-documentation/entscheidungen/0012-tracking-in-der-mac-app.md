@@ -35,7 +35,7 @@ Das ganze Live-Tracking zieht in die Mac-App:
 
 - **Nur Entlasten in Chrome** (Gesicht seltener, eigene Erkennung der App pausieren): schnell, aber der
   Hauptstrang bleibt der Engpass, und GPU-Kontexte mehrerer Worker streiten sich (gemessen, siehe
-  `docs/notizen-stereo-tracking.md`).
+  `project-documentation/notizen/stereo-tracking.md`).
 - **Nur die Erkennung in die App, Rest in Chrome:** bringt den grössten Teil der Leistung, aber zwei
   Orte für das Tracking und weiter Bilder über die Brücke.
 - **MediaPipe-Modelle nach CoreML übersetzen:** gleiche Punkte wie heute, aber keine offizielle macOS-
