@@ -317,7 +317,7 @@ final class TrackingModel: ObservableObject {
 
     func start() {
         guard !running else { return }
-        guard let a = camA, a.isConnected else { message = "Kamera A wählen und verbinden."; return }
+        guard let a = camA, a.isConnected else { message = "Kamera wählen und verbinden."; return }
         if let b = camB, b.id == a.id { message = "Kamera B muss eine andere Kamera sein als A."; return }
         guard landmarkerModel() != nil else { message = detectionNote; return }
         running = true
