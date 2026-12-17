@@ -1,8 +1,8 @@
 # Splattwin-App für iPhone und Mac
 
 Zwei native Apps: Sie steuern die Aufnahme für den Gaussian Splat, machen das iPhone zur Kamera und
-rechnen das Live-Tracking für die Bühne. Anforderungen: [`../docs/app-anforderungen.md`](../docs/app-anforderungen.md), Stand der
-Umsetzung dort in Abschnitt 12.
+rechnen das Live-Tracking für die Bühne. Die Anforderungen von damals:
+[`../project-documentation/notizen/app-anforderungen.md`](../project-documentation/notizen/app-anforderungen.md).
 
 - **Splattwin Kamera** (iPhone): stellt die Kamera bereit, führt aus, was der Mac verlangt, zeigt gross
   an und sagt an, was zu tun ist. Rechnet nichts.
@@ -77,12 +77,10 @@ Körpererkennung der Aufnahme benutzt denselben Detektor und pausiert, solange d
 
 Bedienen, unter **Tracking**:
 
-1. Kamera A wählen (Hauptkamera, liefert auch Kopf und Mund) und optional Kamera B (Stereo). Wählt man für A
-   die Kamera, die gerade B ist, fällt B weg. Ein Kamerawechsel während des Trackings verbindet neu und
-   beginnt die Erkennung dieser Kamera von vorn.
-2. «Tracking starten». Die Livebilder zeigen die erkannten Punkte; unter «Status» stehen Bilder pro
-   Sekunde und Rechenzeit pro Kamera, der Modus (Stereo oder eine Kamera), wie viel älter Bild B ist und
-   ob die Bühne verbunden ist (mit Anzahl Zuschauer).
+1. Kamera wählen (Webcam des Macs oder ein gekoppeltes Handy). Ein Kamerawechsel während des Trackings
+   verbindet neu und beginnt die Erkennung von vorn.
+2. «Tracking starten». Das Livebild zeigt die erkannten Punkte; unter «Status» stehen Bilder pro
+   Sekunde, Rechenzeit, woher der Körper kommt und ob die Bühne verbunden ist (mit Anzahl Zuschauer).
 3. «Bühne öffnen» öffnet `live.html` im Standardbrowser. Unter «Bühne» Platz A oder B, Name und Lauf
    (Splat aus `data/runs`, leer = Roboter) wählen und «An die Bühne senden» einschalten. Der Server wird
    bei Bedarf gestartet. Der Name wird getrimmt und auf 24 Zeichen gekürzt. Zur Wahl stehen nur Ordner,
@@ -93,16 +91,12 @@ Bedienen, unter **Tracking**:
    `http://present.<adresse>:8931`) und das Passwort des Platzes. Die App meldet sich an, sendet auf diesem
    Platz und startet keinen eigenen Server. Das Passwort wird nicht gespeichert. Der Lauf wird von Hand
    eingetragen und muss auf dem Rechner des Servers liegen. Leeres Feld = dieser Rechner.
-4. **Stereo:** Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)» drücken und sich
-   12 Sekunden bewegen, sodass beide Kameras die Person ganz sehen. Die Kalibrierung wird gespeichert und
-   beim nächsten Start wieder verwendet, solange dieselben Kameras mit denselben Kameradaten (Linse,
-   Format, Ausrichtung) dastehen; sonst meldet die App, dass neu kalibriert werden muss.
-5. **Kameradaten:** Die Handys liefern Brennweite und Bildmitte selbst. «Schachbrett …» misst zusätzlich
+4. **Kameradaten:** Die Handys liefern Brennweite und Bildmitte selbst. «Schachbrett …» misst zusätzlich
    die Verzeichnung über den Server auf diesem Rechner (`/api/chessboard`, `/api/calibrate`, auch wenn die
    Bühne woanders läuft): die Kamera filmt das Brett im Fenster (oder ein ausgedrucktes mit 10 × 7 Feldern)
    aus 20 verschiedenen Lagen. Das Ergebnis gilt pro
    Kamera und Seitenverhältnis und wird gespeichert.
-6. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne, die aktuelle Hüfthöhe das Stehen.
+5. «Position zurücksetzen»: die aktuelle Stelle wird die Mitte der Bühne, die aktuelle Hüfthöhe das Stehen.
 
 **Körpererkennung:** Den Körper rechnet das Landmarkenmodell von MediaPipe auf einem Ausschnitt, der der
 Person folgt (33 Punkte mit Füssen, Weltpunkte in jedem Bild; Entscheidung 0013). Apple Vision sucht die
@@ -121,24 +115,17 @@ unmögliche Glieder zurück. Höher heisst natürlicher, aber träger bei ungew�
 den Gebrauch als Release bauen, in Debug rechnet der Prior etwa 20 ms statt 0,1 ms:
 `xcodebuild -project Splattwin.xcodeproj -scheme Splattwin -configuration Release -derivedDataPath build build`.
 
-**Körper von GVHMR (Pod)** (Einstellungen, «Körper», Entscheidung 0017): Statt MediaPipe rechnet GVHMR
-den Körper auf dem Pod, genauer und ruhiger, aber um die Verzögerung später (Standard 10 Bilder, etwa
-330 ms, dazu Netzwerk). Die App schickt pro Bild von Kamera A einen Ausschnitt der Person
-(`GvhmrClient`), hält das Bild zurück, bis der Körper dieses Bildes zurückkommt, und setzt ihn mit
-Händen, Gesicht und Position aus der eigenen Erkennung zusammen (`LiveTrackingSession.pushGvhmr`).
-Kommt 1 s nichts vom Pod (Einlauf, Verbindung weg), nimmt sie wieder MediaPipe ohne Verzögerung. Unter
-«Status» steht, woher der Körper gerade kommt. Vorher Server und Tunnel starten
+**Körper von GVHMR, Finger von WiLoR (Pod)** (Einstellungen, «Körper», Entscheidungen 0017, 0020, 0021):
+Statt MediaPipe rechnet GVHMR den Körper auf dem Pod, genauer und ruhiger, aber um die Verzögerung später
+(Standard 10 Bilder, etwa 330 ms, dazu Netzwerk). Die App schickt pro Bild einen Ausschnitt der Person
+und beider Hände (`GvhmrClient`), hält das Bild zurück, bis der Körper dieses Bildes zurückkommt, und setzt
+ihn mit Händen, Gesicht und Position aus der eigenen Erkennung zusammen (`LiveTrackingSession.pushRemote`).
+Zurück kommen neben den Punkten die Gelenkwinkel von SMPL-X und, wenn WiLoR auf dem Pod läuft, die
+Fingerwinkel von MANO. Sie gehen im Livebild mit (`rot`, `handRot`), und die Bühne dreht die Knochen damit
+direkt. Kommt 1 s nichts vom Pod (Einlauf, Verbindung weg), nimmt die App wieder MediaPipe ohne
+Verzögerung. Unter «Status» steht, woher der Körper gerade kommt. Vorher Server und Tunnel starten
 (`scripts/pod-do/README.md`, Abschnitt «GVHMR live»); leeres Feld «Server» heisst `ws://127.0.0.1:8765`.
 Test ohne Kamera: `SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests` in `Kit`.
-
-**Körper von EasyMocap (2 Kameras)** (Einstellungen, «Körper», Entscheidung 0019): Mit Kamera B und
-Stereo-Kalibrierung passt ein Server auf diesem Mac das Körpermodell SMPL an die Punkte beider Kameras an,
-etwa 10 ms pro Bild, mit 3 Bildern (100 ms) Verzögerung. Die App rechnet B auf die Aufnahmezeit von A um
-(`LiveTrackingSession.easymocapRequest`) und setzt den Körper wie bei GVHMR zusammen (`pushRemote`). Ohne
-Kalibrierung oder ohne Bilder von B bleibt sie bei MediaPipe, der Grund steht unter «Status». Einmal
-`make easymocap-setup`; bei leerem Feld «Server» startet die App `scripts/easymocap-live/server.py` selbst.
-Test ohne Kamera (Server läuft, Daten aus `scripts/easymocap-live/fixture.py`):
-`SPLATTWIN_EASYMOCAP_TEST=1 swift test --filter EasymocapLiveTests` in `Kit`.
 
 **Kameras beim Start des Trackings:** iPhones gehen auf Ultraweitwinkel 0,5×, die Mac-Kamera auf 4:3
 (1760 × 1328, mehr Bildhöhe als 16:9), das Livebild auf 960 Pixel. So passt der ganze Körper ins Bild.
@@ -147,6 +134,9 @@ Einstellungen (Filter, Glättung, Finger, Gesicht, Hüfthöhe, nur Oberkörper, 
 werden gemerkt (UserDefaults, Schlüssel `tracking.*`).
 Code: `Kit/Sources/SplattwinKit/Tracking/` (Tracker, Sitzung, Ablage, Schachbrett), `Mac/TrackingModel.swift`
 und `Mac/TrackingView.swift`. Während einer Aufnahme lässt sich das Tracking nicht starten und umgekehrt.
+
+Eine zweite Kamera (Stereo) und der Körper von EasyMocap waren Versuche und sind nicht mehr in der App,
+siehe [`../project-documentation/versuche.md`](../project-documentation/versuche.md).
 
 ## Aufbau
 
@@ -164,8 +154,9 @@ app/
     CaptureStore.swift  Metadatei, Ablage, Pipeline starten, Qualitätsbericht
     Detection/          Erkennung pro Kamera (MediaPipe als CoreML, Vision für Hände und Gesicht),
                         Beobachtung für die geführte Aufnahme
-    Tracking/           Tracker, Filter, Stereo, Körperregeln, Prior, Live-Sitzung, Ablage
-    Live/               Livebild Version 2, Sender an den Server (/ws/send) mit Presenter-Login
+    Tracking/           Tracker, Filter, Körperregeln, Prior, Live-Sitzung, Ablage
+    Live/               Livebild Version 2, Sender an den Server (/ws/send) mit Presenter-Login,
+                        Körper vom Server (GVHMR), Gelenk- und Fingerwinkel
   iOS/        iPhone-App
   Mac/        Mac-App
     SplattwinApp.swift    Fenster und Seitenleiste
@@ -217,10 +208,10 @@ verworfen.
 cd app/Kit && swift test
 ```
 
-Rund 165 Tests: Pakete, Uhrenabgleich, Kopplung mit falschem Code, Livebild, Aufnahme und
+Rund 170 Tests: Pakete, Uhrenabgleich, Kopplung mit falschem Code, Livebild, Aufnahme und
 Dateiübertragung über die echte verschlüsselte Verbindung (Kameraseite und Mac-Seite im selben Prozess),
 Wiederverbinden, der geführte Ablauf mit nachgestellten Beobachtungen, Metadatei, Qualitätsbericht;
-Filter, Stereo und Tracker gegen eingefrorene Zahlen des Browser-Prototyps
+Filter und Tracker gegen eingefrorene Zahlen des Browser-Prototyps
 (`Kit/Tests/fixtures-gen/README.md`), Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos.
 Tests mit Videos oder dem Modell werden übersprungen, wenn die Dateien fehlen.
 

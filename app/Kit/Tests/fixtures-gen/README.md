@@ -18,5 +18,9 @@ als Regressionstest für den Swift-Code. Die Generatoren und der Prototyp liegen
 git show browser-prototyp:app/Kit/Tests/fixtures-gen/tracker.ts
 ```
 
+Am 17.12.2026 sind die Fixtures auf den Teil mit einer Kamera gekürzt worden (zweite Kamera entfernt): aus
+`core-math` fielen Gleichungslöser, Stereo-Kalibrierung und EKF weg, aus `tracker` blieben die 121 Bilder vor
+der ersten Stereo-Messung. Die Zahlen selbst sind unverändert.
+
 Ändert sich das Verhalten des Swift-Codes mit Absicht, werden die betroffenen Tests und Fixtures von Hand
 angepasst (oder durch Tests mit eigenen erwarteten Werten ersetzt), nicht mehr aus TypeScript neu erzeugt.

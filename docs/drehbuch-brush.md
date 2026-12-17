@@ -1,7 +1,7 @@
 # Drehbuch: Aufnahme für Brush (starrer Splat)
 
 Ziel: Die Person bewegt sich nicht, nur die Ansicht ändert sich. Dauer etwa 30 s.
-Hintergrund dazu: [`notizen-smpl-avatar.md`](notizen-smpl-avatar.md), Abschnitt 1.
+Hintergrund dazu: [`notizen/smpl-avatar.md`](../project-documentation/notizen/smpl-avatar.md), Abschnitt 1.
 
 ## Vorbereitung
 

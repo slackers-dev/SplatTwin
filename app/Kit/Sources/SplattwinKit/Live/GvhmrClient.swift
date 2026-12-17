@@ -5,7 +5,7 @@ import simd
 
 // Verbindung zum GVHMR-Server auf dem Pod (Entscheidung 0017, Vertrag contracts/gvhmr-stream).
 //
-// Pro Bild von Kamera A: Box um die Person aus den Bildpunkten von MediaPipe (wie get_bbx_xys von GVHMR:
+// Pro Bild der Kamera: Box um die Person aus den Bildpunkten von MediaPipe (wie get_bbx_xys von GVHMR:
 // Seiten 192:256, mal 1.2, oben etwas Platz fuer den Scheitel), Ausschnitt 256 x 256 als JPEG, dazu ein
 // Kopf als JSON. Der Server antwortet delay Bilder spaeter mit dem Koerper dieses Bildes (17 Punkte wie die
 // Weltpunkte von MediaPipe). Dieselbe Rechnung wie scripts/gvhmr-stream/client.py.
@@ -14,7 +14,7 @@ import simd
 // Zeige- und kleinem Finger und Ellbogen), der Server rechnet sie mit WiLoR und schickt MANO-Winkel zurueck.
 //
 // Alles auf einer eigenen Warteschlange. Faellt die Verbindung weg, verbindet der Client alle 2 s neu
-// (PoseSocket, geteilt mit EasymocapClient).
+// (PoseSocket).
 
 public final class GvhmrClient: @unchecked Sendable {
     /** Koerper eines Bildes vom Server (pose in gvhmr-stream). */
@@ -78,7 +78,7 @@ public final class GvhmrClient: @unchecked Sendable {
         queue.async { [self] in socket.stop() }
     }
 
-    /** Bild von Kamera A mit dem Ergebnis der Erkennung. Ohne Person, ohne Verbindung oder bei Stau: nichts. */
+    /** Bild der Kamera mit dem Ergebnis der Erkennung. Ohne Person, ohne Verbindung oder bei Stau: nichts. */
     public func submit(jpeg: Data, frame: PoseFrame) {
         queue.async { [self] in
             guard socket.running, socket.connected else { return }

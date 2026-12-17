@@ -3,9 +3,7 @@ import Foundation
 // Von den Punkten der Koerpererkennung zur 3D-Messung, die der Filter bekommt.
 // Port von measure.ts aus dem Browser-Prototyp (Git-Tag browser-prototyp).
 //
-// Eine Kamera:   3D-Pose direkt aus MediaPipe, Position im Raum aus dem Lochkamera-Modell.
-// Zwei Kameras:  Gelenke, die beide sehen, werden trianguliert (gemessene Tiefe), die uebrigen
-//                kommen aus der Einzelschaetzung und werden an die triangulierten Punkte gehaengt.
+// Die 3D-Pose kommt direkt aus MediaPipe, die Position im Raum aus dem Lochkamera-Modell.
 
 /** Was ueber eine Kamera bekannt ist. */
 public struct CameraModel: Sendable {
@@ -22,9 +20,9 @@ public struct CameraModel: Sendable {
         self.normalize = normalize
     }
 
-    /** Lochkamera ohne Verzeichnung (wie normalizePoint in stereo.ts). */
+    /** Lochkamera ohne Verzeichnung. */
     public static func pinhole(aspect: Double, focal: Double) -> CameraModel {
-        CameraModel(aspect: aspect, focal: focal) { Stereo.normalizePoint($0, aspect: aspect, focal: focal) }
+        CameraModel(aspect: aspect, focal: focal) { LensMath.normalizePoint($0, aspect: aspect, focal: focal) }
     }
 
     /**
@@ -34,7 +32,7 @@ public struct CameraModel: Sendable {
      */
     public static func calibrated(aspect: Double, fx: Double, fy: Double, cx: Double, cy: Double, dist: [Double]) -> CameraModel {
         CameraModel(aspect: aspect, focal: fy) { p in
-            Stereo.undistort((p.x - cx) / fx, (p.y - cy) / fy, dist)
+            LensMath.undistort((p.x - cx) / fx, (p.y - cy) / fy, dist)
         }
     }
 }
@@ -47,24 +45,16 @@ public struct PoseMeasurement: Sendable {
     public var vis: [Double]
     /** Position der Huefte im Raum (x, y, z), Achsen des Avatars, nil wenn unbekannt */
     public var root: Vec3?
-    /** Anzahl triangulierter Gelenke (nur Stereo) */
-    public var nTri: Int
-    /** Stereo: Gelenke in Koordinaten von Kamera A, Startwerte fuer den EKF */
-    public var abs: [Vec3?]?
 
-    public init(pts: [Vec3?], vis: [Double], root: Vec3?, nTri: Int, abs: [Vec3?]? = nil) {
+    public init(pts: [Vec3?], vis: [Double], root: Vec3?) {
         self.pts = pts
         self.vis = vis
         self.root = root
-        self.nTri = nTri
-        self.abs = abs
     }
 }
 
 public enum Measure {
     public static let minVisibility = 0.5
-    /** Gelenke fuer die Stereo-Kalibrierung: Kopf, Arme, Huefte, Beine. */
-    public static let calibJoints = [0, 11, 12, 13, 14, 15, 16, 23, 24, 25, 26, 27, 28]
 
     private static let poseCount = PoseIndex.count
 
@@ -122,7 +112,7 @@ public enum Measure {
         estimateRoot(img, world, aspect: cam.aspect, focal: cam.focal)
     }
 
-    /** Eine Kamera: 3D-Pose direkt aus MediaPipe (Tiefe ist nur geschaetzt). */
+    /** 3D-Pose direkt aus MediaPipe (Tiefe ist nur geschaetzt). */
     public static func measureMono(_ world: [Landmark]?, _ img: [Landmark]?, cam: CameraModel) -> PoseMeasurement {
         var pts = [Vec3?](repeating: nil, count: poseCount)
         var vis = [Double](repeating: 0, count: poseCount)
@@ -134,90 +124,6 @@ public enum Measure {
         }
         var root: Vec3?
         if let world, let img { root = estimateRoot(img, world, cam: cam) }
-        return PoseMeasurement(pts: pts, vis: vis, root: root, nTri: 0)
-    }
-
-    /** Zwei Kameras: Triangulation, wo beide das Gelenk sehen. nil, wenn weniger als 4 Gelenke gelingen. */
-    public static func measureStereo(
-        _ worldA: [Landmark], _ imgA: [Landmark], _ worldB: [Landmark], _ imgB: [Landmark],
-        pose: StereoPose, camA: CameraModel, camB: CameraModel
-    ) -> PoseMeasurement? {
-        let R = pose.R, T = pose.T
-        func monoA(_ i: Int) -> Vec3 { worldA[i].vec }
-        func monoB(_ i: Int) -> Vec3 { R.mulT(worldB[i].vec) }
-
-        var tri = [Vec3?](repeating: nil, count: poseCount)
-        var offA = Vec3(0, 0, 0), offB = Vec3(0, 0, 0)
-        var n = 0
-        for i in 0..<poseCount {
-            if !okJoint(worldA, imgA, i) || !okJoint(worldB, imgB, i) { continue }
-            guard let X = Stereo.triangulate(camA.normalize(imgA[i]), camB.normalize(imgB[i]), R: R, T: T) else { continue }
-            tri[i] = X
-            offA = offA + (X - monoA(i))
-            offB = offB + (X - monoB(i))
-            n += 1
-        }
-        if n < 4 { return nil }
-        offA = offA * (1 / Double(n)) // = Position der Huefte in Kamera A
-        offB = offB * (1 / Double(n))
-
-        var pts = [Vec3?](repeating: nil, count: poseCount)
-        var abs = [Vec3?](repeating: nil, count: poseCount)
-        var vis = [Double](repeating: 0, count: poseCount)
-        var nTri = 0
-        for i in 0..<poseCount {
-            let a = okJoint(worldA, imgA, i), b = okJoint(worldB, imgB, i)
-            var P: Vec3?
-            if let Ti = tri[i] {
-                // Grobe Ausreisser (z.B. links/rechts vertauscht) verwerfen.
-                let guess = monoA(i) + offA
-                if (Ti - guess).norm < 0.4 {
-                    P = Ti
-                    nTri += 1
-                } else {
-                    P = guess
-                }
-            } else if a {
-                P = monoA(i) + offA
-            } else if b {
-                P = monoB(i) + offB
-            }
-            guard let P else { continue }
-            abs[i] = P
-            pts[i] = Landmarks.camToThree(P - offA)
-            vis[i] = max(a ? worldA[i].visibility : 0, b ? worldB[i].visibility : 0)
-        }
-        return PoseMeasurement(pts: pts, vis: vis, root: Vec3(offA.x, -offA.y, -offA.z), nTri: nTri, abs: abs)
-    }
-
-    /**
-     * Beobachtungen einer Kamera fuer den EKF: entzerrter Bildpunkt und die 3D-Einzelschaetzung
-     * relativ zur Huefte, ausgedrueckt in den Achsen von Kamera A. R: Drehung von A nach dieser
-     * Kamera, nil fuer Kamera A selbst.
-     */
-    public static func buildObs(_ world: [Landmark]?, _ img: [Landmark]?, cam: CameraModel, R: Mat3?) -> [JointObservation?] {
-        var obs = [JointObservation?](repeating: nil, count: poseCount)
-        guard let world, let img else { return obs }
-        for i in 0..<poseCount where okJoint(world, img, i) {
-            let w = world[i].vec
-            obs[i] = JointObservation(n: cam.normalize(img[i]), vis: world[i].visibility, mono: R.map { $0.mulT(w) } ?? w)
-        }
-        return obs
-    }
-
-    /** Ein Bild fuer die Stereo-Kalibrierung: Gelenke, die beide Kameras sicher sehen (mindestens 6). */
-    public static func calibrationFrame(
-        _ worldA: [Landmark], _ imgA: [Landmark], _ worldB: [Landmark], _ imgB: [Landmark],
-        camA: CameraModel, camB: CameraModel
-    ) -> CalibrationFrame? {
-        var frame = CalibrationFrame()
-        for i in calibJoints {
-            if !okJoint(worldA, imgA, i, min: 0.6) || !okJoint(worldB, imgB, i, min: 0.6) { continue }
-            frame.nA.append(camA.normalize(imgA[i]))
-            frame.nB.append(camB.normalize(imgB[i]))
-            frame.WA.append(worldA[i].vec)
-            frame.WB.append(worldB[i].vec)
-        }
-        return frame.nA.count >= 6 ? frame : nil
+        return PoseMeasurement(pts: pts, vis: vis, root: root)
     }
 }

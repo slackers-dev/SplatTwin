@@ -184,7 +184,7 @@ final class BodyConstraintsTests: XCTestCase {
         for (i, jpeg) in frames.enumerated() {
             let stamp = Double(i) / 30
             let f = detector.detectNow(jpeg: jpeg, stamp: stamp, wantHands: false, wantFace: false)
-            let out = tracker.stepA(f, now: stamp, settings: TrackSettings())
+            let out = tracker.step(f, now: stamp, settings: TrackSettings())
             guard out.personSeen else { continue }
             seen += 1
             total.lengths += out.limits.lengths

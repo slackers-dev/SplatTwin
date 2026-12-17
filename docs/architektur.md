@@ -3,21 +3,21 @@
 ## Datenfluss
 
 ```
-            ┌──────────────── Aufnahme ────────────────┐
-            │ app/ (Mac-App steuert, iPhone als Kamera)  │
+            ┌──────────────── Avatar ────────────────────┐
+            │ GPU-Pod (scripts/pod-do): LHM++ aus Fotos,  │
+            │ ExAvatar aus einem Video → Splat auf SMPL-X │
+            │ oder Avaturn: avatar.glb                    │
+            │ erster Weg, lokal: Aufnahme in der Mac-App  │
+            │ → splattwin process (COLMAP, Brush, rig)    │
             └──────────────────────┬───────────────────┘
-                     data/captures/<name>.json + Videos      (contracts/capture)
-                                   ▼
-            ┌──────────────── Rekonstruktion ───────────┐
-            │ python: splattwin process                  │
-            │ frames → masks → COLMAP → Brush → align → rig │
-            └──────────────────────┬───────────────────┘
-               data/runs/<lauf>/splat.ply, splat.json, rig.json   (contracts/run-*)
+               data/runs/<lauf>/splat.ply, splat.json, smplx.json oder rig.json   (contracts/run-*)
                                    ▼
             ┌──────────────── Live-Tracking ────────────┐
             │ Mac-App (app/Kit)                          │
             │ Kamera → MediaPipe → Messung → Filter      │
             │   → Körperregeln, Posen-Prior              │
+            │ dazu vom GPU-Pod: Körper von GVHMR,        │
+            │   Finger von WiLoR (contracts/gvhmr-stream)│
             └──────────────────────┬───────────────────┘
               WebSocket /ws/send (binär, live/protocol.ts; contracts/live-frame, stage-meta)
                                    ▼
@@ -30,10 +30,13 @@
         Punkte (mit GVHMR auch Gelenkwinkel) → Skelett → Splat (avatar/)
 ```
 
-Die Naht zwischen Rekonstruktion und Avatar ist der Lauf-Ordner, die Naht zwischen Tracking und Bühne das
-Livebild (`contracts/live-frame`). Alle drei Teile lassen sich getrennt entwickeln und testen: die
-Pipeline mit vorhandenen Aufnahmen, das Tracking mit einem Video als Kamera, die Bühne mit einem
+Die Naht zwischen Avatar und Bühne ist der Lauf-Ordner, die Naht zwischen Tracking und Bühne das
+Livebild (`contracts/live-frame`). Alle drei Teile lassen sich getrennt entwickeln und testen: der Avatar
+mit vorhandenen Fotos oder Aufnahmen, das Tracking mit einem Video als Kamera, die Bühne mit einem
 vorhandenen Lauf.
+
+Was wir ausprobiert und wieder entfernt haben (zweite Kamera, EasyMocap, Tracking im Browser), steht in
+[`../project-documentation/versuche.md`](../project-documentation/versuche.md).
 
 Aufnahme und Tracking gab es bis Entscheidung 0016 auch im Browser (`capture.html`, `tracking.html`).
 Dieser Prototyp ist entfernt; der letzte Stand liegt im Git-Tag `browser-prototyp`.
@@ -91,7 +94,7 @@ Der Browser erkennt und trackt nichts: Er empfängt die Punkte und baut daraus d
 
 | Ordner | Aufgabe | Darf benutzen |
 |---|---|---|
-| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
+| `core/` | ohne DOM und Bibliotheken: Überblendung von Live-Bildern, Standort ruhig halten, Füsse festhalten, Kopfdrehung mischen, Indizes der Körperpunkte | nur `contracts` |
 | `contracts/` | aus `contracts/*.schema.json` erzeugte Typen | – |
 | `avatar/` | three.js: Roboter, Retargeting, Splat-Skinning (Roboter-Skelett mit `skin.bin`, oder SMPL-X bei Avataren von LHM++ und ExAvatar), Raum der Bühne, Presenter | `core`, `contracts`, `live` (Typen) |
 | `live/` | Binärformat der Live-Bilder, Empfang über WebSockets, `/api/info` | `core`, `contracts` |
@@ -124,6 +127,19 @@ Boden.
 **Überblendung.** Die Bühne spielt die Bilder mit kurzer Verzögerung im Takt des Senders ab und blendet
 zwischen ihnen (`core/blend.ts`), damit die Bewegung auch bei 10 bis 30 Bildern pro Sekunde flüssig ist.
 
+**Standort.** Die Position am Boden (`pos`) kommt aus einer Kamera und schwankt in der Tiefe um 10 bis
+20 cm von Bild zu Bild. Der Presenter bleibt darum stehen, solange die geglättete Position in einer Zone um
+seinen Standort bleibt (seitlich 12 cm, in der Tiefe 30 cm), und geht erst bei einem echten Schritt weich
+hinterher (`core/root-hold.ts`, Zeitkonstanten in Sekunden). Zum Vergleich `live.html?ruhig=0`.
+
+**Füsse.** Die Hüfte steht am Standort, die Beine zeigen dorthin, wohin die Kamera sie misst. Diese Richtung
+rauscht, und Gewicht verlagern oder Bücken bewegt die Beine unter der Hüfte, ohne Halt rutschten die Füsse
+darum hin und her. Ein aufgesetzter Fuss bleibt jetzt stehen, wo er aufgesetzt hat, das Bein knickt per IK
+dorthin (`core/foot-plant.ts`, im Retargeter in `standAt`). Erst wenn die Messung 25 cm weg ist, sich der
+Fuss hebt oder das Bein nicht mehr hinreicht, macht er einen schnellen Schritt. Nach dem Bewegungsbegrenzer
+wird das Bein nochmals zum Fuss gebeugt, sonst zöge ein springendes Knie den Fuss kurz mit. Der Presenter
+setzt dafür den Standort vor dem Retargeting. Zum Vergleich `live.html?fuesse=0`.
+
 **Arme auf der Bühne.** Fehlt ein Ellbogen oder Handgelenk, hängt der Arm entspannt statt in der
 Ruhehaltung des Modells (T-Pose), ein auftauchendes Gelenk blendet in etwa 0,25 s weich ein
 (`Retargeter.aimArms`). Die Hand dreht sich höchstens 50° gegenüber dem Unterarm.
@@ -140,28 +156,26 @@ Die Erkennung ist für Aufnahme und Tracking dieselbe: ein `CameraPoseDetector` 
 - **Aufnahme:** `PoseObservation(frame:)` macht daraus, was der geführte Ablauf braucht (Person da, gut im
   Bild, Blickrichtung), `FlowEngine` führt durch die Phasen und zählt die Drehung. `app/Mac/CapturePose.swift`
   hängt die Erkennung an die Kameras, solange die Seite «Aufnahme» offen ist oder eine Aufnahme läuft.
-- **Tracking** (Entscheidung 0012), pro Bild von Kamera A:
+- **Tracking** (Entscheidung 0012), pro Bild der Kamera:
 
 ```
 CameraSource (Mac-Kamera 4:3, iPhone 0,5×)  →  JPEG mit Aufnahmezeit
   → CameraPoseDetector         Körper: MediaPipe heavy (CoreML) auf einem Ausschnitt um die Person,
                                geglättet wie MediaPipe; Vision nur zum Wiederfinden, für Hände und Gesicht
-  → LiveTracker.stepA
-      MeasurementGate          Sprungsperre, vertauschte Arme/Beine (eine Kamera)
-      Kalman bzw. EKF, One-Euro, PoseHold (verlorene Gelenke einfrieren)
+  → LiveTracker.step
+      MeasurementGate          Sprungsperre, vertauschte Arme/Beine
+      Kalman, One-Euro, PoseHold (verlorene Gelenke einfrieren)
       applyPrior               gelernter Posen-Prior (CMU): unsichere und unpassende Glieder ergänzen
       constrainBody            Knochenlängen (vom Avatar, rig.json) und Gelenkwinkel
       limitBody                Hände nicht in Rumpf und Kopf, Knie nicht durchgestreckt
   → LiveFrameBuilder → LiveSender (/ws/send, bei einem Server auf einem anderen Rechner mit Presenter-Login)
 ```
 
-Mit zwei Kameras kalibriert der Tracker sie aus den Gelenken der Person (12 s bewegen) und trianguliert;
-der EKF korrigiert mit jedem Bildpunkt einzeln. Die Kameras dürfen beliebig zueinander stehen.
-
-Den Körper kann statt MediaPipe ein Server liefern (`BodySource`, `LiveTrackingSession.setBodySource`):
-GVHMR auf dem Pod aus Kamera A (Entscheidung 0017, `GvhmrClient`) oder EasyMocap auf dem Mac aus beiden
-Kameras (0019, `EasymocapClient`, `scripts/easymocap-live`). Das Bild von A wartet dann auf den Körper,
-Hände und Gesicht bleiben von MediaPipe, B geht nicht in den Tracker. Nach 1 s ohne Antwort wieder MediaPipe.
+**Körper vom Server.** Den Körper kann statt MediaPipe GVHMR auf dem Pod liefern (`BodySource`,
+`LiveTrackingSession.setBodySource`, Entscheidung 0017, `GvhmrClient`). Das Bild wartet dann auf den
+Körper, Hände, Gesicht und Position bleiben aus der eigenen Erkennung. Mit dem Körper kommen die
+Gelenkwinkel von SMPL-X (0020) und die Fingerwinkel von WiLoR (0021) und gehen im Livebild mit (`rot`,
+`handRot`). Nach 1 s ohne Antwort rechnet die App wieder mit MediaPipe.
 
 | Datei | Inhalt | Entscheidung |
 |---|---|---|
@@ -171,9 +185,10 @@ Hände und Gesicht bleiben von MediaPipe, B geht nicht in den Tracker. Nach 1 s 
 | `Tracking/Body/BodyConstraints.swift` | Sprungsperre, Seiten, Knochenlängen, Gelenkwinkel, Kopf | 0014 |
 | `Tracking/Body/PosePrior.swift`, `Resources/pose-prior.json` | Posen-Prior | 0015 |
 | `Tracking/Tracker.swift` | Ablauf pro Bild | 0012 |
-| `Tracking/Core/` | Kalman, EKF, Stereo-Kalibrierung, Messung, One-Euro | 0012 |
+| `Tracking/Core/` | Kalman, One-Euro, Messung, Linse | 0012 |
 | `Live/LiveSender.swift` | WebSocket zum Server, Presenter-Login | 0016 |
-| `Live/RemoteBody.swift`, `Live/GvhmrClient.swift`, `Live/EasymocapClient.swift` | Körper vom Server | 0017, 0019 |
+| `Live/RemoteBody.swift`, `Live/GvhmrClient.swift` | Körper, Gelenk- und Fingerwinkel vom GVHMR-Server | 0017, 0020, 0021 |
+| `Live/SmplxRotations.swift`, `Live/ManoRotations.swift`, `Live/HandRotFilter.swift` | Winkel von SMPL-X und MANO für das Livebild | 0020, 0021 |
 
 Das MediaPipe-Modell liegt nicht im Repo (`data/models/PoseLandmarksHeavy.mlpackage`, erzeugen mit
 `scripts/mediapipe-coreml`) und ist Pflicht. Der Prior liegt im Repo, neu trainieren mit
@@ -213,7 +228,7 @@ zusammen mit der App ändern.
 | `web/src/core`, `web/src/live`, `web/src/avatar` | Binärformat, Überblendung, Retargeting und SMPL-X-Skelett | `npm test` |
 | `python` | Geometrie, Ausrichtung, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
 | `contracts` | jedes Beispiel passt zu seinem Schema, in Web und Python | beide oben |
-| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Stereo-Kalibrierung, EKF und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
+| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Filter und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
 
 Die Tests mit Videos brauchen das Modell und die Testaufnahmen (nicht im Repo) und werden sonst
 übersprungen. Die Seiten und die Oberfläche der App haben keine automatischen Tests; die App lässt sich

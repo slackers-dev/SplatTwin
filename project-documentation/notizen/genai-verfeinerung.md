@@ -2,12 +2,12 @@
 
 Stand 26.11.2026. Frage: Kann generative KI den Avatar von LHM++ schärfer und fotorealistischer machen
 (Texturen, Stoffstruktur, Gesicht, Hände)? Recherche mit Quellen unten. Entscheidung dazu:
-[0009](../project-documentation/entscheidungen/0009-genai-verfeinerung.md) (offen).
+[0009](../entscheidungen/0009-genai-verfeinerung.md) (offen).
 
 ## Ausgangslage
 
 - LHM++ macht aus 4 bis 16 Fotos einen Avatar mit etwa 160 000 Gaussians auf SMPL-X, in einer kanonischen
-  Haltung, mit SMPL-X-Gewichten pro Gaussian (siehe [`scripts/pod-do/README.md`](../scripts/pod-do/README.md)).
+  Haltung, mit SMPL-X-Gewichten pro Gaussian (siehe [`scripts/pod-do/README.md`](../../scripts/pod-do/README.md)).
 - Der Avatar bewegt sich live im Browser (Spark, `web/src/avatar/smplx-avatar.ts`). Auf der Bühne gehen nur
   Gelenke übers Netz, jeder Zuschauer rendert selbst.
 - Heute: Texturen etwas weich, Gesicht und Hände schwach. Die Eingabe waren 8 Bilder aus einem alten

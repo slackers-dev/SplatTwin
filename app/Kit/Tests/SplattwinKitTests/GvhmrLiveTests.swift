@@ -2,7 +2,7 @@ import AVFoundation
 import XCTest
 @testable import SplattwinKit
 
-// Ganzer Weg der Mac-App zum GVHMR-Server (Entscheidung 0017): Video als Kamera A -> Erkennung der App ->
+// Ganzer Weg der Mac-App zum GVHMR-Server (Entscheidung 0017): Video als Kamera -> Erkennung der App ->
 // GvhmrClient (Ausschnitt) -> Server auf dem Pod -> LiveTrackingSession -> Livebilder. Nur auf Wunsch:
 //
 //   SPLATTWIN_GVHMR_TEST=1 swift test --filter GvhmrLiveTests
@@ -75,7 +75,7 @@ final class GvhmrLiveTests: XCTestCase {
             let f = detector.detectNow(jpeg: jpeg, stamp: stamp, wantHands: true, wantFace: true)
             if f.image != nil { sentFrames += 1 }
             client.submit(jpeg: jpeg, frame: f)
-            session.pushA(f)
+            session.push(f)
             if i % 60 == 30, let image = f.image, let box = GvhmrClient.box(image, width: f.width, height: f.height),
                let crop = client.crop(jpeg: jpeg, box: box) {
                 try? crop.write(to: crops.appendingPathComponent(String(format: "crop_%04d.jpg", i)))

@@ -2,6 +2,40 @@
 
 Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
+## 17.12.2026: Präsentation gehalten, Repo für die Abgabe aufgeräumt
+
+- Gezeigt haben wir: Avatare mit Brush, LHM++, ExAvatar und Avaturn, Tracking mit MediaPipe, GVHMR und
+  WiLoR über eine Kamera, die Bühne im Browser. Die zweite Kamera und EasyMocap kamen nicht vor.
+- Das README erzählt jetzt diesen Weg. Alles andere steht in [`versuche.md`](versuche.md): was es war,
+  warum es nicht geblieben ist, wo man es findet.
+- `docs/` beschreibt nur noch den heutigen Stand. Ältere Notizen und Pläne liegen in [`notizen/`](notizen/).
+- Die zweite Kamera (Stereo-Kalibrierung, Triangulation, EKF) und EasyMocap sind aus dem Code entfernt:
+  App, Tests, Vertrag `easymocap-stream`, `scripts/easymocap-live` und `scripts/vergleich-3kam`. Der Tracker
+  rechnet mit einer Kamera dieselben Zahlen wie vorher (Vergleich mit den eingefrorenen Werten des
+  Browser-Prototyps). Der letzte Stand mit beiden liegt im Git-Tag `versuche-stereo-easymocap`.
+- Lokales `main` und GitHub waren auseinandergelaufen (lokal das Bühnenvideo, auf GitHub EasyMocap) und
+  sind auf dem Branch `chore/abgabe-aufraeumen` zusammengeführt.
+
+## 16.12.2026: Füsse rutschen nicht mehr
+
+- Im Bühnenvideo glitten die Füsse hin und her, vor allem bei Beni: Die Hüfte stand still, die Beine
+  folgten der rauschenden Messung. Jetzt bleibt ein aufgesetzter Fuss stehen, die Beine knicken per IK
+  dorthin, nur echte Schritte gehen mit (`core/foot-plant.ts`). Weg der Füsse am Boden über 33 s: Beni
+  14 und 11 m auf 5 und 5 m (er geht selbst 3,8 m), Kevin 7 und 7 m auf 1 und 1 m.
+- Benis GVHMR-Aufnahme hatte die Hüfte das ganze Video 14 cm zu tief. `rendern --zuruecksetzen-b 16` holt
+  «Position zurücksetzen» nach, ohne Pod. Neue Bühnenvideos mit Benis Avatar von Avaturn und von LHM++.
+- Vergleich der Finger auf der Bühne (`--finger-a punkte|mano`, `--ansicht haende`): Handpunkte von Apple
+  Vision gegen MANO-Winkel von WiLoR, aus derselben Live-Aufnahme. Mit MANO sind die Hände offen und
+  locker, mit den Punkten oft steif. Neue Folie «Finger: Punkte gegen MANO-Winkel».
+
+## 15.12.2026: Avatar steht still, Bühnenvideo synchron
+
+- Die Bühne hält den Standort eines Presenters ruhig (`core/root-hold.ts`): Die Position aus der Kamera
+  zittert vor allem in der Tiefe, die Avatare wankten vor und zurück, obwohl die Personen still standen.
+  Beim Stehen schwankte der Standort im Mittel um 1 bis 8 cm, jetzt um 0 cm; echte Schritte gehen weiter mit.
+- Bühnenvideo: `messen` bestimmt die Verzögerung Kamera bis Bühne aus den Armbewegungen (Beni 1,0 s,
+  Kevin 0,9 s mit GVHMR), das Handyvideo daneben läuft um so viel später. Neue Ansicht `nah` als Standard.
+
 ## 15.12.2026: Vergleichsvideo mit einer Kamera, EasyMocap live mit einer Kamera
 
 - Zwei Kameras fallen aus dem Umfang des Projekts. Der Vergleich läuft darum mit einer Kamera auf derselben
@@ -30,6 +64,15 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Zeitabgleich über einen Klatscher, Kalibrierung mit einem ChArUco-Brett. Linse und Lage von B und C werden
   an einer Punktwolke aus A gemeinsam angepasst (bei gerenderten Brettern 7 mm statt 70 mm daneben).
 - Geprüft mit künstlichen Daten. Die echte Aufnahme fehlt noch, die Anleitung steht in der README.
+
+## 14.12.2026: Bühnenvideo aus Handyvideos
+
+- [`scripts/buehne-video`](../scripts/buehne-video/README.md): Ein Handyvideo läuft als Kamera durch die
+  App-Logik (Test `BuehneAufnahme`), die Livebilder gehen unverändert auf die Bühne, die Bild für Bild
+  gefilmt wird. Für die Präsentation ohne Live-Verbindung, mit Beni auf Platz A und Kevin auf Platz B.
+- Erster Durchgang nur mit MediaPipe, ohne Pod: 30 Bilder pro Sekunde, Erkennung 25 bis 28 ms pro Bild.
+  Kevins Avatar (Avaturn) steht als Lauf `kevin-avaturn` mit `avatar.glb`; Gelenk- und Fingerwinkel
+  bewegen ihn wie den Roboter. Zuschauer im Netz dürfen `avatar.glb` jetzt auch laden.
 
 ## 14.12.2026: Finger live über den GVHMR-Server
 
@@ -156,7 +199,7 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
   - **LHM++:** 10 Standbilder, auf die Person zugeschnitten und auf 750 × 1250 verkleinert (mit 4K
     reicht der GPU-Speicher nicht). Guter Avatar, `data/runs/lhm-kevatar`.
   - **Brush:** gescheitert, COLMAP verwechselt Vorder- und Rückseite. Befunde in
-    [`docs/notizen-smpl-avatar.md`](../docs/notizen-smpl-avatar.md) Abschnitt 5.
+    [`notizen/smpl-avatar.md`](notizen/smpl-avatar.md) Abschnitt 5.
   - **ExAvatar:** auf einer L4 über Nacht (Fitting etwa 1.5 h, danach Training), `data/runs/exavatar-kevatar`.
     Der angepasste SMPL-X-Körper ist 1.78 m gross (echt 1.77 m).
 - `max_hours` für ExAvatar auf 12 h erhöht.
@@ -216,7 +259,7 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 
 ## 27.11.2026: Rektifizierung und Genauigkeit des Zwei-Kamera-Trackings
 
-Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`](../docs/notizen-stereo-tracking.md).
+Erkenntnisse und Messungen zusammengefasst in [`notizen/stereo-tracking.md`](notizen/stereo-tracking.md).
 
 - Tracking-Seite: «Rektifizierte Ansicht und Genauigkeit» unter «Zweite Kamera». Zeigt beide Bilder
   rektifiziert mit Epipolarlinien, den Zeilenversatz gleicher Gelenke und die geschätzte Tiefengenauigkeit
@@ -257,7 +300,7 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
   dem Pod die Gewichte von LHM++ mit, `smplx-avatar.ts` verformt damit im Browser. Neuer Vertrag
   `run-smplx`. Getestet mit einer alten Drehaufnahme (`tracking.html?run=lhm-scan1232&src=...`).
 - Recherche: Avatar mit generativer KI verfeinern. Vorschlag in Entscheidung 0009 (offen), Notizen in
-  [`docs/notizen-genai-verfeinerung.md`](../docs/notizen-genai-verfeinerung.md).
+  [`notizen/genai-verfeinerung.md`](notizen/genai-verfeinerung.md).
 - pod-do kann die eingerichtete Umgebung als Docker-Image in einer Registry ablegen (`docker` in
   `pod-do.toml`, für LHM++ `ghcr.io/slackers-dev/splattwin-lhm`). Neue Pods starten dann direkt daraus.
   Braucht einen GitHub-Token mit `write:packages` (noch nicht eingerichtet).
@@ -272,7 +315,7 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
 ## 25.11.2026: Neuaufbau, Bühne, Drehbücher
 
 - Projektstruktur neu aufgebaut und nach `main` gemerged (PR #1). Begründung in
-  [`docs/projektstruktur.md`](../docs/projektstruktur.md), Entscheidungen 0001 bis 0006.
+  [`notizen/projektstruktur.md`](notizen/projektstruktur.md), Entscheidungen 0001 bis 0006.
   - Web-Teil in TypeScript mit Vite, Vitest und ESLint, Mathematik in `web/src/core` mit Tests
   - Python als Paket `splattwin` mit einer CLI, Server auf FastAPI
   - Datenformate als JSON-Schema in `contracts/`
@@ -291,5 +334,5 @@ Erkenntnisse und Messungen zusammengefasst in [`docs/notizen-stereo-tracking.md`
 - Live-Avatar mit Roboter-Overlay, Nur-Oberkörper-Modus und Live-Übertragung
 - Neue App-Aufnahmen wurden unschärfer als das erste Handy-Video. Ursache: zu lange Drehung, die Person
   ist nicht starr. Regeln für starre Aufnahmen und Plan für den SMPL-Weg in
-  [`docs/notizen-smpl-avatar.md`](../docs/notizen-smpl-avatar.md)
+  [`notizen/smpl-avatar.md`](notizen/smpl-avatar.md)
 - Aufnahme mahnt zu langsame Drehung an, Pipeline-Option `--focal` (noch nicht automatisch aktiv)

@@ -4,6 +4,7 @@
 // y = oben, z = Richtung Betrachter. Fehlende Punkte duerfen null sein,
 // der betroffene Koerperteil bleibt dann in der Ruhepose.
 import * as THREE from "three";
+import { FootPlant } from "../core/foot-plant";
 import { LM } from "../core/landmarks";
 import type { HandPoints, Points } from "./points";
 
@@ -291,6 +292,8 @@ interface LegRig {
   thigh: number;
   shin: number;
   ankle: number;
+  /** haelt den aufgesetzten Fuss am Boden fest (core/foot-plant), in Koordinaten des Elternteils */
+  plant: FootPlant;
 }
 
 /** Was apply ausser den Punkten bekommen kann. */
@@ -348,6 +351,7 @@ const DEADZONE_UP = 0.06; // m
 const MAX_JUMP = 0.5; // m
 const MIN_HIP = 0.3; // tiefste Huefte als Anteil der Beinlaenge (ganz unten in der Hocke)
 const FLOOR_EPS = 0.01; // m: naeher am Boden gilt der Fuss als aufgesetzt
+const PLANT_REACH = 0.08; // m: so viel weiter als das Bein lang ist, darf ein festgehaltener Fuss stehen
 
 export type Bones = Record<string, THREE.Bone | undefined> &
   Record<(typeof REQUIRED)[number], THREE.Bone>;
@@ -384,6 +388,17 @@ export class Retargeter {
   private readonly restFootY: number;
   /** Beine fuer die Hoehe: Laengen und Hoehe des Knoechels ueber dem Boden in der Ruhehaltung. */
   private readonly legs: LegRig[] = [];
+  /** Aufgesetzte Fuesse festhalten (aus: wie frueher, Fuesse folgen der Messung) */
+  footPlant = true;
+  /** dt des laufenden apply, fuer das Festhalten der Fuesse */
+  private stepDt = 0;
+  /** festgehaltene Fuesse dieses apply: nach dem Bewegungsbegrenzer nochmals genau dorthin (repin) */
+  private readonly pinned: {
+    rig: LegRig;
+    ankle: THREE.Vector3;
+    forward: THREE.Vector3;
+    yaw: THREE.Quaternion;
+  }[] = [];
   private readonly restForward = new THREE.Vector3();
   private readonly restLeft = new THREE.Vector3();
   /** Hoehe der Hueftgelenke ueber dem Boden beim aufrechten Stehen (Beine gestreckt nach unten). */
@@ -477,6 +492,7 @@ export class Retargeter {
         thigh: H.distanceTo(K),
         shin: K.distanceTo(A),
         ankle,
+        plant: new FootPlant(),
       });
     }
     this.standHipY = Math.min(
@@ -553,6 +569,40 @@ export class Retargeter {
         }
       });
     }
+  }
+
+  /**
+   * Nach dem Bewegungsbegrenzer: Springt das gemessene Knie, haelt der Begrenzer die Beinknochen zurueck,
+   * und der festgehaltene Fuss wanderte ein paar Bilder lang weg. Darum das Bein nochmals zum festgehaltenen
+   * Fuss beugen, mit dem begrenzten Knie als Richtung: Knie weich, Fuss genau an seiner Stelle.
+   */
+  private repin(): void {
+    for (const { rig, ankle, forward, yaw } of this.pinned) {
+      const hip = this.pos(rig.up, new THREE.Vector3());
+      const knee = twoBoneKnee(
+        hip,
+        ankle,
+        rig.thigh,
+        rig.shin,
+        this.pos(rig.leg, new THREE.Vector3()),
+        forward,
+      );
+      this.aim(rig.up, rig.leg, hip, knee);
+      this.aim(rig.leg, rig.foot, knee, ankle);
+      _q.copy(yaw).multiply(this.rest.get(rig.foot)!.world);
+      rig.foot.parent!.getWorldQuaternion(_pq).invert();
+      rig.foot.quaternion.copy(_pq).multiply(_q);
+      for (const bone of [rig.up, rig.leg, rig.foot])
+        this.motion.get(bone)?.q.copy(bone.quaternion);
+    }
+    if (this.pinned.length) this.model.updateMatrixWorld(true);
+    this.pinned.length = 0;
+  }
+
+  /** Festgehaltene Fuesse loslassen (Presenter war weg): naechste Messung gilt sofort. */
+  resetFeet(): void {
+    for (const l of this.legs) l.plant.reset();
+    for (const f of this.followers) f.resetFeet();
   }
 
   private pos(bone: THREE.Bone, out: THREE.Vector3): THREE.Vector3 {
@@ -781,7 +831,40 @@ export class Retargeter {
           .addScaledVector(forward, 1)
           .addScaledVector(DOWN, rig.thigh);
       }
-      const planted = ankle.y <= floor + rig.ankle + FLOOR_EPS;
+      let planted = ankle.y <= floor + rig.ankle + FLOOR_EPS;
+      if (this.footPlant && this.stepDt > 0) {
+        // Aufgesetzt bleibt der Fuss stehen, wo er aufgesetzt hat (core/foot-plant). Festgehalten im Raum
+        // des Elternteils (Platz), damit er stehen bleibt, wenn der Standort des Modells wandert.
+        const parent = this.model.parent;
+        const local = ankle.clone();
+        parent?.worldToLocal(local);
+        const res = rig.plant.step(
+          [local.x, local.z],
+          ankle.y - floor - rig.ankle,
+          this.stepDt,
+        );
+        planted = res.planted;
+        if (planted) {
+          local.x = res.at[0];
+          local.z = res.at[1];
+          parent?.localToWorld(local);
+          local.y = floor + rig.ankle;
+          // Reicht das Bein weit nicht mehr bis dorthin (die Huefte ist weggegangen), macht der Fuss einen
+          // Schritt zur Messung. Knapp zu kurz (gestreckt, Fuesse breit) bleibt er stehen, das Bein zeigt
+          // gestreckt dorthin, der Fuss schwebt dann um wenige cm.
+          if (local.distanceTo(hip) > rig.thigh + rig.shin + PLANT_REACH)
+            rig.plant.release();
+          else {
+            ankle.set(local.x, floor + rig.ankle, local.z);
+            this.pinned.push({
+              rig,
+              ankle: ankle.clone(),
+              forward: forward.clone(),
+              yaw: yaw.clone(),
+            });
+          }
+        }
+      } else rig.plant.reset();
       if (planted) ankle.y = floor + rig.ankle;
       const knee = twoBoneKnee(hip, ankle, rig.thigh, rig.shin, pole, forward);
       this.aim(rig.up, rig.leg, hip, knee);
@@ -1062,6 +1145,11 @@ export class Retargeter {
     }
 
     const height = options.height;
+    this.pinned.length = 0;
+    this.stepDt =
+      options.dt !== undefined && options.dt > 0
+        ? Math.min(options.dt, 0.1)
+        : 0;
     if (height === null || height === undefined || !Number.isFinite(height)) {
       // Tiefster Fuss bleibt auf dem Boden.
       this.model.position.y = this.restFootY - this.lowestFoot();
@@ -1069,9 +1157,14 @@ export class Retargeter {
 
     if (options.dt !== undefined && options.dt > 0)
       this.limitMotion(Math.min(options.dt, 0.1));
+    this.repin();
 
     for (const f of this.followers) {
       f.upperBodyOnly = upper;
+      // gleicher Standort wie hier, damit festgehaltene Fuesse auch beim Mitlaeufer stehen bleiben
+      f.model.position.x = this.model.position.x;
+      f.model.position.z = this.model.position.z;
+      f.footPlant = this.footPlant;
       f.apply(P, hands, options);
     }
   }

@@ -1,6 +1,8 @@
 # 0019: Körper live mit EasyMocap aus zwei Kameras, auf dem Mac
 
-- **Status:** angenommen (Versuch, mit echten Kameras noch nicht gemessen)
+- **Status:** Versuch, mit echten Kameras nie gemessen. Am 17.12.2026 mit der zweiten Kamera aus dem Code
+  entfernt (siehe [`../versuche.md`](../versuche.md#easymocap)). Die genannten Dateien liegen im Git-Tag
+  `versuche-stereo-easymocap`.
 - **Datum:** 04.12.2026
 - **Beteiligt:** Beni, Claude; Grundlage von Kevin (Branch `feat/avaturn-easymocap`)
 

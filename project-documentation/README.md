@@ -5,13 +5,25 @@ Wie der Code funktioniert, steht in [`../docs/`](../docs/).
 
 | Ordner | Frage | Beispiel |
 |---|---|---|
-| `project-documentation/` | Was haben wir gemacht und warum? | Verlauf, Entscheidungen, offene Fragen |
-| `docs/` | Wie funktioniert es heute? | Architektur, Konventionen, Drehbücher |
+| `project-documentation/` | Was haben wir gemacht und warum? | Verlauf, Entscheidungen, Versuche, Notizen |
+| `docs/` | Wie funktioniert es heute? | Architektur, Konventionen, Spickzettel, Drehbücher |
 
 ## Inhalt
 
 - [`verlauf.md`](verlauf.md): was wann passiert ist, neueste Einträge oben
+- [`versuche.md`](versuche.md): was wir ausprobiert haben und was nicht zum gezeigten Stand gehört
 - [`entscheidungen/`](entscheidungen/): ein Dokument pro Entscheidung, nummeriert
+- [`notizen/`](notizen/): längere Notizen und Pläne von früher, als Begründung aufbewahrt
+
+### Notizen
+
+| Notiz | Inhalt | Stand |
+|---|---|---|
+| [`smpl-avatar.md`](notizen/smpl-avatar.md) | Warum die Brush-Splats unscharf sind, der Weg zu SMPL-X | 02.12.2026 |
+| [`stereo-tracking.md`](notizen/stereo-tracking.md) | Zwei-Kamera-Tracking, Rektifizierung, Tiefenfehler | 27.11.2026, in Teilen veraltet |
+| [`genai-verfeinerung.md`](notizen/genai-verfeinerung.md) | Avatar mit generativer KI verfeinern, Recherche | 26.11.2026 |
+| [`app-anforderungen.md`](notizen/app-anforderungen.md) | Anforderungen an die Mac- und iPhone-App | 19.11.2026, in Teilen veraltet |
+| [`projektstruktur.md`](notizen/projektstruktur.md) | Plan für den Neuaufbau des Repos | 25.11.2026, umgesetzt |
 
 ### Entscheidungen
 
@@ -33,11 +45,16 @@ Wie der Code funktioniert, steht in [`../docs/`](../docs/).
 | [0014](entscheidungen/0014-koerperregeln-nach-dem-avatar.md) | Körperregeln mit Knochenlängen vom Avatar | angenommen | 30.11.2026 |
 | [0015](entscheidungen/0015-gelernter-posen-prior.md) | Gelernter Posen-Prior aus der CMU-Bewegungsdatenbank | angenommen | 30.11.2026 |
 | [0016](entscheidungen/0016-ein-weg-statt-zwei.md) | Ein Weg statt zwei: Aufnahme und Tracking nur noch in der Mac-App | angenommen | 03.12.2026 |
+| [0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md) | Körper live mit GVHMR auf dem Pod, mit kurzer Verzögerung | angenommen | 04.12.2026 |
+| [0018](entscheidungen/0018-regeln-fuer-die-haende.md) | Regeln für die Hände wie für den Körper | angenommen | 04.12.2026 |
+| [0019](entscheidungen/0019-easymocap-live-zwei-kameras.md) | Körper live mit EasyMocap aus zwei Kameras, auf dem Mac | Versuch, Code entfernt am 17.12.2026 | 04.12.2026 |
+| [0020](entscheidungen/0020-gelenkwinkel-von-gvhmr.md) | Gelenkwinkel von GVHMR direkt auf den Avatar | angenommen | 14.12.2026 |
+| [0021](entscheidungen/0021-finger-mit-wilor.md) | Finger als MANO-Winkel aus WiLoR | angenommen | 14.12.2026 |
 
 ## Eine Entscheidung festhalten
 
 1. [`entscheidungen/vorlage.md`](entscheidungen/vorlage.md) kopieren, nächste freie Nummer vergeben:
-   `entscheidungen/0017-kurzer-titel.md`
+   `entscheidungen/0022-kurzer-titel.md`
 2. Ausfüllen, Status `offen`, solange wir noch nicht entschieden haben
 3. In die Tabelle oben eintragen
 4. Ändert sich eine Entscheidung später, das alte Dokument nicht umschreiben: Status auf

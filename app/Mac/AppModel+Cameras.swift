@@ -270,13 +270,12 @@ extension AppModel {
 
     func saveSetup(_ name: String) {
         let setup = Setup(name: name, configs: Dictionary(uniqueKeysWithValues: cameras.map { ($0.id, $0.config) }),
-                          baseline: baseline, main: mainCameraID)
+                          main: mainCameraID)
         setups.removeAll { $0.name == name }
         setups.append(setup)
     }
 
     func loadSetup(_ setup: Setup) {
-        baseline = setup.baseline
         mainCameraID = setup.main ?? mainCameraID
         for (id, config) in setup.configs {
             lastConfigs[id] = config

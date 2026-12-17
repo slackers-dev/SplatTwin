@@ -30,4 +30,4 @@ bleiben `{"error": …}`, so wie die Seiten sie anzeigen.
 ## Quellen
 
 - Commit `efbcd74` (refactor(python): Server auf FastAPI mit uvicorn)
-- [`docs/projektstruktur.md`](../../docs/projektstruktur.md), offener Punkt 2
+- [`notizen/projektstruktur.md`](../notizen/projektstruktur.md), offener Punkt 2

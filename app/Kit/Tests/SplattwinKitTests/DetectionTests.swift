@@ -292,7 +292,6 @@ final class DetectionTests: XCTestCase {
 
     func testBenchmark() throws {
         let a = try Self.frames(video: "aufnahme_a.mp4", start: 15, count: 30)
-        let b = try Self.frames(video: "aufnahme_b.mp4", start: 15, count: 30)
         func measure(_ name: String, hands: Bool, face: Bool) throws {
             let d = try Self.detector(name)
             _ = d.detectNow(jpeg: a[0], stamp: 0, wantHands: hands, wantFace: face) // Modelle laden
@@ -303,22 +302,6 @@ final class DetectionTests: XCTestCase {
         }
         try measure("nur Koerper", hands: false, face: false)
         try measure("Koerper +Haende+Gesicht", hands: true, face: true)
-
-        // Zwei Detektoren parallel auf zwei Videos
-        for (label, hands) in [("ohne Haende/Gesicht", false), ("mit Haenden/Gesicht", true)] {
-            let da = try Self.detector("pa"), db = try Self.detector("pb")
-            _ = da.detectNow(jpeg: a[0], stamp: 0, wantHands: hands, wantFace: hands)
-            _ = db.detectNow(jpeg: b[0], stamp: 0, wantHands: hands, wantFace: hands)
-            let t0 = CFAbsoluteTimeGetCurrent()
-            DispatchQueue.concurrentPerform(iterations: 2) { k in
-                let (d, frames) = k == 0 ? (da, a) : (db, b)
-                for (i, jpeg) in frames.enumerated() { _ = d.detectNow(jpeg: jpeg, stamp: Double(i), wantHands: hands, wantFace: hands) }
-            }
-            let total = CFAbsoluteTimeGetCurrent() - t0
-            let fps = Double(a.count + b.count) / total
-            print("Parallel 2 Kameras \(label): \(String(format: "%.1f", fps)) Bilder/s gesamt, "
-                + "\(String(format: "%.1f", fps / 2)) pro Kamera")
-        }
     }
 
     // MARK: - Hilfen

@@ -1,14 +1,8 @@
 import Foundation
 
-// Was ueber die beiden Kameras A und B bekannt ist:
+// Was ueber die Kamera bekannt ist:
 // Kameradaten (vom Geraet ueber die App oder aus der Schachbrett-Kalibrierung) oder, solange keine
 // da sind, der Oeffnungswinkel. Daraus entsteht das CameraModel, mit dem der Tracker rechnet.
-
-/** Kamera A (Hauptkamera) oder B (zweite Kamera fuer Stereo). */
-public enum TrackCamera: String, CaseIterable, Codable, Sendable {
-    case a = "A"
-    case b = "B"
-}
 
 /** Kameradaten bezogen auf Bildbreite und -hoehe (0..1) wie Intrinsics in contracts/. */
 public struct LensIntrinsics: Codable, Equatable, Sendable {
@@ -47,46 +41,33 @@ public struct LensIntrinsics: Codable, Equatable, Sendable {
     var aspect: Double { height > 0 ? Double(width) / Double(height) : 0 }
 }
 
-/** Kameradaten beider Kameras und daraus das Kameramodell fuer den Tracker. */
+/** Kameradaten der Kamera und daraus das Kameramodell fuer den Tracker. */
 public struct TrackerCameras: Sendable {
-    public var intrinsics: [TrackCamera: LensIntrinsics] = [:]
+    public var intrinsics: LensIntrinsics?
     /** vertikaler Oeffnungswinkel in Grad, falls keine Kameradaten da sind */
-    public var fov: [TrackCamera: Double] = [.a: 50, .b: 40]
+    public var fov = 50.0
     /** Bildbreite / Bildhoehe, nachgefuehrt aus den Bildern (PoseFrame) */
-    public var aspect: [TrackCamera: Double] = [.a: 16.0 / 9.0, .b: 16.0 / 9.0]
+    public var aspect = 16.0 / 9.0
 
     public init() {}
 
     /** Brennweite in Bildhoehen: gemessen, falls bekannt, sonst aus dem Oeffnungswinkel. */
-    public func focal(_ cam: TrackCamera) -> Double {
-        if let k = intrinsics[cam] { return k.fy }
-        let deg = fov[cam] ?? 50
-        return Stereo.focalFromFov(deg != 0 ? deg : 50)
+    public var focal: Double {
+        if let k = intrinsics { return k.fy }
+        return LensMath.focalFromFov(fov != 0 ? fov : 50)
     }
 
-    public func model(_ cam: TrackCamera) -> CameraModel {
-        let aspect = aspect[cam] ?? 16.0 / 9.0
-        if let k = intrinsics[cam] {
+    public var model: CameraModel {
+        if let k = intrinsics {
             return .calibrated(aspect: aspect, fx: k.fx, fy: k.fy, cx: k.cx, cy: k.cy, dist: k.dist)
         }
-        return .pinhole(aspect: aspect, focal: focal(cam))
-    }
-
-    /**
-     * Punkt im System der Kamera (Meter, y nach unten, z in Blickrichtung) -> Bildpunkt 0..1 von oben links,
-     * das Gegenstueck zu model(cam).normalize ohne Verzeichnung (fuer die Vorschau). nil hinter der Kamera.
-     */
-    public func project(_ cam: TrackCamera, _ p: Vec3) -> (x: Double, y: Double)? {
-        guard p.z > 1e-3 else { return nil }
-        if let k = intrinsics[cam] { return (k.fx * p.x / p.z + k.cx, k.fy * p.y / p.z + k.cy) }
-        let f = focal(cam), a = aspect[cam] ?? 16.0 / 9.0
-        return (p.x / p.z * f / a + 0.5, p.y / p.z * f + 0.5)
+        return .pinhole(aspect: aspect, focal: focal)
     }
 
     /** Seitenverhaeltnis aus der Bildgroesse nachfuehren (ungueltige Groessen ignorieren). */
-    public mutating func setImageSize(_ cam: TrackCamera, width: Int, height: Int) {
+    public mutating func setImageSize(width: Int, height: Int) {
         guard width > 0, height > 0 else { return }
-        aspect[cam] = Double(width) / Double(height)
+        aspect = Double(width) / Double(height)
     }
 
     /**
@@ -95,10 +76,10 @@ public struct TrackerCameras: Sendable {
      * auch die Verzeichnung, die das Geraet nicht korrigiert. Liefert true, wenn sich etwas geaendert hat.
      */
     @discardableResult
-    public mutating func adopt(_ cam: TrackCamera, app k: LensIntrinsics?) -> Bool {
-        guard let k, k != intrinsics[cam] else { return false }
-        if let have = intrinsics[cam], have.views > 0, abs(have.aspect - k.aspect) < 0.01 { return false }
-        intrinsics[cam] = k
+    public mutating func adopt(app k: LensIntrinsics?) -> Bool {
+        guard let k, k != intrinsics else { return false }
+        if let have = intrinsics, have.views > 0, abs(have.aspect - k.aspect) < 0.01 { return false }
+        intrinsics = k
         return true
     }
 }

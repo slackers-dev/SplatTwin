@@ -3,7 +3,7 @@ import XCTest
 @testable import SplattwinKit
 
 // Aufnahme fuer das Vergleichsvideo Roboter mit MediaPipe gegen Roboter mit GVHMR (scripts/gvhmr-stream).
-// Video als Kamera A, eine Erkennung, zwei Sitzungen: eine mit dem Koerper von MediaPipe, eine mit dem von
+// Video als Kamera, eine Erkennung, zwei Sitzungen: eine mit dem Koerper von MediaPipe, eine mit dem von
 // GVHMR (Pod). Haende, Gesicht und Position kommen in beiden aus derselben Erkennung. Gespeichert werden
 // die Livebilder, wie sie an die Buehne gingen (LiveProtocol.encode), mit der Zeit seit dem Start, dazu
 // die Bildpunkte beider Koerper fuer das Kamerabild. Nur auf Wunsch:
@@ -58,8 +58,8 @@ final class GvhmrVergleichAufnahme: XCTestCase {
             stamps.append(stamp * 1000)
             mpImage.append(f.image.map { img in GvhmrClient.bodyIndices.map { [img[$0].x, img[$0].y, img[$0].visibility] } })
             client.submit(jpeg: jpeg, frame: f)
-            sessionMP.pushA(f)
-            sessionGV.pushA(f)
+            sessionMP.push(f)
+            sessionGV.push(f)
             frameTimes.append(since())
             let wait = t0.addingTimeInterval(Double(i + 1) / fps).timeIntervalSinceNow
             if wait > 0 { Thread.sleep(forTimeInterval: wait) }

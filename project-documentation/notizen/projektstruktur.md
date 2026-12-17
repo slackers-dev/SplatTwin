@@ -1,7 +1,7 @@
 # Saubere Projektstruktur für den Neuaufbau
 
 **Status:** umgesetzt am 25.11.2026 auf dem Branch `refactor/projektstruktur`, mit den Abweichungen unten.
-Der heutige Aufbau steht in [`architektur.md`](architektur.md); dieses Dokument bleibt als Begründung.
+Der heutige Aufbau steht in [`architektur.md`](../../docs/architektur.md); dieses Dokument bleibt als Begründung.
 
 **Veraltet seit 03.12.2026 (Entscheidung 0016):** Im Web gibt es `tracking.html`, `capture.html` und die
 Ordner `src/tracking` und `src/capture` nicht mehr, `src/core` enthält nur noch, was die Bühne braucht.
@@ -24,7 +24,7 @@ den Stand vom 25.11.2026.
 - **Seiten:** `tracking.html` (vorher `index.html`), `viewer.html` (vorher `splat.html`), neu eine
   Startseite `index.html`.
 - **Noch nicht angelegt:** `docs/arbeitspakete.md`. Die Entscheide liegen statt in `docs/entscheide/` in
-  [`project-documentation/entscheidungen/`](../project-documentation/entscheidungen/).
+  [`project-documentation/entscheidungen/`](../entscheidungen/).
 - **CI ohne Swift:** die App-Tests laufen lokal (`make swift-test`).
 
 ## Warum
@@ -201,7 +201,7 @@ Die App wird nicht neu gebaut, `SplattwinKit` ist schon sauber aufgeteilt und ge
 
 ## Offene Punkte für die Review
 
-1. **Avatar-Weg:** Bleibt es beim starren Splat mit Roboter-Gewichten, oder geht es auf SMPL-X/ExAvatar (siehe `notizen-smpl-avatar.md`)? Beim SMPL-Weg fallen `rig.py`, `merge_head.py` und das Roboter-Skinning weitgehend weg. Dieser Entscheid sollte vor dem Umbau fallen.
+1. **Avatar-Weg:** Bleibt es beim starren Splat mit Roboter-Gewichten, oder geht es auf SMPL-X/ExAvatar (siehe `smpl-avatar.md`)? Beim SMPL-Weg fallen `rig.py`, `merge_head.py` und das Roboter-Skinning weitgehend weg. Dieser Entscheid sollte vor dem Umbau fallen.
 2. **Server:** FastAPI statt Standardbibliothek. Das bringt eine Abhängigkeit mehr, dafür Routen, Validierung und SSE ohne Handarbeit.
 3. **Sprache im Code:** Vorschlag: Bezeichner auf Englisch (wie heute schon meistens), Kommentare und Doku auf Deutsch.
 4. **Umzug:** Alles auf einmal auf einem Branch, oder Modul für Modul neben dem alten Code (alter Code zuerst nach `legacy/`)?

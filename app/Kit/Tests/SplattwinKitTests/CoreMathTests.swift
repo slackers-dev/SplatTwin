@@ -29,8 +29,6 @@ enum CoreTesting {
 
     static func project(_ p: Vec3) -> Vec2 { Vec2(p.x / p.z, p.y / p.z) }
 
-    static func toB(_ p: Vec3, _ R: Mat3, _ T: Vec3) -> Vec3 { R.mul(p) + T }
-
     /** Grobes Skelett: 33 Gelenke relativ zur Huefte, Achsen von MediaPipe (y unten), Meter. */
     static func skeleton() -> [Vec3] {
         var pts = (0..<33).map { i -> Vec3 in
@@ -53,31 +51,10 @@ enum CoreTesting {
     }
 }
 
-private func hyp(_ v: Vec3) -> Double { v.norm }
-
 // MARK: - Portierte Unit-Tests
 
 final class CoreMathTests: XCTestCase {
     typealias CT = CoreTesting
-
-    // linalg.test.ts
-    func testLinalgInverseTimesMatrixIsIdentity() throws {
-        let M: LinAlg.Matrix = [[4, 1, 0], [1, 3, 1], [0, 1, 2]]
-        let I = LinAlg.mul(try XCTUnwrap(LinAlg.inverse(M)), M)
-        for i in 0..<3 { for j in 0..<3 { XCTAssertEqual(I[i][j], i == j ? 1 : 0, accuracy: 1e-12) } }
-    }
-
-    func testLinalgSolve() throws {
-        let M: LinAlg.Matrix = [[4, 1, 0], [1, 3, 1], [0, 1, 2]]
-        let x = try XCTUnwrap(LinAlg.solve(M, [1, 2, 3]))
-        let b = LinAlg.mul(M, x.map { [$0] })
-        for i in 0..<3 { XCTAssertEqual(b[i][0], [1, 2, 3][i], accuracy: 1e-12) }
-    }
-
-    func testLinalgSingular() {
-        XCTAssertNil(LinAlg.inverse([[1, 2], [2, 4]]))
-        XCTAssertNil(LinAlg.solve([[1, 2], [2, 4]], [1, 1]))
-    }
 
     // kalman.test.ts
     func testKalmanNilUntilMeasured() {
@@ -163,69 +140,17 @@ final class CoreMathTests: XCTestCase {
         XCTAssertLessThan(x, 0.01)
     }
 
-    // stereo.test.ts
-    private let sR = CT.yaw(-35)
-    private let sT = Vec3(1.1, 0.05, 0.3)
-
-    func testStereoTriangulatesExactly() throws {
-        let X = Vec3(0.2, -0.3, 2.5)
-        let got = try XCTUnwrap(Stereo.triangulate(CT.project(X), CT.project(CT.toB(X, sR, sT)), R: sR, T: sT))
-        for i in 0..<3 { XCTAssertEqual(got[i], X[i], accuracy: 1e-9) }
-    }
-
-    func testStereoNilBehindCamera() {
-        let X = Vec3(0.2, -0.3, -2.5)
-        XCTAssertNil(Stereo.triangulate(CT.project(X), CT.project(CT.toB(X, sR, sT)), R: sR, T: sT))
-    }
-
-    func testStereoUndistort() {
+    // Linse
+    func testLensUndistort() {
         let dist = [0.1, -0.2, 0.001, -0.002, 0.05]
         let x = 0.3, y = -0.2
         let r2 = x * x + y * y
         let radial = 1 + dist[0] * r2 + dist[1] * r2 * r2 + dist[4] * pow(r2, 3)
         let xd = x * radial + 2 * dist[2] * x * y + dist[3] * (r2 + 2 * x * x)
         let yd = y * radial + dist[2] * (r2 + 2 * y * y) + 2 * dist[3] * x * y
-        let u = Stereo.undistort(xd, yd, dist)
+        let u = LensMath.undistort(xd, yd, dist)
         XCTAssertEqual(u.x, x, accuracy: 1e-8)
         XCTAssertEqual(u.y, y, accuracy: 1e-8)
-    }
-
-    func testStereoRodriguesIsRotation() {
-        let Q = Stereo.rodrigues(Vec3(0.3, -0.2, 0.5))
-        let QtQ = Q.transposed.mul(Q)
-        for i in 0..<9 { XCTAssertEqual(QtQ[i], Mat3.identity[i], accuracy: 1e-12) }
-    }
-
-    func testStereoHornFindsRotation() {
-        let a = CT.skeleton()
-        let got = Stereo.hornRotation(a, a.map { sR.mul($0) })
-        for i in 0..<9 { XCTAssertEqual(got[i], sR[i], accuracy: 1e-6) }
-    }
-
-    func testStereoCalibratesFromJoints() throws {
-        var rnd = Mulberry32(seed: 3)
-        let body = CT.skeleton()
-        var frames: [CalibrationFrame] = []
-        for _ in 0..<40 {
-            let hip = Vec3((rnd.next() - 0.5) * 1.2, (rnd.next() - 0.5) * 0.3, 3 + rnd.next() * 1.5)
-            let turn = CT.yaw((rnd.next() - 0.5) * 60)
-            let WA = Measure.calibJoints.map { turn.mul(body[$0]) }
-            let XA = WA.map { hip + $0 }
-            frames.append(CalibrationFrame(nA: XA.map(CT.project), nB: XA.map { CT.project(CT.toB($0, sR, sT)) },
-                                           WA: WA, WB: WA.map { sR.mul($0) }))
-        }
-        let c = try Stereo.calibrate(frames)
-        for i in 0..<9 { XCTAssertEqual(c.R[i], sR[i], accuracy: 5e-4) }
-        XCTAssertEqual(c.baseline, sT.norm, accuracy: 5e-3)
-        XCTAssertLessThan((c.T - sT).norm, 0.02)
-        XCTAssertLessThan(c.rms, 1e-4)
-    }
-
-    func testStereoRejectsTooFewFrames() {
-        XCTAssertThrowsError(try Stereo.calibrate([])) { error in
-            XCTAssertEqual(error as? StereoCalibrationError, .tooFewFrames)
-            XCTAssertTrue(error.localizedDescription.hasPrefix("Zu wenige"))
-        }
     }
 
     // measure.test.ts
@@ -283,72 +208,6 @@ final class CoreMathTests: XCTestCase {
         XCTAssertTrue(Measure.measureMono(world, img, cam: cam).pts.allSatisfy { $0 == nil })
     }
 
-    func testMeasureStereoTriangulates() throws {
-        let body = CT.skeleton()
-        let world = body.map { CT.landmark($0) }
-        let R = CT.yaw(-30)
-        let T = Vec3(1, 0, 0.2)
-        let hip = Vec3(0.2, 0.1, 3)
-        let XA = body.map { hip + $0 }
-        let imgA = XA.map(toImage)
-        let imgB = XA.map { toImage(CT.toB($0, R, T)) }
-        let worldB = body.map { CT.landmark(R.mul($0)) }
-        let m = try XCTUnwrap(Measure.measureStereo(world, imgA, worldB, imgB, pose: StereoPose(R: R, T: T), camA: cam, camB: cam))
-        XCTAssertGreaterThan(m.nTri, 20)
-        let root = try XCTUnwrap(m.root)
-        XCTAssertEqual(root.x, 0.2, accuracy: 5e-7)
-        XCTAssertEqual(-root.z, 3, accuracy: 5e-7)
-        XCTAssertEqual(try XCTUnwrap(m.pts[LM.nose]).y, 0.65, accuracy: 5e-7)
-    }
-
-    // ekf.test.ts
-    private let eR = CT.yaw(-30)
-    private let eT = Vec3(1, 0, 0.2)
-    private let eParams = EKFParams(sigmaA: 2, sigmaZ: 0.01)
-    private func pos(_ t: Double) -> Vec3 { Vec3(0.3 * sin(t / 800), -0.2, 3 + 0.2 * cos(t / 800)) }
-    private func obs(_ n: Vec2) -> [JointObservation?] { [JointObservation(n: n, vis: 1, mono: Vec3(0, 0, 0))] }
-
-    private func track(_ ekf: SkeletonEKF, _ steps: Int) -> Double {
-        var t = 0.0
-        for k in 0..<steps {
-            t += 33
-            if k % 2 == 0 {
-                let p = pos(t)
-                ekf.updateCamera(t: t, obs: obs(CT.project(p)), R: .identity, T: .zero,
-                                 params: EKFParams(sigmaA: 2, sigmaZ: 0.01, initial: { _ in p }))
-            } else {
-                ekf.updateCamera(t: t + 7, obs: obs(CT.project(CT.toB(pos(t + 7), eR, eT))), R: eR, T: eT, params: eParams)
-            }
-        }
-        return t
-    }
-
-    func testEKFFollowsJointFromAlternatingCameras() throws {
-        let ekf = SkeletonEKF(count: 33)
-        let t = track(ekf, 201)
-        XCTAssertLessThan(hyp(try XCTUnwrap(ekf.positions()[0]) - pos(t)), 0.02)
-    }
-
-    func testEKFRejectsOutlier() throws {
-        let ekf = SkeletonEKF(count: 33)
-        let t = track(ekf, 201)
-        let before = try XCTUnwrap(ekf.positions()[0])
-        let n = CT.project(CT.toB(before, eR, eT))
-        ekf.updateCamera(t: t + 1, obs: obs(Vec2(n.x + 0.5, n.y)), R: eR, T: eT, params: eParams)
-        XCTAssertEqual(ekf.rejected, 1)
-        XCTAssertLessThan(hyp(try XCTUnwrap(ekf.positions()[0]) - before), 0.01)
-    }
-
-    func testEKFForgetsLostJoint() {
-        let ekf = SkeletonEKF(count: 33)
-        ekf.updateCamera(t: 0, obs: obs(Vec2(0, 0)), R: .identity, T: .zero,
-                         params: EKFParams(sigmaA: 2, sigmaZ: 0.01, initial: { _ in Vec3(0, 0, 3) }))
-        ekf.updateCamera(t: 500, obs: [], R: .identity, T: .zero, params: eParams)
-        XCTAssertNotNil(ekf.positions()[0])
-        ekf.updateCamera(t: 1500, obs: [], R: .identity, T: .zero, params: eParams)
-        XCTAssertNil(ekf.positions()[0])
-    }
-
     // testing.ts selbst: gleiche Zufallsfolge wie mulberry32 in TypeScript
     func testMulberryMatchesTypeScript() {
         var r = Mulberry32(seed: 1)
@@ -397,7 +256,6 @@ final class CoreMathGoldenTests: XCTestCase {
         return Vec2(num(v[0]), num(v[1]))
     }
     private func vec3s(_ a: Any?) -> [Vec3?] { (a as? [Any] ?? []).map(vec3) }
-    private func mat3(_ a: Any?) -> Mat3 { Mat3(nums(a)) }
     private func landmarks(_ a: Any?) -> [Landmark] {
         (a as? [[String: Any]] ?? []).map { Landmark(x: num($0["x"]), y: num($0["y"]), z: num($0["z"]), visibility: num($0["visibility"])) }
     }
@@ -405,11 +263,6 @@ final class CoreMathGoldenTests: XCTestCase {
         let d = a as? [String: Any] ?? [:]
         return .pinhole(aspect: num(d["aspect"]), focal: num(d["focal"]))
     }
-    private func calibrated(_ a: Any?) -> CameraModel {
-        let d = a as? [String: Any] ?? [:]
-        return .calibrated(aspect: num(d["aspect"]), fx: num(d["fx"]), fy: num(d["fy"]), cx: num(d["cx"]), cy: num(d["cy"]), dist: nums(d["dist"]))
-    }
-
     // --- Vergleiche
     private func close(_ got: Double, _ want: Double, _ tol: Double, _ what: @autoclosure () -> String,
                        file: StaticString = #filePath, line: UInt = #line) {
@@ -443,15 +296,6 @@ final class CoreMathGoldenTests: XCTestCase {
 
     func testFixturesLoaded() {
         XCTAssertFalse(Self.fixtures.isEmpty, "core-math.json nicht gefunden: Generator laufen lassen")
-    }
-
-    func testGoldenLinalg() throws {
-        let d = try section("linalg")
-        let M = (d["M"] as? [Any] ?? []).map(nums)
-        let inv = try XCTUnwrap(LinAlg.inverse(M))
-        let want = (d["inverse"] as? [Any] ?? []).map(nums)
-        for i in 0..<want.count { close(inv[i], want[i], 1e-9, "inverse[\(i)]") }
-        close(try XCTUnwrap(LinAlg.solve(M, nums(d["b"]))), nums(d["solve"]), 1e-9, "solve")
     }
 
     func testGoldenKalman() throws {
@@ -497,28 +341,13 @@ final class CoreMathGoldenTests: XCTestCase {
         }
     }
 
-    func testGoldenStereoParts() throws {
-        let d = try section("stereoParts")
-        let R = mat3(d["R"]), T = try XCTUnwrap(vec3(d["T"]))
-        for (k, c) in (try XCTUnwrap(d["triangulate"] as? [[String: Any]])).enumerated() {
-            let got = Stereo.triangulate(try XCTUnwrap(vec2(c["nA"])), try XCTUnwrap(vec2(c["nB"])), R: R, T: T)
-            close(got, vec3(c["X"]), 1e-9, "triangulate \(k)")
-        }
-        for c in try XCTUnwrap(d["rodrigues"] as? [[String: Any]]) {
-            close(Stereo.rodrigues(try XCTUnwrap(vec3(c["w"]))).e, nums(c["R"]), 1e-12, "rodrigues")
-        }
+    func testGoldenLens() throws {
+        let d = try section("lens")
         for c in try XCTUnwrap(d["undistort"] as? [[String: Any]]) {
-            close(Stereo.undistort(num(c["xd"]), num(c["yd"]), nums(c["dist"])), vec2(c["n"]), 1e-12, "undistort")
+            close(LensMath.undistort(num(c["xd"]), num(c["yd"]), nums(c["dist"])), vec2(c["n"]), 1e-12, "undistort")
         }
-        let horn = try XCTUnwrap(d["horn"] as? [String: Any])
-        let got = Stereo.hornRotation(vec3s(horn["a"]).map { $0! }, vec3s(horn["b"]).map { $0! })
-        close(got.e, nums(horn["R"]), 1e-9, "horn")
-        let st = try XCTUnwrap(d["solveTranslation"] as? [String: Any])
-        let W = vec3s(st["W"]).map { $0! }
-        let n = (st["n"] as? [Any] ?? []).map { vec2($0)! }
-        close(Stereo.solveTranslation(W, n), vec3(st["t"]), 1e-9, "solveTranslation")
         for c in try XCTUnwrap(d["focalFromFov"] as? [[String: Any]]) {
-            close(Stereo.focalFromFov(num(c["fov"])), num(c["focal"]), 1e-12, "focalFromFov")
+            close(LensMath.focalFromFov(num(c["fov"])), num(c["focal"]), 1e-12, "focalFromFov")
         }
     }
 
@@ -533,93 +362,6 @@ final class CoreMathGoldenTests: XCTestCase {
             close(m.pts, vec3s(want["pts"]), 1e-9, "mono pts \(k)")
             close(m.vis, nums(want["vis"]), 1e-12, "mono vis \(k)")
             close(m.root, vec3(want["root"]), 1e-9, "mono root \(k)")
-            XCTAssertEqual(m.nTri, 0)
-        }
-    }
-
-    private func checkCalibrationFrame(_ got: CalibrationFrame?, _ want: Any?, _ k: Int) {
-        guard let w = want as? [String: Any] else {
-            XCTAssertNil(got, "calibrationFrame \(k)")
-            return
-        }
-        guard let got else { return XCTFail("calibrationFrame \(k) fehlt") }
-        let nA = (w["nA"] as? [Any] ?? []).map(vec2), nB = (w["nB"] as? [Any] ?? []).map(vec2)
-        XCTAssertEqual(got.nA.count, nA.count)
-        for i in 0..<min(got.nA.count, nA.count) {
-            close(got.nA[i], nA[i], 1e-9, "cf nA \(k)/\(i)")
-            close(got.nB[i], nB[i], 1e-9, "cf nB \(k)/\(i)")
-        }
-        close(got.WA.map { $0 }, vec3s(w["WA"]), 1e-12, "cf WA \(k)")
-        close(got.WB.map { $0 }, vec3s(w["WB"]), 1e-12, "cf WB \(k)")
-    }
-
-    func testGoldenMeasureStereoAndCalibrationFrame() throws {
-        let d = try section("stereo")
-        let camA = pinhole(d["camA"]), camB = calibrated(d["camB"])
-        let pose = StereoPose(R: mat3(d["R"]), T: try XCTUnwrap(vec3(d["T"])))
-        for (k, c) in (try XCTUnwrap(d["cases"] as? [[String: Any]])).enumerated() {
-            let wA = landmarks(c["worldA"]), iA = landmarks(c["imgA"]), wB = landmarks(c["worldB"]), iB = landmarks(c["imgB"])
-            let m = Measure.measureStereo(wA, iA, wB, iB, pose: pose, camA: camA, camB: camB)
-            if let want = c["measurement"] as? [String: Any] {
-                let m = try XCTUnwrap(m)
-                close(m.pts, vec3s(want["pts"]), 1e-9, "stereo pts \(k)")
-                close(try XCTUnwrap(m.abs), vec3s(want["abs"]), 1e-9, "stereo abs \(k)")
-                close(m.vis, nums(want["vis"]), 1e-12, "stereo vis \(k)")
-                close(m.root, vec3(want["root"]), 1e-9, "stereo root \(k)")
-                XCTAssertEqual(m.nTri, Int(num(want["nTri"])), "nTri \(k)")
-            } else {
-                XCTAssertNil(m)
-            }
-            checkCalibrationFrame(Measure.calibrationFrame(wA, iA, wB, iB, camA: camA, camB: camB), c["calibrationFrame"], k)
-        }
-    }
-
-    func testGoldenCalibrate() throws {
-        let d = try section("calibrate")
-        let frames = try XCTUnwrap(d["frames"] as? [[String: Any]]).map { f in
-            CalibrationFrame(nA: (f["nA"] as? [Any] ?? []).map { vec2($0)! }, nB: (f["nB"] as? [Any] ?? []).map { vec2($0)! },
-                             WA: vec3s(f["WA"]).map { $0! }, WB: vec3s(f["WB"]).map { $0! })
-        }
-        let c = try Stereo.calibrate(frames)
-        let want = try XCTUnwrap(d["result"] as? [String: Any])
-        close(c.R.e, nums(want["R"]), 1e-6, "R")
-        close(c.T, vec3(want["T"]), 1e-6, "T")
-        close(c.rms, num(want["rms"]), 1e-6, "rms")
-        close(c.baseline, num(want["baseline"]), 1e-6, "baseline")
-        XCTAssertEqual(c.pairs, Int(num(want["pairs"])))
-        XCTAssertEqual(c.frames, Int(num(want["frames"])))
-    }
-
-    func testGoldenEKFSixtyFramesTwoCameras() throws {
-        let d = try section("ekf")
-        let camA = pinhole(d["camA"]), camB = calibrated(d["camB"])
-        let R = mat3(d["R"]), T = try XCTUnwrap(vec3(d["T"]))
-        let pd = try XCTUnwrap(d["params"] as? [String: Any])
-        let sigmaA = num(pd["sigmaA"]), sigmaZ = num(pd["sigmaZ"])
-        let frames = try XCTUnwrap(d["frames"] as? [[String: Any]])
-        XCTAssertEqual(frames.count, 60)
-        let ekf = SkeletonEKF(count: 33)
-        var initial: [Vec3?]?
-
-        func check(_ want: Any?, _ what: String) throws {
-            let w = try XCTUnwrap(want as? [String: Any])
-            close(ekf.positions(), vec3s(w["positions"]), 1e-9, "\(what) positions")
-            XCTAssertEqual(ekf.rejected, Int(num(w["rejected"])), "\(what) rejected")
-            close(ekf.offset, vec3(w["offset"]), 1e-9, "\(what) offset")
-        }
-
-        for (k, f) in frames.enumerated() {
-            let wA = landmarks(f["worldA"]), iA = landmarks(f["imgA"]), wB = landmarks(f["worldB"]), iB = landmarks(f["imgB"])
-            if k == 0 {
-                initial = Measure.measureStereo(wA, iA, wB, iB, pose: StereoPose(R: R, T: T), camA: camA, camB: camB)?.abs
-            }
-            let initFn: ((Int) -> Vec3?)? = initial.map { arr in { i in arr[i] } }
-            ekf.updateCamera(t: num(f["tA"]), obs: Measure.buildObs(wA, iA, cam: camA, R: nil), R: .identity, T: .zero,
-                             params: EKFParams(sigmaA: sigmaA, sigmaZ: sigmaZ, initial: initFn))
-            try check(f["afterA"], "Bild \(k) A")
-            ekf.updateCamera(t: num(f["tB"]), obs: Measure.buildObs(wB, iB, cam: camB, R: R), R: R, T: T,
-                             params: EKFParams(sigmaA: sigmaA, sigmaZ: sigmaZ))
-            try check(f["afterB"], "Bild \(k) B")
         }
     }
 }
