@@ -161,9 +161,12 @@ def main() -> None:
             pb = pose_boxes(i)
             confs = np.full(len(pb), np.nan)
             boxes = np.array([b for _, b in pb]).reshape(-1, 4)
-            sets = []
+            sets, offsets, scales = [], [], []
             for r, b in pb:
                 crop, cb = live_crop(img, b)
+                sc = args.crop / (2 * (b[2] - b[0]))
+                scales.append(sc)
+                offsets.append(args.crop / 2 - (b[:2] + b[2:]) / 2 * sc)
                 kb.append(
                     len(
                         cv2.imencode(
@@ -212,6 +215,15 @@ def main() -> None:
                     k = out["pred_keypoints_3d"][n].float().cpu().numpy()
                     if not is_right:
                         k[:, 0] *= -1
+                    # 2D-Punkte im Bild (Pixel): normiert im Ausschnitt des Netzes, linke Haende gespiegelt
+                    k2 = out["pred_keypoints_2d"][n].float().cpu().numpy().copy()
+                    k2[:, 0] *= 1 if is_right else -1
+                    k2 = (
+                        k2 * float(batch["box_size"][n])
+                        + batch["box_center"][n].float().cpu().numpy()
+                    )
+                    if detector is None:
+                        k2 = (k2 - offsets[len(hands)]) / scales[len(hands)]
                     hands.append(
                         {
                             "right": is_right,
@@ -222,6 +234,7 @@ def main() -> None:
                             "global_orient": go.round(5).tolist(),
                             "hand_pose": hp.round(5).tolist(),
                             "keypoints_3d": k.round(4).tolist(),
+                            "keypoints_2d": k2.round(1).tolist(),
                         }
                     )
         torch.cuda.synchronize()
