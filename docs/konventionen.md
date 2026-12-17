@@ -6,8 +6,8 @@
 |---|---|---|---|
 | MediaPipe-Bildpunkte (`landmarks`) | x nach rechts, y nach unten, Ursprung oben links | Anteil an Bildbreite bzw. -höhe (0..1) | Erkennung |
 | MediaPipe-Weltpunkte (`worldLandmarks`) | x, y nach unten, z von der Kamera weg; Ursprung Mitte der Hüfte | Meter | Erkennung |
-| Kamera | x nach rechts, y nach unten, z in Blickrichtung | Meter | `core/stereo`, `core/ekf` |
-| Normierte Bildkoordinaten | n = [X/Z, Y/Z] (entzerrt) | – | Triangulation, EKF |
+| Kamera | x nach rechts, y nach unten, z in Blickrichtung | Meter | `Tracking/Core/Measure.swift` |
+| Normierte Bildkoordinaten | n = [X/Z, Y/Z] (entzerrt) | – | `Tracking/Core/LensMath.swift`, Triangulation in `geometry/rays.py` |
 | Avatar (wie three.js) | x = links der Person, y oben, z zum Betrachter | Meter | `avatar/`, Live-Frame |
 | COLMAP | Welt → Kamera: x_cam = R x_world + t, Zentrum C = −Rᵀt | beliebig | `io/colmap` |
 | Splat-Welt (`splat.json`) | y oben, Füsse bei y = 0, Person schaut nach +z, mittig in x und z | Meter | Lauf-Ordner |

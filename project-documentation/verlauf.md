@@ -9,8 +9,10 @@ Neueste Einträge oben. Pro Eintrag: Datum, was passiert ist, Links.
 - Das README erzählt jetzt diesen Weg. Alles andere steht in [`versuche.md`](versuche.md): was es war,
   warum es nicht geblieben ist, wo man es findet.
 - `docs/` beschreibt nur noch den heutigen Stand. Ältere Notizen und Pläne liegen in [`notizen/`](notizen/).
-- Mac-App: Unter «Tracking» wählt man eine Kamera. Kamera B, Stereo-Kalibrierung und EasyMocap stehen im
-  zugeklappten Kasten «Versuche». Am Code des Trackers ist nichts geändert.
+- Die zweite Kamera (Stereo-Kalibrierung, Triangulation, EKF) und EasyMocap sind aus dem Code entfernt:
+  App, Tests, Vertrag `easymocap-stream`, `scripts/easymocap-live` und `scripts/vergleich-3kam`. Der Tracker
+  rechnet mit einer Kamera dieselben Zahlen wie vorher (Vergleich mit den eingefrorenen Werten des
+  Browser-Prototyps). Der letzte Stand mit beiden liegt im Git-Tag `versuche-stereo-easymocap`.
 - Lokales `main` und GitHub waren auseinandergelaufen (lokal das Bühnenvideo, auf GitHub EasyMocap) und
   sind auf dem Branch `chore/abgabe-aufraeumen` zusammengeführt.
 

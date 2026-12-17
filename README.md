@@ -27,8 +27,9 @@ Live
 Stand am 17.12.2026: Alle drei Teile laufen. Offen ist, welcher Avatar-Weg bleibt, dass das Tracking mit
 GVHMR einen GPU-Server braucht und etwa eine halbe Sekunde verzögert, und ein Test mit allem zusammen live.
 
-**Versuche, die nicht im Endstand sind** (zweite Kamera, EasyMocap, Tracking im Browser und andere), stehen
-mit Begründung in [`project-documentation/versuche.md`](project-documentation/versuche.md).
+**Was wir sonst ausprobiert haben** (zweite Kamera, EasyMocap, Tracking im Browser und andere), steht mit
+Begründung in [`project-documentation/versuche.md`](project-documentation/versuche.md). Der Code zur
+zweiten Kamera und zu EasyMocap ist nicht mehr im Repo (Git-Tag `versuche-stereo-easymocap`).
 
 ## Aufbau des Repos
 

@@ -5,8 +5,9 @@
 > Chrome der Engpass war und der Code doppelt gepflegt werden musste.
 >
 > - **Gilt weiter:** die Antwort in Kürze (Geometrie, Formel für den Tiefenfehler) und die Beobachtung zum
->   Kalibrierfehler. Kalibrierung aus den Gelenken, EKF und One-Euro-Filter laufen heute in Swift
->   (`app/Kit/Sources/SplattwinKit/Tracking/Core/Stereo.swift`, `EKF.swift`, `OneEuro.swift`).
+>   Kalibrierfehler. Der One-Euro-Filter läuft heute in Swift (`app/Kit/Sources/SplattwinKit/Tracking/Core/OneEuro.swift`).
+> - **Entfernt am 17.12.2026:** die zweite Kamera in der Mac-App (Kalibrierung aus den Gelenken, EKF). Der
+>   letzte Stand liegt im Git-Tag `versuche-stereo-easymocap`, siehe [`../versuche.md`](../versuche.md).
 > - **Verworfen und entfernt:** die rektifizierte Ansicht mit Genauigkeitsanzeige (hing an der
 >   Tracking-Seite, als Messwerkzeug für die Präsentation gedacht, im Betrieb nicht gebraucht), die
 >   Erkennung in Hintergrund-Strängen des Browsers und die Brücke der Mac-App (Port 8932).

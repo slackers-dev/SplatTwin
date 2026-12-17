@@ -24,14 +24,7 @@ es sie nicht.
 | `pod-do/wilor_video.py` | Finger eines Videos mit WiLoR, offline | Entscheidung 0021 |
 | `gvhmr-stream/client.py` | Test-Client für den GVHMR-Server: Video wie eine Kamera abspielen | Entscheidung 0017 |
 | `gvhmr-stream/vergleich_video.py`, `roboter_video.py` | Vergleichsvideos MediaPipe gegen GVHMR, im Kamerabild und mit Robotern | `data/gvhmr/vergleich/` |
+| `gvhmr-stream/mediapipe_punkte.py`, `pod-do/gvhmr_lift_sim.py` | Reicht das GVHMR-Netz allein mit den Punkten von MediaPipe, ohne GPU-Server? | [Versuche](../project-documentation/versuche.md#nur-das-gvhmr-netz-ohne-gpu-server) |
 
-## Versuche
-
-Nicht Teil des gezeigten Stands, siehe [`project-documentation/versuche.md`](../project-documentation/versuche.md).
-
-| Ordner oder Datei | Versuch |
-|---|---|
-| [`easymocap-live/`](easymocap-live/README.md) | EasyMocap live: Server für zwei Kameras auf dem Mac, dazu ein Versuch mit einer Kamera |
-| [`vergleich-3kam/`](vergleich-3kam/README.md) | Vergleich von MediaPipe, EasyMocap und GVHMR an einer Aufnahme mit drei Kameras (vorbereitet, Aufnahme fehlt) |
-| `gvhmr-stream/easymocap_mono.py`, `varianten_video.py` | EasyMocap mit einer Kamera und das Vergleichsvideo aller Varianten |
-| `gvhmr-stream/mediapipe_punkte.py`, `pod-do/gvhmr_lift_sim.py` | Nur das GVHMR-Netz mit den Punkten von MediaPipe, ohne GPU-Server |
+Die Skripte zu EasyMocap und zum Vergleich mit drei Kameras sind entfernt (Git-Tag
+`versuche-stereo-easymocap`), siehe [`project-documentation/versuche.md`](../project-documentation/versuche.md).

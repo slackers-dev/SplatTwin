@@ -13,8 +13,8 @@ SplatTwin (Modul CVAI): eine Person als Gaussian Splat aufnehmen und live per Ka
 | [`contracts/README.md`](contracts/README.md) | Datenformate zwischen den Teilen |
 | [`app/README.md`](app/README.md) | Mac- und iPhone-App |
 | [`project-documentation/`](project-documentation/) | Verlauf und Entscheidungen des Projekts |
-| [`project-documentation/versuche.md`](project-documentation/versuche.md) | Was nicht zum gezeigten Stand gehört (zweite Kamera, EasyMocap, Browser-Prototyp) |
-| [`scripts/README.md`](scripts/README.md) | Skripte: GPU-Pod, Messungen, Versuche |
+| [`project-documentation/versuche.md`](project-documentation/versuche.md) | Was wir ausprobiert und wieder entfernt haben (zweite Kamera, EasyMocap, Browser-Prototyp) |
+| [`scripts/README.md`](scripts/README.md) | Skripte: GPU-Pod, Messungen |
 
 Vor Änderungen an einem Teil den passenden Abschnitt in `docs/architektur.md` lesen.
 
@@ -55,8 +55,8 @@ Vor jedem Commit `make check`.
 ## Hinweise
 
 - Gezeigter Stand: Avatar auf SMPL-X (LHM++, ExAvatar) oder als Mesh (Avaturn), Tracking mit einer Kamera
-  (MediaPipe, dazu GVHMR und WiLoR auf dem Pod). Zweite Kamera (Stereo) und EasyMocap sind Versuche: Der Code
-  bleibt, steht in der App aber im zugeklappten Kasten «Versuche».
+  (MediaPipe, dazu GVHMR und WiLoR auf dem Pod). Zweite Kamera (Stereo) und EasyMocap waren Versuche und
+  sind entfernt; der letzte Stand liegt im Git-Tag `versuche-stereo-easymocap`.
 - Aufnahme und Live-Tracking laufen nur in der Mac-App, der Browser zeigt Bühne, Regie und Viewer
   (Entscheidung 0016). Der frühere Browser-Prototyp liegt im Git-Tag `browser-prototyp`.
 - Ohne Kamera testen: Mac-App mit `--video <datei> --auto --stumm` (siehe `app/README.md`).

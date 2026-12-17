@@ -135,28 +135,8 @@ werden gemerkt (UserDefaults, Schlüssel `tracking.*`).
 Code: `Kit/Sources/SplattwinKit/Tracking/` (Tracker, Sitzung, Ablage, Schachbrett), `Mac/TrackingModel.swift`
 und `Mac/TrackingView.swift`. Während einer Aufnahme lässt sich das Tracking nicht starten und umgekehrt.
 
-### Versuche: zweite Kamera und EasyMocap
-
-Nicht Teil des gezeigten Wegs, siehe
-[`../project-documentation/versuche.md`](../project-documentation/versuche.md). In der App stehen beide
-unter «Tracking» im zugeklappten Kasten «Versuche: zweite Kamera, EasyMocap».
-
-**Zweite Kamera (Stereo):** Im Kasten eine Kamera B wählen (wählt man als Kamera die, die gerade B ist,
-fällt B weg). Abstand der Kameras mit dem Messband eintragen, «Stereo kalibrieren (12 s)» drücken und sich
-12 Sekunden bewegen, sodass beide Kameras die Person ganz sehen. Der Tracker trianguliert dann die Gelenke
-aus beiden Bildern. Die Kalibrierung wird gespeichert und beim nächsten Start wieder verwendet, solange
-dieselben Kameras mit denselben Kameradaten (Linse, Format, Ausrichtung) dastehen; sonst meldet die App,
-dass neu kalibriert werden muss. Unter «Status» steht dann der Modus (Stereo oder eine Kamera) und wie viel
-älter Bild B ist.
-
-**Körper von EasyMocap** (Entscheidung 0019): Mit Kamera B und
-Stereo-Kalibrierung passt ein Server auf diesem Mac das Körpermodell SMPL an die Punkte beider Kameras an,
-etwa 10 ms pro Bild, mit 3 Bildern (100 ms) Verzögerung. Die App rechnet B auf die Aufnahmezeit von A um
-(`LiveTrackingSession.easymocapRequest`) und setzt den Körper wie bei GVHMR zusammen (`pushRemote`). Ohne
-Kalibrierung oder ohne Bilder von B bleibt sie bei MediaPipe, der Grund steht unter «Status». Einmal
-`make easymocap-setup`; bei leerem Feld «Server» startet die App `scripts/easymocap-live/server.py` selbst.
-Test ohne Kamera (Server läuft, Daten aus `scripts/easymocap-live/fixture.py`):
-`SPLATTWIN_EASYMOCAP_TEST=1 swift test --filter EasymocapLiveTests` in `Kit`.
+Eine zweite Kamera (Stereo) und der Körper von EasyMocap waren Versuche und sind nicht mehr in der App,
+siehe [`../project-documentation/versuche.md`](../project-documentation/versuche.md).
 
 ## Aufbau
 
@@ -174,9 +154,9 @@ app/
     CaptureStore.swift  Metadatei, Ablage, Pipeline starten, Qualitätsbericht
     Detection/          Erkennung pro Kamera (MediaPipe als CoreML, Vision für Hände und Gesicht),
                         Beobachtung für die geführte Aufnahme
-    Tracking/           Tracker, Filter, Körperregeln, Prior, Live-Sitzung, Ablage (und Stereo, ein Versuch)
+    Tracking/           Tracker, Filter, Körperregeln, Prior, Live-Sitzung, Ablage
     Live/               Livebild Version 2, Sender an den Server (/ws/send) mit Presenter-Login,
-                        Körper vom Server (GVHMR, als Versuch EasyMocap), Gelenk- und Fingerwinkel
+                        Körper vom Server (GVHMR), Gelenk- und Fingerwinkel
   iOS/        iPhone-App
   Mac/        Mac-App
     SplattwinApp.swift    Fenster und Seitenleiste
@@ -228,10 +208,10 @@ verworfen.
 cd app/Kit && swift test
 ```
 
-Rund 200 Tests: Pakete, Uhrenabgleich, Kopplung mit falschem Code, Livebild, Aufnahme und
+Rund 170 Tests: Pakete, Uhrenabgleich, Kopplung mit falschem Code, Livebild, Aufnahme und
 Dateiübertragung über die echte verschlüsselte Verbindung (Kameraseite und Mac-Seite im selben Prozess),
 Wiederverbinden, der geführte Ablauf mit nachgestellten Beobachtungen, Metadatei, Qualitätsbericht;
-Filter, Stereo und Tracker gegen eingefrorene Zahlen des Browser-Prototyps
+Filter und Tracker gegen eingefrorene Zahlen des Browser-Prototyps
 (`Kit/Tests/fixtures-gen/README.md`), Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos.
 Tests mit Videos oder dem Modell werden übersprungen, wenn die Dateien fehlen.
 

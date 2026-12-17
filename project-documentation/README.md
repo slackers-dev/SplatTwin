@@ -47,7 +47,7 @@ Wie der Code funktioniert, steht in [`../docs/`](../docs/).
 | [0016](entscheidungen/0016-ein-weg-statt-zwei.md) | Ein Weg statt zwei: Aufnahme und Tracking nur noch in der Mac-App | angenommen | 03.12.2026 |
 | [0017](entscheidungen/0017-gvhmr-live-ueber-den-pod.md) | Körper live mit GVHMR auf dem Pod, mit kurzer Verzögerung | angenommen | 04.12.2026 |
 | [0018](entscheidungen/0018-regeln-fuer-die-haende.md) | Regeln für die Hände wie für den Körper | angenommen | 04.12.2026 |
-| [0019](entscheidungen/0019-easymocap-live-zwei-kameras.md) | Körper live mit EasyMocap aus zwei Kameras, auf dem Mac | Versuch, nicht im gezeigten Stand | 04.12.2026 |
+| [0019](entscheidungen/0019-easymocap-live-zwei-kameras.md) | Körper live mit EasyMocap aus zwei Kameras, auf dem Mac | Versuch, Code entfernt am 17.12.2026 | 04.12.2026 |
 | [0020](entscheidungen/0020-gelenkwinkel-von-gvhmr.md) | Gelenkwinkel von GVHMR direkt auf den Avatar | angenommen | 14.12.2026 |
 | [0021](entscheidungen/0021-finger-mit-wilor.md) | Finger als MANO-Winkel aus WiLoR | angenommen | 14.12.2026 |
 

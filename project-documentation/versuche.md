@@ -13,9 +13,9 @@ und Messungen stehen in den verlinkten Entscheidungen und Notizen.
 | [Avatar mit generativer KI verfeinern](#avatar-mit-generativer-ki-verfeinern) | Avatar | nur Recherche | Notiz |
 | [Tracking im Browser](#tracking-im-browser) | Tracking | entfernt | Git-Tag `browser-prototyp` |
 | [Körper mit Apple Vision](#körper-mit-apple-vision) | Tracking | entfernt | Entscheidung 0013 |
-| [Zweite Kamera (Stereo)](#zweite-kamera-stereo) | Tracking | im Code, in der App zugeklappt | `app/Kit/…/Tracking/Core/` |
+| [Zweite Kamera (Stereo)](#zweite-kamera-stereo) | Tracking | ausprobiert, entfernt | Git-Tag `versuche-stereo-easymocap` |
 | [Rektifizierung und dichtes Stereo](#rektifizierung-und-dichtes-stereo) | Tracking | entfernt | Git-Tag `browser-prototyp` |
-| [EasyMocap](#easymocap) | Tracking | im Code, in der App zugeklappt | `scripts/easymocap-live/` |
+| [EasyMocap](#easymocap) | Tracking | ausprobiert, entfernt | Git-Tag `versuche-stereo-easymocap` |
 | [Nur das GVHMR-Netz, ohne GPU-Server](#nur-das-gvhmr-netz-ohne-gpu-server) | Tracking | gemessen, verworfen | `scripts/pod-do/gvhmr_lift_sim.py` |
 
 ## Avatar
@@ -69,20 +69,19 @@ Person nur noch, wenn sie verloren ist, und erkennt Hände und Gesicht.
 
 ### Zweite Kamera (Stereo)
 
-Idee: Mit einer Kamera ist die Tiefe nur geschätzt. Eine zweite Kamera (z. B. das Handy neben der Webcam)
-misst sie. Der Tracker kalibriert die beiden Kameras aus den Gelenken der Person (12 s bewegen, ohne
-Schachbrett), trianguliert die Punkte, und ein erweiterter Kalman-Filter korrigiert mit jedem Bildpunkt
-einzeln.
+Ausprobiert: Mit einer Kamera ist die Tiefe nur geschätzt, eine zweite Kamera (z. B. das Handy neben der
+Webcam) misst sie. Der Tracker kalibrierte die beiden Kameras aus den Gelenken der Person (12 s bewegen,
+ohne Schachbrett), triangulierte die Punkte, und ein erweiterter Kalman-Filter korrigierte mit jedem
+Bildpunkt einzeln.
 
-**Warum nicht im gezeigten Stand:** Das Ziel war, dass es mit einer Webcam oder einem Handy geht, und mit
-GVHMR liefert schon eine Kamera ruhige Gelenkwinkel. Am 15.12.2026 haben wir die zweite Kamera darum aus
-dem Umfang des Projekts genommen. Wie viel genauer zwei Kameras wirklich sind, haben wir nie an einer
-echten Aufnahme gegen eine dritte Kamera gemessen: Der Vergleich war vorbereitet
-(`scripts/vergleich-3kam`), die Aufnahme fehlt.
+**Warum nicht geblieben:** Das Ziel war, dass es mit einer Webcam oder einem Handy geht, und mit GVHMR
+liefert schon eine Kamera ruhige Gelenkwinkel. Am 15.12.2026 haben wir die zweite Kamera aus dem Umfang
+des Projekts genommen. Wie viel genauer zwei Kameras wirklich sind, haben wir nie an einer echten Aufnahme
+gegen eine dritte Kamera gemessen: Der Vergleich war vorbereitet, die Aufnahme fehlt.
 
-**Wo:** Der Code ist in der App geblieben (`app/Kit/Sources/SplattwinKit/Tracking/Core/Stereo.swift`,
-`EKF.swift`, `Tracker.swift`) und getestet. In der Oberfläche steht er unter «Tracking» im zugeklappten
-Kasten «Versuche: zweite Kamera, EasyMocap». [Notizen zum Zwei-Kamera-Tracking](notizen/stereo-tracking.md).
+**Wo:** Nach der Präsentation aus dem Code entfernt (17.12.2026). Der letzte Stand mit zweiter Kamera
+liegt im Git-Tag `versuche-stereo-easymocap` (`app/Kit/Sources/SplattwinKit/Tracking/Core/Stereo.swift`,
+`EKF.swift`, `scripts/vergleich-3kam/`). [Notizen zum Zwei-Kamera-Tracking](notizen/stereo-tracking.md).
 
 ### Rektifizierung und dichtes Stereo
 
@@ -97,27 +96,26 @@ entfernt. [Entscheidung 0010](entscheidungen/0010-rektifizierung-als-messwerkzeu
 
 ### EasyMocap
 
-[EasyMocap](https://github.com/zju3dv/EasyMocap) passt das Körpermodell SMPL an erkannte Punkte an. Drei
-Versuche damit:
+Ausprobiert: [EasyMocap](https://github.com/zju3dv/EasyMocap) passt das Körpermodell SMPL an erkannte
+Punkte an. Drei Versuche damit:
 
 1. **Offline mit einer Kamera** (Kevin, Branch `feat/avaturn-easymocap`): auf dem GPU-Pod über das ganze
    Video. Die Tiefe war schlecht (Knie dauernd etwa 30° gebeugt), und es gibt nur SMPL ohne Hände.
 2. **Live mit zwei Kameras auf dem Mac**
    ([Entscheidung 0019](entscheidungen/0019-easymocap-live-zwei-kameras.md)): Ein kleiner Server
-   trianguliert die Punkte beider Kameras und passt SMPL über ein gleitendes Fenster an, mit einem eigenen
-   Gauss-Newton-Verfahren in etwa 10 ms pro Bild, ohne GPU. Mit künstlichen Daten 19 mm Fehler statt 45 mm
-   beim blossen Triangulieren. Mit echten Kameras nie gemessen.
-3. **Live mit einer Kamera**, nur simuliert, im Vergleich mit MediaPipe und GVHMR auf derselben Aufnahme
-   (`scripts/gvhmr-stream/varianten_video.py`). Die Tiefe zittert weniger als bei MediaPipe, aber mehr als
-   bei GVHMR, und die Ergebnisse von GVHMR und EasyMocap liegen etwa 10 cm auseinander, ohne dass sich
-   mit einer Kamera sagen liesse, welches stimmt.
+   triangulierte die Punkte beider Kameras und passte SMPL über ein gleitendes Fenster an, in etwa 10 ms
+   pro Bild, ohne GPU. Mit künstlichen Daten 19 mm Fehler statt 45 mm beim blossen Triangulieren. Mit
+   echten Kameras nie gemessen.
+3. **Live mit einer Kamera**, nur simuliert, im Vergleich mit MediaPipe und GVHMR auf derselben Aufnahme.
+   Die Tiefe zittert weniger als bei MediaPipe, aber mehr als bei GVHMR, und die Ergebnisse von GVHMR und
+   EasyMocap liegen etwa 10 cm auseinander, ohne dass sich mit einer Kamera sagen liesse, welches stimmt.
 
-**Warum nicht im gezeigten Stand:** Seine Stärke hat EasyMocap mit mehreren kalibrierten Kameras, und die
-zweite Kamera ist selbst nur ein Versuch (oben). Mit einer Kamera ist GVHMR besser und liefert SMPL-X.
+**Warum nicht geblieben:** Seine Stärke hat EasyMocap mit mehreren kalibrierten Kameras, und die zweite
+Kamera ist selbst weggefallen (oben). Mit einer Kamera ist GVHMR besser und liefert SMPL-X.
 
-**Wo:** `scripts/easymocap-live/` (Server, Messungen), `scripts/vergleich-3kam/`, in der App
-`EasymocapClient.swift` und `app/Mac/EasymocapServer.swift`, Vertrag `contracts/easymocap-stream`. In der
-Oberfläche im selben zugeklappten Kasten wie die zweite Kamera.
+**Wo:** Nach der Präsentation aus dem Code entfernt (17.12.2026). Der letzte Stand liegt im Git-Tag
+`versuche-stereo-easymocap` (`scripts/easymocap-live/`, `scripts/gvhmr-stream/varianten_video.py`, in der
+App `EasymocapClient.swift`, Vertrag `contracts/easymocap-stream`).
 
 ### Nur das GVHMR-Netz, ohne GPU-Server
 

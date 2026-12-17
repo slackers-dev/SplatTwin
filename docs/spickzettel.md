@@ -64,9 +64,6 @@ poddo logs -f                                                          # warten 
 Dann in der App unter «Einstellungen» «Körper: GVHMR (Pod)». Danach `poddo down gvhmr`, sonst kostet der
 Pod weiter. Einzelheiten: [`../scripts/pod-do/README.md`](../scripts/pod-do/README.md#gvhmr-live-streaming-server).
 
-Zweite Kamera und EasyMocap sind Versuche und stehen in der App im zugeklappten Kasten «Versuche»
-([`../app/README.md`](../app/README.md#versuche-zweite-kamera-und-easymocap)).
-
 **Zweiter Presenter** (eigener Mac, der Server läuft beim ersten): unter «Bühne» bei «Server» die
 Presenter-Adresse eintragen (`present.splattwin.<domain>`, im selben WLAN `http://present.<adresse>:8931`),
 das Passwort seines Platzes und den Namen des Laufs. Der Lauf muss auf dem Rechner des Servers liegen.

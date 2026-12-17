@@ -35,9 +35,8 @@ Livebild (`contracts/live-frame`). Alle drei Teile lassen sich getrennt entwicke
 mit vorhandenen Fotos oder Aufnahmen, das Tracking mit einem Video als Kamera, die Bühne mit einem
 vorhandenen Lauf.
 
-Was nicht zum gezeigten Stand gehört (zweite Kamera, EasyMocap), steht in
-[`../project-documentation/versuche.md`](../project-documentation/versuche.md) und ist hier als Versuch
-markiert.
+Was wir ausprobiert und wieder entfernt haben (zweite Kamera, EasyMocap, Tracking im Browser), steht in
+[`../project-documentation/versuche.md`](../project-documentation/versuche.md).
 
 Aufnahme und Tracking gab es bis Entscheidung 0016 auch im Browser (`capture.html`, `tracking.html`).
 Dieser Prototyp ist entfernt; der letzte Stand liegt im Git-Tag `browser-prototyp`.
@@ -163,9 +162,9 @@ Die Erkennung ist für Aufnahme und Tracking dieselbe: ein `CameraPoseDetector` 
 CameraSource (Mac-Kamera 4:3, iPhone 0,5×)  →  JPEG mit Aufnahmezeit
   → CameraPoseDetector         Körper: MediaPipe heavy (CoreML) auf einem Ausschnitt um die Person,
                                geglättet wie MediaPipe; Vision nur zum Wiederfinden, für Hände und Gesicht
-  → LiveTracker.stepA
+  → LiveTracker.step
       MeasurementGate          Sprungsperre, vertauschte Arme/Beine
-      Kalman bzw. EKF, One-Euro, PoseHold (verlorene Gelenke einfrieren)
+      Kalman, One-Euro, PoseHold (verlorene Gelenke einfrieren)
       applyPrior               gelernter Posen-Prior (CMU): unsichere und unpassende Glieder ergänzen
       constrainBody            Knochenlängen (vom Avatar, rig.json) und Gelenkwinkel
       limitBody                Hände nicht in Rumpf und Kopf, Knie nicht durchgestreckt
@@ -178,12 +177,6 @@ Körper, Hände, Gesicht und Position bleiben aus der eigenen Erkennung. Mit dem
 Gelenkwinkel von SMPL-X (0020) und die Fingerwinkel von WiLoR (0021) und gehen im Livebild mit (`rot`,
 `handRot`). Nach 1 s ohne Antwort rechnet die App wieder mit MediaPipe.
 
-**Versuche im Code.** Mit einer zweiten Kamera kalibriert der Tracker beide aus den Gelenken der Person
-(12 s bewegen) und trianguliert; der EKF korrigiert mit jedem Bildpunkt einzeln (`Tracking/Core/Stereo.swift`,
-`EKF.swift`). Darauf baut EasyMocap auf dem Mac auf (0019, `EasymocapClient`, `scripts/easymocap-live`): Es
-passt SMPL an die Punkte beider Kameras an und liefert den Körper wie GVHMR. Beides steht in der App im
-zugeklappten Kasten «Versuche».
-
 | Datei | Inhalt | Entscheidung |
 |---|---|---|
 | `Detection/MediaPipeLandmarker.swift` | Ausschnitt, CoreML-Modell, Rückrechnung, Glättung | 0013 |
@@ -192,11 +185,10 @@ zugeklappten Kasten «Versuche».
 | `Tracking/Body/BodyConstraints.swift` | Sprungsperre, Seiten, Knochenlängen, Gelenkwinkel, Kopf | 0014 |
 | `Tracking/Body/PosePrior.swift`, `Resources/pose-prior.json` | Posen-Prior | 0015 |
 | `Tracking/Tracker.swift` | Ablauf pro Bild | 0012 |
-| `Tracking/Core/` | Kalman, One-Euro, Messung; für die zweite Kamera EKF und Stereo-Kalibrierung | 0012 |
+| `Tracking/Core/` | Kalman, One-Euro, Messung, Linse | 0012 |
 | `Live/LiveSender.swift` | WebSocket zum Server, Presenter-Login | 0016 |
 | `Live/RemoteBody.swift`, `Live/GvhmrClient.swift` | Körper, Gelenk- und Fingerwinkel vom GVHMR-Server | 0017, 0020, 0021 |
 | `Live/SmplxRotations.swift`, `Live/ManoRotations.swift`, `Live/HandRotFilter.swift` | Winkel von SMPL-X und MANO für das Livebild | 0020, 0021 |
-| `Live/EasymocapClient.swift` | Versuch: Körper von EasyMocap aus zwei Kameras | 0019 |
 
 Das MediaPipe-Modell liegt nicht im Repo (`data/models/PoseLandmarksHeavy.mlpackage`, erzeugen mit
 `scripts/mediapipe-coreml`) und ist Pflicht. Der Prior liegt im Repo, neu trainieren mit
@@ -236,7 +228,7 @@ zusammen mit der App ändern.
 | `web/src/core`, `web/src/live`, `web/src/avatar` | Binärformat, Überblendung, Retargeting und SMPL-X-Skelett | `npm test` |
 | `python` | Geometrie, Ausrichtung, Schachbrett mit bekannter Brennweite, Server, Bühne (Login, Tunnel, WebSockets), Verträge | `uv run pytest python` |
 | `contracts` | jedes Beispiel passt zu seinem Schema, in Web und Python | beide oben |
-| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Stereo-Kalibrierung, EKF und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
+| `app/Kit` | Verbindung, Uhren, Ablauf, Metadatei; Filter und Tracker mit synthetischen Daten und gegen eingefrorene Zahlen des Browser-Prototyps; Erkennung, gezählte Drehung, Körperregeln und Prior auf Testvideos und mit absichtlich kaputten Posen | `make swift-test` |
 
 Die Tests mit Videos brauchen das Modell und die Testaufnahmen (nicht im Repo) und werden sonst
 übersprungen. Die Seiten und die Oberfläche der App haben keine automatischen Tests; die App lässt sich
